@@ -140,7 +140,7 @@ end
 -- that have one of their own, by their index), jolt (how many values may be Jolt's alone,
 -- default 0), except (the paths of values, or of entries of values that are lists, which are
 -- not compared; the test explains each), loose (tolerances of the values that have one of their
--- own, by the name they are written under), tell (print every difference).
+-- own, by the name they are written under), tell (print every difference). Gives the scenario.
 function H.scenario(name: string, options)
 	options = options or {}
 	local tolerance = options.tolerance or TOLERANCE
@@ -245,6 +245,7 @@ function H.scenario(name: string, options)
 	end
 	T.ok(joltAlone <= (options.jolt or 0), `{name}: {joltAlone} values only as Jolt has them`)
 	print(`{name}: {checked} values, {wrong} wrong, {joltAlone} as Jolt alone has them`)
+	return scenario
 end
 
 return H

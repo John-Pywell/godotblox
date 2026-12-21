@@ -169,15 +169,13 @@ end, function(self, on)
 	server.body_set_sleeping(self._handle, on)
 end)
 Class.vprop(PhysicsDirectBodyState3D, "collision_layer", function(self)
-	return Physics3D.layerOf(self._handle)
+	return self._handle.layer
 end, function(self, bits)
-	self._handle.layers = bits
 	server.object_set_layer(self._handle, bits)
 end)
 Class.vprop(PhysicsDirectBodyState3D, "collision_mask", function(self)
-	return Physics3D.maskOf(self._handle)
+	return self._handle.mask
 end, function(self, bits)
-	self._handle.mask = bits
 	server.object_set_mask(self._handle, bits)
 end)
 PhysicsDirectBodyState3D.is_sleeping = PhysicsDirectBodyState3D.get_sleeping
@@ -275,8 +273,8 @@ function PhysicsDirectBodyState3D.get_contact_collider_object(self, i: number)
 end
 
 function PhysicsDirectBodyState3D.get_contact_collider_id(self, i: number): number
-	local owner = PhysicsDirectBodyState3D.get_contact_collider_object(self, i)
-	return if owner then owner._id else 0
+	local handle = PhysicsDirectBodyState3D.get_contact_collider(self, i)
+	return if handle then Physics3D.idOf(handle) else 0
 end
 
 -- PhysicsDirectBodyState3D::integrate_forces: gravity and damping by hand.
@@ -653,7 +651,7 @@ function RigidBody3D._body_state_changed(self, handle)
 end
 
 function RigidBody3D.__init(self)
-	server.body_set_state_callback(self._handle, function(handle)
+	Physics3D.setCallback(self._handle, "onState", function(handle)
 		if alive(self) and self._tree then
 			self:_body_state_changed(handle)
 		end

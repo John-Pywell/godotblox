@@ -14,8 +14,8 @@
 -- meets anything that is awake is not looked at.
 --
 -- Not modelled: gyroscopic torque; a fast body is held back from passing through things only
--- along the furthest points of its shape (continuous_cd); joints (Headless.luau keeps them as
--- data); wind; soft bodies. Two triangle meshes never collide, nor do a mesh and a height map.
+-- along the furthest points of its shape (continuous_cd); wind; soft bodies. Two triangle meshes
+-- never collide, nor do a mesh and a height map.
 --
 -- Fields of a body beside those in Space.luau:
 --   _mass, _inertia, _customCom   as they were given
@@ -29,6 +29,7 @@
 
 local Types = require("../core/Types")
 local Backend = require("./Backend")
+local Joints = require("./Joints")
 local Shapes = require("./Shapes")
 local Solver = require("./Solver")
 local Space = require("./Space")
@@ -1201,9 +1202,11 @@ end
 -- the step
 ---------------------------------------------------------------------------------------------
 local stamp = 0
+local NONE = {}
 
--- The bodies that touch each other, through any number of others, and their pairs.
-local function gather(body, bodies, pairs)
+-- The bodies that touch each other or are joined, through any number of others, their pairs and
+-- their joints.
+local function gather(body, bodies, pairs, joints)
 	body._island = stamp
 	if body._mode >= RIGID then
 		table.insert(bodies, body)
@@ -1216,9 +1219,19 @@ local function gather(body, bodies, pairs)
 				if pair.kind == BODY_BODY then
 					local other = if pair.a == entry then pair.b.object else pair.a.object
 					if other._island ~= stamp and other._mode ~= STATIC then
-						gather(other, bodies, pairs)
+						gather(other, bodies, pairs, joints)
 					end
 				end
+			end
+		end
+	end
+	for _, joint in body._joints or NONE do
+		if joint._stamp ~= stamp then
+			joint._stamp = stamp
+			table.insert(joints, joint)
+			local other = if joint._a == body then joint._b else joint._a
+			if other and other._island ~= stamp and other._mode ~= STATIC and other._space == body._space then
+				gather(other, bodies, pairs, joints)
 			end
 		end
 	end
@@ -1281,8 +1294,8 @@ function Dynamics.step(space, dt: number)
 	for i = #list, 1, -1 do
 		local body = list[i]
 		if body._island ~= stamp then
-			local bodies, pairs = {}, {}
-			gather(body, bodies, pairs)
+			local bodies, pairs, joints = {}, {}, {}
+			gather(body, bodies, pairs, joints)
 			table.insert(islands, bodies)
 			for _, pair in pairs do
 				if pair.kind == BODY_BODY then
@@ -1298,8 +1311,14 @@ function Dynamics.step(space, dt: number)
 					live[n] = pair
 				end
 			end
-			if n > 0 then
+			for _, joint in joints do
+				Joints.prepare(joint, dt, params.solver_iterations)
+			end
+			if n > 0 or #joints > 0 then
 				for _ = 1, params.solver_iterations do
+					for _, joint in joints do
+						Joints.solve(joint)
+					end
 					for i = 1, n do
 						solveBodies(live[i], dt)
 					end

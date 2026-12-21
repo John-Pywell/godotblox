@@ -124,7 +124,7 @@ end
 
 local function describe(d, handle, shape: number)
 	local owner = handle.owner
-	d.collider_id = if owner then owner._id else 0
+	d.collider_id = Physics3D.idOf(handle)
 	d.collider = if alive(owner) then owner else nil
 	d.shape = shape
 	d.rid = handle
@@ -194,7 +194,7 @@ function PhysicsDirectSpaceState3D.get_rest_info(self, p)
 		d.point = contact.point
 		d.normal = contact.normal
 		d.rid = contact.object
-		d.collider_id = if contact.object.owner then contact.object.owner._id else 0
+		d.collider_id = Physics3D.idOf(contact.object)
 		d.shape = contact.shape
 		d.linear_velocity = contact.linear_velocity
 	end

@@ -18,7 +18,9 @@
 -- kind "body", "area", "space" or "joint", and may hang what it likes on them under names that
 -- start with `_`. The handle is what scripts see as the RID. Names without a `_` belong to the
 -- class layer, and two of them matter to a back end: `owner`, the node of a body or area (nil
--- for one a script made through PhysicsServer3D), and `alive`, false once it was freed.
+-- for one a script made through PhysicsServer3D), and `alive`, false once it was freed. A back
+-- end is never asked for what it was only told, a mass or a list of shapes: Backend.install
+-- keeps that on the handles.
 --
 -- SHAPES. A shape is the Shape3D resource itself. A back end reads its properties (`size`,
 -- `radius`, `height`, `points`, `data`, `backface_collision`, `plane`, `length`,
@@ -74,7 +76,7 @@
 -- BODIES
 --   body_set_mode(body, mode)           clears its velocities when it stops being rigid
 --   body_set_param(body, name, value)
---       "mass", "inertia" (vector; 0 = from the shapes), "center_of_mass" (vector in the body's
+--       "mass", "inertia" (vector; what of it is 0 comes from the shapes), "center_of_mass" (vector in the body's
 --       space; nil = from the shapes), "friction", "bounce" (negative: a rough or absorbent
 --       material, whose size counts but which wins over the other body's), "gravity_scale",
 --       "linear_damp", "angular_damp", "linear_damp_mode", "angular_damp_mode" (0: added to the
@@ -154,13 +156,23 @@
 --   rest_info(space, shape, t, motion, margin, filter): contact?
 --       the deepest contact, {object, shape, point, normal, linear_velocity}
 --
--- JOINTS (type: "pin", "hinge", "slider", "cone_twist", "6dof")
---   joint_create(type, bodyA, transformA, bodyB?, transformB): joint
---       the frame of the joint in the space of each body (in the world without bodyB)
+-- JOINTS
+--   joint_create(): joint               one that holds nothing yet
+--   joint_make(joint, type, bodyA, transformA, bodyB?, transformB)
+--       type: "pin", "hinge" (turns round z), "slider" (moves along x), "cone_twist" (x is the
+--       axis of the cone), "6dof". Makes it a joint of this type instead of what it was, with no
+--       parameters: they all follow through joint_set_param. transformA and transformB: the
+--       frame of the joint in the space of each body, transformB in the world without bodyB.
+--       Distances, and the angle of a slider, are those of B against A; the angles and motors
+--       of a hinge and of a 6dof joint are A's against B. Wakes the bodies, as joint_clear and
+--       joint_free do.
 --   joint_set_param(joint, name, value)     name as the property of the joint's class:
---       "params/bias", "angular_limit/upper", "linear_limit_x/enabled" ...
---   joint_set_disabled_collisions(joint, on)
+--       "params/bias", "angular_limit/upper", "linear_limit_x/enabled" ...; and "priority". A
+--       back end uses what it has a use for. Upper below lower: free. Wakes nothing.
+--   joint_clear(joint)                  back to one that holds nothing
 --   joint_free(joint)
+--       The class layer makes the two bodies ignore each other with body_add_exception. A body
+--       that is freed takes its joints out of use.
 --
 -- VEHICLES
 --   vehicle_set(body, vehicle?)         makes a rigid body a car, or nil no longer. `vehicle` is
@@ -180,10 +192,8 @@
 --       body's _integrate_forces, so after each step in which it was awake: works out every
 --       wheel where the body is now, pushes the body for the next step, and fills in what is
 --       marked "out". It keeps a car that stands on its wheels awake.
---
--- SKELETONS
---   ragdoll_start(simulator, bodies)    bodies: list of handles of PhysicalBone3D nodes, which
---   ragdoll_stop(simulator)             from now on fall instead of following the animation
+
+local Rid = require("../core/Rid")
 
 local Backend = {}
 
@@ -191,40 +201,114 @@ Backend.STATIC, Backend.KINEMATIC, Backend.RIGID, Backend.RIGID_LINEAR = 0, 1, 2
 -- The least margin of a motion test.
 Backend.TEST_MOTION_MARGIN = 0.0001
 
-local Handle = {}
-Handle.__index = Handle
-local nextId = 1
-
-function Handle.is_valid(self): boolean
-	return self.alive
-end
-
-function Handle.get_id(self): number
-	return self._id
-end
-
-function Handle.__tostring(self): string
-	return "RID(" .. self._id .. ")"
-end
-
-function Backend.handle(kind: string)
-	local id = nextId
-	nextId += 1
-	return setmetatable({ kind = kind, alive = true, _id = id }, Handle)
-end
-
-function Backend.isHandle(value): boolean
-	return type(value) == "table" and getmetatable(value) == Handle
-end
+Backend.handle = Rid.new
+Backend.isHandle = Rid.is
 
 -- The functions of the installed back end; one table for the whole run.
 Backend.server = {}
 Backend.installed = false
+-- Every body and area there is, as a set.
+Backend.objects = {}
+
+---------------------------------------------------------------------------------------------
+-- What the class layer has asked for stays on the handles, so that no back end has to answer
+-- it: `values` (what the ..._set_param functions gave, by name), `mode` of a body, `layer`,
+-- `mask` and `shapes` (list of {shape, t, disabled}) of bodies and areas, `active` of a space.
+---------------------------------------------------------------------------------------------
+local ZERO = vector.create(0, 0, 0)
+
+local BODY = {
+	mass = 1, inertia = ZERO, friction = 1, bounce = 0, gravity_scale = 1, linear_damp = 0, angular_damp = 0,
+	linear_damp_mode = 0, angular_damp_mode = 0, priority = 1, continuous_cd = false, can_sleep = true,
+	max_contacts = 0, custom_integrator = false,
+}
+-- (What Area3D leaves alone, its gravity among it, is as the servers of Godot begin.)
+local AREA = {
+	gravity_mode = 0, gravity = 9.80665, gravity_vector = vector.create(0, -1, 0), gravity_is_point = false,
+	gravity_point_unit_distance = 0, linear_damp_mode = 0, linear_damp = 0.1, angular_damp_mode = 0,
+	angular_damp = 0.1, priority = 0,
+}
+
+local function newObject(handle, values)
+	handle.values = table.clone(values)
+	handle.layer, handle.mask, handle.shapes = 1, 1, {}
+	Backend.objects[handle] = true
+	return handle
+end
+
+-- Functions that note what is asked, by the name of the one that is then called.
+local noted = {}
+
+function noted.object_free(object)
+	Backend.objects[object] = nil
+end
+
+local function noteValue(handle, name: string, value)
+	handle.values[name] = value
+end
+noted.body_set_param, noted.area_set_param, noted.space_set_param = noteValue, noteValue, noteValue
+
+function noted.space_set_active(space, on: boolean)
+	space.active = on
+end
+
+function noted.body_set_mode(body, mode: number)
+	body.mode = mode
+end
+
+function noted.object_set_layer(object, bits: number)
+	object.layer = bits
+end
+
+function noted.object_set_mask(object, bits: number)
+	object.mask = bits
+end
+
+function noted.object_add_shape(object, shape, t, disabled: boolean)
+	table.insert(object.shapes, { shape = shape, t = t, disabled = disabled })
+end
+
+function noted.object_set_shape(object, index: number, shape)
+	object.shapes[index + 1].shape = shape
+end
+
+function noted.object_set_shape_transform(object, index: number, t)
+	object.shapes[index + 1].t = t
+end
+
+function noted.object_set_shape_disabled(object, index: number, on: boolean)
+	object.shapes[index + 1].disabled = on
+end
+
+function noted.object_remove_shape(object, index: number)
+	table.remove(object.shapes, index + 1)
+end
 
 function Backend.install(functions)
-	table.clear(Backend.server)
+	local server = Backend.server
+	table.clear(server)
+	table.clear(Backend.objects)
 	for name, fn in functions do
-		Backend.server[name] = fn
+		local note = noted[name]
+		server[name] = if note
+			then function(handle, a, b, c)
+				note(handle, a, b, c)
+				return fn(handle, a, b, c)
+			end
+			else fn
+	end
+	function server.body_create(mode: number)
+		local body = newObject(functions.body_create(mode), BODY)
+		body.mode = mode
+		return body
+	end
+	function server.area_create()
+		return newObject(functions.area_create(), AREA)
+	end
+	function server.space_create()
+		local space = functions.space_create()
+		space.values, space.active = {}, false
+		return space
 	end
 	Backend.installed = true
 end

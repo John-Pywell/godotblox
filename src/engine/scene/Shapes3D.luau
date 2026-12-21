@@ -41,6 +41,15 @@ function Shape3D.get_rid(self)
 	return self
 end
 
+-- What can be asked of an RID.
+function Shape3D.is_valid(_self): boolean
+	return true
+end
+
+function Shape3D.get_id(self): number
+	return self._id
+end
+
 -- What a back end keeps on a shape stays with the original.
 function Shape3D._duplicated(copy, _from)
 	copy._geometry = nil

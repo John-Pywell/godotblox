@@ -22,7 +22,7 @@ local band = bit32.band
 local acos, max, min, rad = math.acos, math.max, math.min, math.rad
 local globalTransform, setGlobal = Node3D._global, Node3D._set_global
 local attempt, fail, angleTo = PhysicsBody3D._attempt, Physics3D.fail, Physics3D.angleTo
-local alive, layerOf = Physics3D.alive, Physics3D.layerOf
+local alive = Physics3D.alive
 local server = Backend.server
 
 local ZERO = vcreate(0, 0, 0)
@@ -112,7 +112,7 @@ end
 
 local function setPlatform(self, c)
 	self._platform = c.collider
-	self._platformLayer = layerOf(c.collider)
+	self._platformLayer = c.collider.layer
 	self._platformVelocity, self._platformAngular = c.collider_velocity, c.collider_angular_velocity
 end
 
@@ -446,7 +446,7 @@ function CharacterBody3D.move_and_slide(self): boolean
 		return false
 	end
 	local delta = if tree._inPhysics then tree._physicsDelta else tree._processDelta or tree._physicsDelta
-	local locks = self._locks
+	local locks = self._handle.locks or 0
 	if band(locks, 7) ~= 0 then
 		self.velocity = PhysicsBody3D._without_locked(self, self.velocity)
 	end

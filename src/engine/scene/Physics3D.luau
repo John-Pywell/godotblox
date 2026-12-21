@@ -55,6 +55,7 @@ local SLIDE_PRECISION = 0.001
 
 local Physics3D = {
 	lastStep = 0, -- seconds of the last step
+	active = true, -- PhysicsServer3D.set_active
 }
 
 local function fail(message: string)
@@ -158,12 +159,10 @@ end
 
 Class.prop(CollisionObject3D, "collision_layer", 1, function(self, v)
 	self.collision_layer = v
-	self._handle.layers = nil
 	server.object_set_layer(self._handle, v)
 end)
 Class.prop(CollisionObject3D, "collision_mask", 1, function(self, v)
 	self.collision_mask = v
-	self._handle.mask = nil
 	server.object_set_mask(self._handle, v)
 end)
 Class.prop(CollisionObject3D, "collision_priority", 1.0, function(self, v)
@@ -210,14 +209,53 @@ function CollisionObject3D.get_collision_mask_value(self, n: number): boolean
 	return bit ~= nil and band(self.collision_mask, bit) ~= 0
 end
 
--- The collision layers and mask of a body or area by its handle. `layers` and `mask` of the
--- handle are what was set there and not on the node: through PhysicsServer3D or the body's state.
-function Physics3D.layerOf(handle): number
-	return handle.layers or if handle.owner then handle.owner.collision_layer else 1
+-- The id of the object a body or area belongs to: its node, or what a script has attached to
+-- it (`instance`) through PhysicsServer3D.
+function Physics3D.idOf(handle): number
+	return handle.instance or if alive(handle.owner) then handle.owner._id else 0
 end
 
-function Physics3D.maskOf(handle): number
-	return handle.mask or if handle.owner then handle.owner.collision_mask else 1
+-- What a body calls when its state has changed: `onForces`, then `onState`, each fn(handle).
+local function stateChanged(handle)
+	for _, name in { "onForces", "onState" } do
+		if handle[name] then
+			Signal.safeCall(handle[name], handle)
+		end
+	end
+end
+
+function Physics3D.setCallback(handle, name: string, fn)
+	handle[name] = fn
+	server.body_set_state_callback(handle, if handle.onForces or handle.onState then stateChanged else nil)
+end
+
+-- What the handle of a body keeps for whoever asks: `locks` (bits of its locked axes) and
+-- `exceptions` (handles in the order of their ids).
+function Physics3D.setAxisLock(handle, axis: number, on: boolean)
+	local locks = handle.locks or 0
+	handle.locks = if on then bor(locks, axis) else band(locks, bnot(axis))
+	server.body_set_axis_lock(handle, axis, on and true or false)
+	server.body_set_sleeping(handle, false)
+end
+
+function Physics3D.setException(handle, other, on: boolean)
+	local list = handle.exceptions
+	if list == nil then
+		list = {}
+		handle.exceptions = list
+	end
+	local at = table.find(list, other)
+	if on and at == nil then
+		table.insert(list, other)
+		table.sort(list, function(a, b)
+			return a._id < b._id
+		end)
+		server.body_add_exception(handle, other)
+	elseif at and not on then
+		table.remove(list, at)
+		server.body_remove_exception(handle, other)
+	end
+	server.body_set_sleeping(handle, false)
 end
 
 -- shape owners -----------------------------------------------------------------------------
@@ -555,8 +593,8 @@ function KinematicCollision3D.get_collider(self, i: number?)
 end
 
 function KinematicCollision3D.get_collider_id(self, i: number?): number
-	local owner = KinematicCollision3D.get_collider(self, i)
-	return if owner then owner._id else 0
+	local c = one(self, i)
+	return if c then Physics3D.idOf(c.collider) else 0
 end
 
 function KinematicCollision3D.get_collider_rid(self, i: number?)
@@ -587,15 +625,12 @@ end
 -- PhysicsBody3D
 ---------------------------------------------------------------------------------------------
 local PhysicsBody3D = Class.native("PhysicsBody3D", CollisionObject3D)
-PhysicsBody3D._locks = 0
-
 function PhysicsBody3D.set_axis_lock(self, axis: number, on: boolean)
-	self._locks = if on then bor(self._locks, axis) else band(self._locks, bnot(axis))
-	server.body_set_axis_lock(self._handle, axis, on and true or false)
+	Physics3D.setAxisLock(self._handle, axis, on)
 end
 
 function PhysicsBody3D.get_axis_lock(self, axis: number): boolean
-	return band(self._locks, axis) ~= 0
+	return band(self._handle.locks or 0, axis) ~= 0
 end
 
 local function lockOf(axis: number)
@@ -617,19 +652,7 @@ local function exceptionWith(self, node, on: boolean)
 		fail("Collision exception only works between two nodes that inherit from CollisionObject3D (such as Area3D or PhysicsBody3D).")
 		return
 	end
-	local list = rawget(self, "_exceptions")
-	if list == nil then
-		list = {}
-		self._exceptions = list
-	end
-	local at = table.find(list, node)
-	if on and at == nil then
-		table.insert(list, node)
-		server.body_add_exception(self._handle, node._handle)
-	elseif at and not on then
-		table.remove(list, at)
-		server.body_remove_exception(self._handle, node._handle)
-	end
+	Physics3D.setException(self._handle, node._handle, on)
 end
 
 function PhysicsBody3D.add_collision_exception_with(self, node)
@@ -642,9 +665,9 @@ end
 
 function PhysicsBody3D.get_collision_exceptions(self)
 	local out = Array.new()
-	for _, node in rawget(self, "_exceptions") or {} do
-		if alive(node) then
-			out:append(node)
+	for _, handle in self._handle.exceptions or {} do
+		if alive(handle.owner) and not handle.owner._is_area then
+			out:append(handle.owner)
 		end
 	end
 	return out
@@ -655,7 +678,7 @@ function PhysicsBody3D.get_gravity(self)
 end
 
 local function withoutLocked(self, v)
-	local locks = self._locks
+	local locks = self._handle.locks or 0
 	if band(locks, 7) == 0 then
 		return v
 	end
@@ -788,7 +811,7 @@ local function placeNode(self, t)
 end
 
 function AnimatableBody3D.__init(self)
-	server.body_set_state_callback(self._handle, function(handle)
+	Physics3D.setCallback(self._handle, "onState", function(handle)
 		if self._follows and self._tree then
 			self._valid = server.object_get_transform(handle)
 			placeNode(self, self._valid)
@@ -994,6 +1017,7 @@ end
 -- 3D physics runs just before 2D physics, as in Godot.
 function Physics3D.attach(tree, _root)
 	needBackend()
+	Physics3D.active = true
 	for _, space in spaces do
 		server.space_free(space)
 	end
@@ -1001,14 +1025,14 @@ function Physics3D.attach(tree, _root)
 	local flat = tree._physics
 	tree._physics = setmetatable({
 		flush_queries = function()
-			if not tree.paused then
+			if Physics3D.active and not tree.paused then
 				server.flush()
 			end
 			flat:flush_queries()
 		end,
 		step = function(_, dt: number)
 			Physics3D.lastStep = dt
-			if not tree.paused then
+			if Physics3D.active and not tree.paused then
 				server.step(dt)
 			end
 			flat:step(dt)

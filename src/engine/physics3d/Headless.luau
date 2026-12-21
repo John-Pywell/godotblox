@@ -4,12 +4,12 @@
 --
 -- Queries, motion tests and areas give what Godot Physics gives. Rigid bodies are simulated by
 -- the same solver (Dynamics.luau says what it leaves out), and cars by rays (Vehicle.luau).
--- Joints are kept as data: their bodies are not held together. A skeleton whose physical bones
--- are started keeps the pose its animation gives it.
+-- Joints hold their bodies in a way of their own, simpler than Godot's (Joints.luau).
 
 local Types = require("../core/Types")
 local Backend = require("./Backend")
 local Dynamics = require("./Dynamics")
+local Joints = require("./Joints")
 local Space = require("./Space")
 local Vehicle = require("./Vehicle")
 
@@ -267,35 +267,33 @@ end
 server.vehicle_update = Vehicle.update
 
 ---------------------------------------------------------------------------------------------
--- what is only kept
+-- joints
 ---------------------------------------------------------------------------------------------
-function server.joint_create(kind: string, bodyA, transformA, bodyB, transformB)
-	local joint = Backend.handle("joint")
-	joint._type, joint._a, joint._ta, joint._b, joint._tb = kind, bodyA, transformA, bodyB, transformB
-	joint._params = {}
-	return joint
-end
-
-function server.joint_set_param(joint, name: string, value)
-	joint._params[name] = value
-end
-
--- Two bodies held by a joint pass through each other, unless the joint says otherwise.
-function server.joint_set_disabled_collisions(joint, on: boolean)
-	local a, b = joint._a, joint._b
-	if a and b then
-		local change = if on then server.body_add_exception else server.body_remove_exception
-		change(a, b)
-		change(b, a)
+local function wakeEnds(joint)
+	for _, body in { joint._a or false, joint._b or false } do
+		if body then
+			Dynamics.wake(body)
+		end
 	end
 end
 
-function server.joint_free(joint)
-	joint.alive = false
+server.joint_create = Joints.create
+
+function server.joint_make(joint, kind: string, bodyA, transformA, bodyB, transformB)
+	Joints.make(joint, kind, bodyA, transformA, bodyB, transformB)
+	wakeEnds(joint)
 end
 
-function server.ragdoll_start(_simulator, _bodies) end
+function server.joint_clear(joint)
+	wakeEnds(joint)
+	Joints.clear(joint)
+end
 
-function server.ragdoll_stop(_simulator) end
+server.joint_set_param = Joints.set
+
+function server.joint_free(joint)
+	wakeEnds(joint)
+	Joints.free(joint)
+end
 
 return server
