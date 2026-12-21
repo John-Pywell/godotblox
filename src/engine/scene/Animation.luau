@@ -31,6 +31,7 @@ local Variant = require("../core/Variant")
 local Platform = require("../core/Platform")
 local Hooks = require("../core/Hooks")
 local MathFns = require("../core/MathFns")
+local Blend = require("../core/Blend")
 local ObjectModule = require("./Object")
 local Node = require("./Node")
 
@@ -46,6 +47,8 @@ local abs, floor, ceil, fmod, pow = math.abs, math.floor, math.ceil, math.fmod, 
 local unpack = table.unpack
 local cubicInTime = MathFns.cubic_interpolate_in_time
 local cubicAngleInTime = MathFns.cubic_interpolate_angle_in_time
+local vectorCubicInTime = Types.V3.cubic_interpolate_in_time
+local Quaternion = Types.Quaternion
 
 local CMP_EPSILON = 0.00001
 local TAU = math.pi * 2
@@ -254,10 +257,8 @@ local function zeroOf(v)
 			return Array.new()
 		elseif mt == Dictionary then
 			return Dictionary.new()
-		elseif mt == Types.Transform2D then
-			return Types.Transform2D.new()
 		end
-		return nil -- objects: null
+		return Blend.zero[mt] -- objects: null
 	end
 	return nil
 end
@@ -269,7 +270,7 @@ local function isInterpolatable(v): boolean
 		return true
 	elseif t == "table" then
 		local mt = getmetatable(v)
-		return mt == Color or mt == Rect2 or mt == Types.Transform2D or mt == Array
+		return mt == Color or mt == Rect2 or mt == Array or Blend.interpolate[mt] ~= nil
 	end
 	return false
 end
@@ -351,10 +352,14 @@ function interpolateVariant(a, b, c: number, isInt: boolean)
 		elseif mt == Array then
 			return interpolateArrays(a, b, c)
 		end
+		local f = Blend.interpolate[mt]
+		if f then
+			return f(a, b, c)
+		end
 	elseif ta == "nil" then
 		return nil
 	end
-	-- strings, transforms, objects: no blending (Godot: c < 0.5 ? a : b)
+	-- strings, objects: no blending (Godot: c < 0.5 ? a : b)
 	if ta ~= tb then
 		return a
 	end
@@ -370,11 +375,7 @@ local function cubicVariant(pa, a, b, pb, c, preT, toT, postT, isInt)
 		end
 		return r
 	elseif t == "vector" and type(b) == "vector" and type(pa) == "vector" and type(pb) == "vector" then
-		return vcreate(
-			cubicInTime(a.x, b.x, pa.x, pb.x, c, toT, preT, postT),
-			cubicInTime(a.y, b.y, pa.y, pb.y, c, toT, preT, postT),
-			0
-		)
+		return vectorCubicInTime(a, b, pa, pb, c, toT, preT, postT)
 	elseif isColor(a) and isColor(b) and isColor(pa) and isColor(pb) then
 		return Color.raw(
 			cubicInTime(a.r, b.r, pa.r, pb.r, c, toT, preT, postT),
@@ -393,6 +394,13 @@ local function cubicVariant(pa, a, b, pb, c, preT, toT, postT, isInt)
 	end
 	if t ~= type(b) then
 		return a
+	end
+	if t == "table" then
+		local mt = getmetatable(a)
+		local f = Blend.cubic[mt]
+		if f and mt == getmetatable(b) and mt == getmetatable(pa) and mt == getmetatable(pb) then
+			return f(a, b, pa, pb, c, toT, preT, postT)
+		end
 	end
 	return interpolateVariant(a, b, c, isInt)
 end
@@ -496,6 +504,9 @@ local function newTrack(ttype: number)
 		v = {},
 		n = 0,
 	}
+	if ttype == TYPE_ROTATION_3D then
+		tr.w = {}
+	end
 	setTrackPath(tr, "")
 	return tr
 end
@@ -534,18 +545,46 @@ local function checkCaptureIncluded(self)
 	self.capture_included = inc
 end
 
--- Animation::_insert: sorted insert, replacing a key at (approximately) the same time
-local function insertKey(tr, time: number, value, transition: number): number
+-- The keys of position, rotation, scale and blend shape tracks loaded from a file can share
+-- their lists of times and transitions with other tracks. To be called before a change to them.
+local function ownKeys(tr)
+	if tr.shared then
+		tr.t, tr.tr = table.clone(tr.t), table.move(tr.tr, 1, tr.n, 1, table.create(tr.n))
+		tr.shared = nil
+	end
+end
+
+local function removeKey(tr, ki: number)
+	ownKeys(tr)
+	table.remove(tr.t, ki)
+	table.remove(tr.tr, ki)
+	table.remove(tr.v, ki)
+	if tr.w then
+		table.remove(tr.w, ki)
+	end
+	tr.n -= 1
+end
+
+-- Animation::_insert: sorted insert, replacing a key at (approximately) the same time. A key of
+-- a rotation track is x, y and z in `value` and `w`.
+local function insertKey(tr, time: number, value, transition: number, w: number?): number
+	ownKeys(tr)
 	local times = tr.t
 	local idx = tr.n
 	while true do
 		if idx > 0 and isEqualApprox(times[idx], time) then
 			tr.v[idx] = value
+			if w then
+				tr.w[idx] = w
+			end
 			return idx - 1
 		elseif idx == 0 or times[idx] < time then
 			table.insert(times, idx + 1, time)
 			table.insert(tr.tr, idx + 1, transition)
 			table.insert(tr.v, idx + 1, value)
+			if w then
+				table.insert(tr.w, idx + 1, w)
+			end
 			tr.n += 1
 			return idx
 		end
@@ -596,14 +635,84 @@ local function audioKey(d)
 	}
 end
 
--- Animation::_set for "tracks/N/keys"
-local function setTrackKeys(tr, d)
-	if getmetatable(d) ~= Dictionary then
+-- How many numbers a key has in the packed array of a scene: time, transition, value.
+local KEY_SIZE = { [TYPE_POSITION_3D] = 5, [TYPE_ROTATION_3D] = 6, [TYPE_SCALE_3D] = 5, [TYPE_BLEND_SHAPE] = 3 }
+
+-- A list of at least `n` transitions of 1, for all tracks without others.
+local ones = {}
+local function onesUpTo(n: number)
+	for i = #ones + 1, n do
+		ones[i] = 1
+	end
+	return ones
+end
+
+-- The keys of a position, rotation, scale or blend shape track, from an Array of numbers or a
+-- buffer of 32-bit floats. `before` is the track before it, which often has the same times.
+local function setPackedKeys(tr, keys, before): boolean
+	local size = KEY_SIZE[tr.type]
+	local isBuffer = type(keys) == "buffer"
+	if not isBuffer and getmetatable(keys) ~= Array then
 		return false
 	end
+	local count = if isBuffer then buffer.len(keys) // 4 else keys.n
+	if count % size ~= 0 then
+		printError("Animation: the keys of a track of type " .. tr.type .. " have " .. count .. " numbers")
+		return false
+	end
+	local function at(i: number): number
+		return if isBuffer then buffer.readf32(keys, i * 4) else f32(rawget(keys, i))
+	end
+	local n = count // size
+	local times, trans, values = table.create(n), table.create(n), table.create(n)
+	local ws = if tr.w then table.create(n) else nil
+	local plain = true
+	for k = 1, n do
+		local i = (k - 1) * size
+		times[k], trans[k] = at(i), at(i + 1)
+		plain = plain and trans[k] == 1
+		if size == 3 then
+			values[k] = at(i + 2)
+		else
+			values[k] = vcreate(at(i + 2), at(i + 3), at(i + 4))
+			if ws then
+				ws[k] = at(i + 5)
+			end
+		end
+	end
+	if plain then
+		trans = onesUpTo(n)
+		if before and before.n == n then
+			local same, others = true, before.t
+			for k = 1, n do
+				if others[k] ~= times[k] then
+					same = false
+					break
+				end
+			end
+			if same then
+				before.shared = before.shared or (before.tr == ones)
+				if before.shared then
+					times = others
+				end
+			end
+		end
+		tr.shared = true
+	end
+	tr.t, tr.tr, tr.v, tr.w, tr.n = times, trans, values, ws, n
+	return true
+end
+
+-- Animation::_set for "tracks/N/keys"
+local function setTrackKeys(tr, d, before)
 	local ttype = tr.type
 	tr.isInt = nil
 	tr.lenL = nil
+	if KEY_SIZE[ttype] then
+		return setPackedKeys(tr, d, before)
+	elseif getmetatable(d) ~= Dictionary then
+		return false
+	end
 	if ttype == TYPE_VALUE then
 		local cont = dget(d, "cont")
 		if cont ~= nil then
@@ -688,7 +797,7 @@ local function setTrackKeys(tr, d)
 		tr.t, tr.tr, tr.v, tr.n = t, tt, v, nt
 		return true
 	end
-	-- 3D / bezier tracks: keep the raw data, they are not played
+	-- bezier tracks: keep the raw data, they are not played
 	tr.raw = d
 	return true
 end
@@ -727,7 +836,7 @@ function Animation._setprop(self, key: string, value): boolean
 		elseif what == "use_blend" then
 			tr.use_blend = Variant.truthy(value)
 		elseif what == "keys" or what == "key_values" then
-			setTrackKeys(tr, value)
+			setTrackKeys(tr, value, tracks[idx])
 			checkCaptureIncluded(self)
 		else
 			return false
@@ -747,12 +856,19 @@ function Animation._setprop(self, key: string, value): boolean
 end
 
 -- deep-copy the track tables on duplicate() (Resource.duplicate copies fields shallowly)
+local function copyTrack(tr)
+	local c = table.clone(tr)
+	if not tr.shared then
+		c.t, c.tr = table.clone(tr.t), table.clone(tr.tr)
+	end
+	c.v, c.w, c.subs = table.clone(tr.v), tr.w and table.clone(tr.w), table.clone(tr.subs)
+	return c
+end
+
 function Animation._duplicated(self, _src)
 	local copy = {}
 	for i, tr in self._tracks do
-		local c = table.clone(tr)
-		c.t, c.tr, c.v, c.subs = table.clone(tr.t), table.clone(tr.tr), table.clone(tr.v), table.clone(tr.subs)
-		copy[i] = c
+		copy[i] = copyTrack(tr)
 	end
 	self._tracks = copy
 	self._ver = 1
@@ -941,6 +1057,8 @@ function Animation.track_get_key_value(self, i: number, k: number)
 		return Dictionary.fromPairs(2, { "method", v.method, "args", v.args })
 	elseif tr.type == TYPE_AUDIO then
 		return Dictionary.fromPairs(3, { "start_offset", v.start_offset, "end_offset", v.end_offset, "stream", v.stream })
+	elseif tr.w then
+		return Quaternion.new(v.x, v.y, v.z, tr.w[ki])
 	end
 	return v
 end
@@ -967,17 +1085,31 @@ function Animation.track_set_key_transition(self, i: number, k: number, transiti
 	local tr = getTrack(self, i, "track_set_key_transition")
 	local ki = keyIndex(tr, k, "track_set_key_transition")
 	if ki then
+		ownKeys(tr)
 		tr.tr[ki] = f32(transition)
 		bump(self)
 	end
 end
 
+-- How a track keeps a key's value, and its w for a rotation; nil for a value of a wrong type.
 local function makeKeyValue(tr, value)
 	local ttype = tr.type
 	if ttype == TYPE_METHOD then
 		return methodKey(value)
 	elseif ttype == TYPE_AUDIO then
 		return audioKey(value)
+	elseif ttype == TYPE_POSITION_3D or ttype == TYPE_SCALE_3D then
+		return if type(value) == "vector" then value else nil
+	elseif ttype == TYPE_ROTATION_3D then
+		local mt = getmetatable(value)
+		if mt == Types.Basis then
+			value = Quaternion.new(value)
+		elseif mt ~= Quaternion then
+			return nil
+		end
+		return vcreate(value.x, value.y, value.z), value.w
+	elseif ttype == TYPE_BLEND_SHAPE then
+		return if type(value) == "number" then f32(value) else nil
 	end
 	return value
 end
@@ -986,11 +1118,15 @@ function Animation.track_set_key_value(self, i: number, k: number, value)
 	local tr = getTrack(self, i, "track_set_key_value")
 	local ki = keyIndex(tr, k, "track_set_key_value")
 	if ki then
-		local kv = makeKeyValue(tr, value)
+		local kv, w = makeKeyValue(tr, value)
 		if kv == nil and tr.type ~= TYPE_VALUE then
+			printError("Animation.track_set_key_value: invalid value for track type " .. tr.type)
 			return
 		end
 		tr.v[ki] = kv
+		if w then
+			tr.w[ki] = w
+		end
 		tr.isInt = nil
 		bump(self)
 	end
@@ -1000,13 +1136,10 @@ function Animation.track_set_key_time(self, i: number, k: number, time: number)
 	local tr = getTrack(self, i, "track_set_key_time")
 	local ki = keyIndex(tr, k, "track_set_key_time")
 	if ki then
-		local v, trans = tr.v[ki], tr.tr[ki]
+		local v, trans, w = tr.v[ki], tr.tr[ki], tr.w and tr.w[ki]
 		tr.lenL = nil
-		table.remove(tr.t, ki)
-		table.remove(tr.tr, ki)
-		table.remove(tr.v, ki)
-		tr.n -= 1
-		local ix = insertKey(tr, time, v, trans)
+		removeKey(tr, ki)
+		local ix = insertKey(tr, time, v, trans, w)
 		tr.tr[ix + 1] = trans
 		bump(self)
 	end
@@ -1017,26 +1150,52 @@ function Animation.track_insert_key(self, i: number, time: number, key, transiti
 	if not tr then
 		return -1
 	end
-	local kv = makeKeyValue(tr, key)
+	local kv, w = makeKeyValue(tr, key)
 	if kv == nil and tr.type ~= TYPE_VALUE then
 		printError("Animation.track_insert_key: invalid key for track type " .. tr.type)
 		return -1
 	end
-	local ret = insertKey(tr, time, kv, f32(transition or 1))
-	tr.isInt = nil
+	local ret = insertKey(tr, time, kv, f32(transition or 1), w)
+	if KEY_SIZE[tr.type] then
+		tr.tr[ret + 1] = f32(transition or 1) -- (of a key that was replaced as well)
+	end
+	tr.isInt, tr.lenL = nil, nil
 	bump(self)
 	return ret
 end
+
+-- <type>_track_insert_key: a key that takes the place of another keeps its transition
+local function typedInsert(ttype: number, fn: string)
+	return function(self, i: number, time: number, value): number
+		local tr = getTrack(self, i, fn)
+		if not tr then
+			return -1
+		end
+		local kv, w = nil, nil
+		if tr.type == ttype then
+			kv, w = makeKeyValue(tr, value)
+		end
+		if kv == nil then
+			printError("Animation." .. fn .. ": track " .. i .. " has another type")
+			return -1
+		end
+		local ret = insertKey(tr, time, kv, 1, w)
+		tr.lenL = nil
+		bump(self)
+		return ret
+	end
+end
+Animation.position_track_insert_key = typedInsert(TYPE_POSITION_3D, "position_track_insert_key")
+Animation.rotation_track_insert_key = typedInsert(TYPE_ROTATION_3D, "rotation_track_insert_key")
+Animation.scale_track_insert_key = typedInsert(TYPE_SCALE_3D, "scale_track_insert_key")
+Animation.blend_shape_track_insert_key = typedInsert(TYPE_BLEND_SHAPE, "blend_shape_track_insert_key")
 
 function Animation.track_remove_key(self, i: number, k: number)
 	local tr = getTrack(self, i, "track_remove_key")
 	local ki = keyIndex(tr, k, "track_remove_key")
 	if ki then
-		table.remove(tr.t, ki)
-		table.remove(tr.tr, ki)
-		table.remove(tr.v, ki)
-		tr.n -= 1
-		tr.isInt = nil
+		removeKey(tr, ki)
+		tr.isInt, tr.lenL = nil, nil
 		bump(self)
 	end
 end
@@ -1191,12 +1350,45 @@ function Animation.get_marker_names(self)
 	return out
 end
 
+local function swapTracks(self, a: number, b: number)
+	local tracks = self._tracks
+	if a >= 0 and b >= 0 and a < #tracks and b < #tracks then
+		tracks[a + 1], tracks[b + 1] = tracks[b + 1], tracks[a + 1]
+	end
+	bump(self)
+end
+
+function Animation.track_move_up(self, i: number)
+	swapTracks(self, i, i + 1)
+end
+
+function Animation.track_move_down(self, i: number)
+	swapTracks(self, i, i - 1)
+end
+
+function Animation.track_swap(self, i: number, other: number)
+	if getTrack(self, i, "track_swap") and getTrack(self, other, "track_swap") and i ~= other then
+		swapTracks(self, i, other)
+	end
+end
+
+function Animation.track_move_to(self, i: number, to: number)
+	local tracks = self._tracks
+	if not getTrack(self, i, "track_move_to") then
+		return
+	elseif to < 0 or to > #tracks then
+		printError("Animation.track_move_to: index " .. to .. " out of range")
+	elseif i ~= to and i ~= to - 1 then
+		local tr = table.remove(tracks, i + 1)
+		table.insert(tracks, if to > i then to else to + 1, tr)
+		bump(self)
+	end
+end
+
 function Animation.copy_track(self, i: number, to)
 	local tr = getTrack(self, i, "copy_track")
 	if tr and to then
-		local c = table.clone(tr)
-		c.t, c.tr, c.v, c.subs = table.clone(tr.t), table.clone(tr.tr), table.clone(tr.v), table.clone(tr.subs)
-		table.insert(to._tracks, c)
+		table.insert(to._tracks, copyTrack(tr))
 		checkCaptureIncluded(to)
 		bump(to)
 	end
@@ -1419,9 +1611,16 @@ end
 ---------------------------------------------------------------------------------------------
 -- interpolation (Animation::_interpolate<T>)
 ---------------------------------------------------------------------------------------------
--- returns value, ok
-local function trackInterpolate(anim, tr, time: number, interp: number, backward: boolean)
-	local times, values, n = tr.t, tr.v, tr.n
+local function pingpongKey(i: number, len: number): number
+	return roundHalfAway(f32(pingpong(f32(i + 0.5), len)) - 0.5)
+end
+
+-- Where a time falls among the keys of a track: the place of the key before it, the place of the
+-- one after it (nil when the first is the whole answer), how far between the two, and for cubic
+-- interpolation the places of the keys around them and the times of those three relative to the
+-- first. Places count from 1. Nothing for a track without keys.
+local function locate(anim, tr, time: number, interp: number, backward: boolean): (number?, number?, number, number, number, number, number, number)
+	local times, n = tr.t, tr.n
 	local length = anim.length
 	-- number of keys up to the animation's length (cached per track)
 	local len = tr.lenN
@@ -1430,9 +1629,9 @@ local function trackInterpolate(anim, tr, time: number, interp: number, backward
 		tr.lenN, tr.lenL, tr.lenK = len, length, n
 	end
 	if len <= 0 then
-		return nil, false
+		return nil, nil, 0, 0, 0, 0, 0, 0
 	elseif len == 1 then
-		return values[1], true
+		return 1, nil, 0, 0, 0, 0, 0, 0
 	end
 	local idx = findKey(times, n, time, backward, false, length)
 	local maxi = len - 1
@@ -1496,15 +1695,12 @@ local function trackInterpolate(anim, tr, time: number, interp: number, backward
 		if isStartEdge then
 			idx = backward and len or -1
 		end
-		local function pp(i)
-			return roundHalfAway(f32(pingpong(f32(i + 0.5), len)) - 0.5)
-		end
-		nxt = pp(idx + (backward and -1 or 1))
+		nxt = pingpongKey(idx + (backward and -1 or 1), len)
 		if useCubic then
-			pre = pp(idx + (backward and 1 or -1))
-			post = pp(idx + (backward and -2 or 2))
+			pre = pingpongKey(idx + (backward and 1 or -1), len)
+			post = pingpongKey(idx + (backward and -2 or 2), len)
 		end
-		idx = pp(idx)
+		idx = pingpongKey(idx, len)
 		if isStartEdge then
 			if not backward then
 				local endtime = times[idx + 1]
@@ -1550,57 +1746,95 @@ local function trackInterpolate(anim, tr, time: number, interp: number, backward
 		c = f32(from / delta)
 	end
 	local trn = tr.tr[idx + 1]
-	if trn == 0 then
-		return values[idx + 1], true
+	if trn == 0 or interp == INTERP_NEAREST then
+		return idx + 1, nil, 0, 0, 0, 0, 0, 0
 	end
 	if trn ~= 1 then
 		c = f32(ease(c, trn))
 	end
-	if interp == INTERP_NEAREST then
-		return values[idx + 1], true
-	elseif interp == INTERP_LINEAR then
-		return interpolateVariant(values[idx + 1], values[nxt + 1], c, trackIsInt(tr)), true
-	elseif interp == INTERP_LINEAR_ANGLE then
-		local a, b = values[idx + 1], values[nxt + 1]
-		if type(a) == "number" and type(b) == "number" then
+	if not useCubic then
+		return idx + 1, nxt + 1, c, 0, 0, 0, 0, 0
+	end
+	local preT, toT, postT
+	local tIdx = times[idx + 1]
+	if not loopWrap or lm == LOOP_NONE then
+		preT = times[pre + 1] - tIdx
+		toT = times[nxt + 1] - tIdx
+		postT = times[post + 1] - tIdx
+	elseif lm == LOOP_LINEAR then
+		preT = pre > idx and -length + times[pre + 1] - tIdx or times[pre + 1] - tIdx
+		toT = nxt < idx and length + times[nxt + 1] - tIdx or times[nxt + 1] - tIdx
+		postT = (nxt < idx or post <= idx) and length + times[post + 1] - tIdx or times[post + 1] - tIdx
+	else
+		preT = times[pre + 1] - tIdx
+		toT = times[nxt + 1] - tIdx
+		postT = times[post + 1] - tIdx
+		if (pre > idx and idx == nxt and post < nxt) or (pre < idx and idx == nxt and post > nxt) then
+			preT = tIdx - times[pre + 1]
+		elseif pre == idx then
+			preT = idx < nxt and -tIdx * 2 or (length - tIdx) * 2
+		end
+		if idx == nxt then
+			toT = pre < idx and (length - tIdx) * 2 or -tIdx * 2
+			postT = times[nxt + 1] - times[post + 1] + toT
+		elseif nxt == post then
+			postT = idx < nxt and (length - times[nxt + 1]) * 2 + toT or -times[nxt + 1] * 2 + toT
+		end
+	end
+	return idx + 1, nxt + 1, c, pre + 1, post + 1, f32(preT), f32(toT), f32(postT)
+end
+
+-- The value of a track at a time, and whether it has one.
+local function trackInterpolate(anim, tr, time: number, interp: number, backward: boolean)
+	local i, j, c, pre, post, preT, toT, postT = locate(anim, tr, time, interp, backward)
+	if not i then
+		return nil, false
+	end
+	local values = tr.v
+	local a = values[i]
+	if not j then
+		return a, true
+	end
+	local b = values[j]
+	if type(a) == "vector" and pre == 0 and type(b) == "vector" then
+		return a + (b - a) * c, true
+	end
+	local isInt = trackIsInt(tr)
+	local angles = (interp == INTERP_LINEAR_ANGLE or interp == INTERP_CUBIC_ANGLE) and type(a) == "number" and type(b) == "number"
+	if pre == 0 then
+		if angles then
 			return f32(fposmod(f32(lerpAngle(f32(a), f32(b), c)), f32(TAU))), true
 		end
-		return interpolateVariant(a, b, c, trackIsInt(tr)), true
-	elseif interp == INTERP_CUBIC or interp == INTERP_CUBIC_ANGLE then
-		local preT, toT, postT
-		local tIdx = times[idx + 1]
-		if not loopWrap or lm == LOOP_NONE then
-			preT = times[pre + 1] - tIdx
-			toT = times[nxt + 1] - tIdx
-			postT = times[post + 1] - tIdx
-		elseif lm == LOOP_LINEAR then
-			preT = pre > idx and -length + times[pre + 1] - tIdx or times[pre + 1] - tIdx
-			toT = nxt < idx and length + times[nxt + 1] - tIdx or times[nxt + 1] - tIdx
-			postT = (nxt < idx or post <= idx) and length + times[post + 1] - tIdx or times[post + 1] - tIdx
-		else
-			preT = times[pre + 1] - tIdx
-			toT = times[nxt + 1] - tIdx
-			postT = times[post + 1] - tIdx
-			if (pre > idx and idx == nxt and post < nxt) or (pre < idx and idx == nxt and post > nxt) then
-				preT = tIdx - times[pre + 1]
-			elseif pre == idx then
-				preT = idx < nxt and -tIdx * 2 or (length - tIdx) * 2
-			end
-			if idx == nxt then
-				toT = pre < idx and (length - tIdx) * 2 or -tIdx * 2
-				postT = times[nxt + 1] - times[post + 1] + toT
-			elseif nxt == post then
-				postT = idx < nxt and (length - times[nxt + 1]) * 2 + toT or -times[nxt + 1] * 2 + toT
-			end
-		end
-		preT, toT, postT = f32(preT), f32(toT), f32(postT)
-		local pa, a, b, pb = values[pre + 1], values[idx + 1], values[nxt + 1], values[post + 1]
-		if interp == INTERP_CUBIC_ANGLE and type(a) == "number" and type(b) == "number" and type(pa) == "number" and type(pb) == "number" then
-			return f32(fposmod(f32(cubicAngleInTime(a, b, pa, pb, c, toT, preT, postT)), f32(TAU))), true
-		end
-		return cubicVariant(pa, a, b, pb, c, preT, toT, postT, trackIsInt(tr)), true
+		return interpolateVariant(a, b, c, isInt), true
 	end
-	return values[idx + 1], true
+	local pa, pb = values[pre], values[post]
+	if angles and type(pa) == "number" and type(pb) == "number" then
+		return f32(fposmod(f32(cubicAngleInTime(a, b, pa, pb, c, toT, preT, postT)), f32(TAU))), true
+	end
+	return cubicVariant(pa, a, b, pb, c, preT, toT, postT, isInt), true
+end
+
+local function rotationKey(tr, ki: number)
+	local v = tr.v[ki]
+	return Quaternion.new(v.x, v.y, v.z, tr.w[ki])
+end
+
+-- The rotation of a rotation track at a time: x, y and z as a vector, and w. Nothing without keys.
+local function rotationInterpolate(anim, tr, time: number, backward: boolean)
+	local i, j, c, pre, post, preT, toT, postT = locate(anim, tr, time, tr.interp, backward)
+	if not i then
+		return nil, 0
+	end
+	local v, w = tr.v[i], tr.w[i]
+	if not j then
+		return v, w
+	elseif pre == 0 then
+		return Blend.slerp(v, w, tr.v[j], tr.w[j], c)
+	end
+	local q = Quaternion.spherical_cubic_interpolate_in_time(
+		rotationKey(tr, i), rotationKey(tr, j), rotationKey(tr, pre), rotationKey(tr, post), c, toT, preT, postT
+	)
+	return vcreate(q.x, q.y, q.z), q.w
 end
 
 -- Animation::value_track_interpolate
@@ -1620,6 +1854,35 @@ function Animation.value_track_interpolate(self, i: number, time: number, backwa
 	end
 	return valueTrackInterpolate(self, tr, time, backward == true)
 end
+
+-- <type>_track_interpolate
+local function typedInterpolate(ttype: number, fn: string, none)
+	return function(self, i: number, time: number, backward: boolean?)
+		local tr = getTrack(self, i, fn)
+		if not tr then
+			return none
+		end
+		if tr.type == ttype and tr.n > 0 then
+			if tr.w then
+				local v, w = rotationInterpolate(self, tr, time, backward == true)
+				if v then
+					return Quaternion.new(v.x, v.y, v.z, w)
+				end
+			else
+				local v, ok = trackInterpolate(self, tr, time, tr.interp, backward == true)
+				if ok then
+					return v
+				end
+			end
+		end
+		printError("Animation." .. fn .. ": track '" .. tr.path .. "' is unavailable.")
+		return none
+	end
+end
+Animation.position_track_interpolate = typedInterpolate(TYPE_POSITION_3D, "position_track_interpolate", vector.zero)
+Animation.rotation_track_interpolate = typedInterpolate(TYPE_ROTATION_3D, "rotation_track_interpolate", Quaternion.new(0, 0, 0, 1))
+Animation.scale_track_interpolate = typedInterpolate(TYPE_SCALE_3D, "scale_track_interpolate", vector.one)
+Animation.blend_shape_track_interpolate = typedInterpolate(TYPE_BLEND_SHAPE, "blend_shape_track_interpolate", 0)
 
 Animation._findKey = trackFindKey
 Animation._keyIndicesInRange = keyIndicesInRange

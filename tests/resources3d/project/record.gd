@@ -51,7 +51,7 @@ func encode(value: Variant) -> Variant:
 			return numbers([value.x, value.y])
 		TYPE_VECTOR3, TYPE_VECTOR3I:
 			return numbers([value.x, value.y, value.z])
-		TYPE_QUATERNION:
+		TYPE_QUATERNION, TYPE_VECTOR4:
 			return numbers([value.x, value.y, value.z, value.w])
 		TYPE_COLOR:
 			return numbers([value.r, value.g, value.b, value.a])

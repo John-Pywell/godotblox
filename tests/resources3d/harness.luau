@@ -43,6 +43,7 @@ H.loose = LOOSE
 local FIELDS = {
 	Color = { "r", "g", "b", "a" },
 	Quaternion = { "x", "y", "z", "w" },
+	Vector4 = { "x", "y", "z", "w" },
 	AABB = { "position", "size" },
 	Basis = { "x", "y", "z" },
 	Transform2D = { "x", "y", "origin" },
