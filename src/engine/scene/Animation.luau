@@ -2095,6 +2095,7 @@ AnimationMixer._setVer = 0
 AnimationMixer._setPass = 0
 AnimationMixer._depth = 0
 AnimationMixer._pdepth = 0
+AnimationMixer._merged = nil -- the last answer of applyList for several animations
 AnimationMixer._root_motion = nil -- what the get_root_motion_* methods return, while there is any
 
 function AnimationMixer.__init(self)
@@ -2450,6 +2451,7 @@ function clearCaches(self)
 	self._bindings = {}
 	self._cacheValid = false
 	self._cacheGen += 1
+	self._merged = nil
 	self._root_motion = nil
 	emit(self, "caches_cleared")
 end
@@ -3318,6 +3320,17 @@ local function applyList(self, list, n)
 	if n == 1 and not all then
 		return list[1].b.uniq
 	end
+	-- The same animations are mostly blended for many frames.
+	local merged = self._merged
+	if merged and not all and #merged.of == n then
+		local same = true
+		for i = 1, n do
+			same = same and merged.of[i] == (list[i].b or false)
+		end
+		if same then
+			return merged.caches
+		end
+	end
 	local out, seen = {}, {}
 	if all then
 		n, list = 0, {}
@@ -3341,6 +3354,13 @@ local function applyList(self, list, n)
 	table.sort(out, function(a, b)
 		return (order[a.thash] or 0) < (order[b.thash] or 0)
 	end)
+	if not all then
+		local of = {}
+		for i = 1, n do
+			of[i] = list[i].b or false
+		end
+		self._merged = { of = of, caches = out }
+	end
 	return out
 end
 

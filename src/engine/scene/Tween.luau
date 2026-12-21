@@ -12,6 +12,7 @@
 local Class = require("../core/Class")
 local Signal = require("../core/Signal")
 local Variant = require("../core/Variant")
+local Blend = require("../core/Blend")
 local ObjectModule = require("./Object")
 local Node = require("./Node")
 local SceneTree = require("./SceneTree")
@@ -311,6 +312,13 @@ local function runEquation(trans: number, ease: number, t: number, b: number, c:
 	return EQUATIONS[trans][ease](t, b, c, d)
 end
 
+-- Animation::add_variant: rotations and transforms come one after the other
+local function addVariant(a, b)
+	local mt = type(a) == "table" and getmetatable(a)
+	local add = mt and mt == getmetatable(b) and Blend.add[mt]
+	return if add then add(a, b) else Variant.add(a, b)
+end
+
 -- The value at `time` of a move from `from` to `to` over `duration`.
 local function interpolate(from, to, time: number, duration: number, trans: number, ease: number, isInt: boolean)
 	return interpolateVariant(from, to, runEquation(trans, ease, time, 0, 1, duration), isInt)
@@ -429,7 +437,7 @@ function PropertyTweener._start(self)
 		end
 	end
 	if self._relative then
-		self._final = Variant.add(self._initial, self._base_final)
+		self._final = addVariant(self._initial, self._base_final)
 	end
 end
 
@@ -926,7 +934,7 @@ function Tween.interpolate_value(initial, delta, elapsed: number, duration: numb
 	if type(initial) == "number" and type(delta) == "number" then
 		return runEquation(trans, ease, elapsed, initial, delta, duration)
 	end
-	return interpolate(initial, Variant.add(initial, delta), elapsed, duration, trans, ease, false)
+	return interpolate(initial, addVariant(initial, delta), elapsed, duration, trans, ease, false)
 end
 
 ---------------------------------------------------------------------------------------------

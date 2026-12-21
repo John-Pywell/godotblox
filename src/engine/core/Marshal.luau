@@ -5,8 +5,9 @@
 --
 -- Every value round-trips exactly: nil, bool, numbers (integral values are stored as ints,
 -- everything else - including -0, inf and nan - as a double), strings (raw bytes), vectors
--- (Vector2/Vector2i/Vector3, three float32 components), Color, Rect2, Transform2D, Array and
--- Dictionary (nested, insertion order kept). Objects, callables and signals encode as null
+-- (Vector2/Vector2i/Vector3, three float32 components), Color, Rect2, Transform2D, Vector4,
+-- Quaternion, Plane, AABB, Basis, Transform3D, Projection, Array and Dictionary (nested,
+-- insertion order kept). Objects, callables and signals encode as null
 -- (Godot without `full_objects` cannot restore them either).
 --
 -- Layout: one tag byte per value, little endian payloads.
@@ -29,7 +30,92 @@ local Color, Rect2, Transform2D = Types.Color, Types.Rect2, Types.Transform2D
 
 local T_NIL, T_FALSE, T_TRUE, T_INT8, T_INT32, T_INTD, T_FLOAT = 0, 1, 2, 3, 4, 5, 6
 local T_STR8, T_STR32, T_VECTOR, T_COLOR, T_RECT2, T_XFORM, T_ARRAY, T_DICT = 7, 8, 9, 10, 11, 12, 13, 14
+local T_FIRST_3D = 15
 local MAX_DEPTH = 512
+
+-- The 3D types, as float32 numbers, which is what they are made of.
+local function vector4(n: { number }, at: number)
+	return Types.Vector4.new(n[at], n[at + 1], n[at + 2], n[at + 3])
+end
+local function vector3(n: { number }, at: number)
+	return vcreate(n[at], n[at + 1], n[at + 2])
+end
+local function basis(n: { number })
+	return Types.Basis.raw(vector3(n, 1), vector3(n, 4), vector3(n, 7))
+end
+local SHAPES = {
+	{
+		type = Types.Vector4, count = 4,
+		take = function(v)
+			return v.x, v.y, v.z, v.w
+		end,
+		make = function(n)
+			return vector4(n, 1)
+		end,
+	},
+	{
+		type = Types.Quaternion, count = 4,
+		take = function(v)
+			return v.x, v.y, v.z, v.w
+		end,
+		make = function(n)
+			return Types.Quaternion.new(n[1], n[2], n[3], n[4])
+		end,
+	},
+	{
+		type = Types.Plane, count = 4,
+		take = function(v)
+			local d = v.normal
+			return d.x, d.y, d.z, v.d
+		end,
+		make = function(n)
+			return Types.Plane.new(vector3(n, 1), n[4])
+		end,
+	},
+	{
+		type = Types.AABB, count = 6,
+		take = function(v)
+			local p, s = v.position, v.size
+			return p.x, p.y, p.z, s.x, s.y, s.z
+		end,
+		make = function(n)
+			return Types.AABB.new(vector3(n, 1), vector3(n, 4))
+		end,
+	},
+	{
+		type = Types.Basis, count = 9,
+		take = function(v)
+			local x, y, z = v.x, v.y, v.z
+			return x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z
+		end,
+		make = basis,
+	},
+	{
+		type = Types.Transform3D, count = 12,
+		take = function(v)
+			local x, y, z, o = v.basis.x, v.basis.y, v.basis.z, v.origin
+			return x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z, o.x, o.y, o.z
+		end,
+		make = function(n)
+			return Types.Transform3D.raw(basis(n), vector3(n, 10))
+		end,
+	},
+	{
+		type = Types.Projection, count = 16,
+		take = function(v)
+			local x, y, z, w = v.x, v.y, v.z, v.w
+			return x.x, x.y, x.z, x.w, y.x, y.y, y.z, y.w, z.x, z.y, z.z, z.w, w.x, w.y, w.z, w.w
+		end,
+		make = function(n)
+			return Types.Projection.new(vector4(n, 1), vector4(n, 5), vector4(n, 9), vector4(n, 13))
+		end,
+	},
+}
+-- metatable -> place in SHAPES
+local shapeOf = {}
+for i, shape in SHAPES do
+	shapeOf[shape.type] = i
+end
 
 ---------------------------------------------------------------------------------------------
 -- growable writer
@@ -164,6 +250,15 @@ local function encodeValue(v, depth: number)
 			writef32(b, len + 17, o.x)
 			writef32(b, len + 21, o.y)
 			W.len = len + 25
+		elseif shapeOf[mt] then
+			local place = shapeOf[mt]
+			local shape = SHAPES[place]
+			local b = grow(len + 1 + shape.count * 4)
+			writeu8(b, len, T_FIRST_3D + place - 1)
+			for i, number in { shape.take(v) } do
+				writef32(b, len + 1 + (i - 1) * 4, number)
+			end
+			W.len = len + 1 + shape.count * 4
 		else
 			-- objects / callables / signals
 			local b = grow(len + 1)
@@ -314,6 +409,17 @@ function decodeValue(depth: number)
 			vcreate(readf32(b, p + 8), readf32(b, p + 12), 0),
 			vcreate(readf32(b, p + 16), readf32(b, p + 20), 0)
 		)
+	end
+	local shape = SHAPES[tag - T_FIRST_3D + 1]
+	if shape then
+		RP = p
+		need(shape.count * 4)
+		RP = p + shape.count * 4
+		local numbers = table.create(shape.count)
+		for i = 1, shape.count do
+			numbers[i] = readf32(b, p + (i - 1) * 4)
+		end
+		return shape.make(numbers)
 	end
 	error("Marshal: unknown tag " .. tostring(tag), 0)
 end
