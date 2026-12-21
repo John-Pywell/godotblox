@@ -14,8 +14,9 @@
 --                                   takes
 --   _up                             the parent, 0 for a bone without one
 --
--- An update runs once per frame at most, deferred to after the scripts: every change of a pose
--- asks for one. In it the modifiers change the pose, `skeleton_updated` is emitted, and
+-- Every change of a pose asks for an update, which runs the next time that nodes are about to
+-- be processed or have just been (Signal.deferToGroup): before the calls deferred in the same
+-- scripts. In it the modifiers change the pose, `skeleton_updated` is emitted, and
 -- `Node3D.world.changed(skeleton, "pose")` tells a back end to read the global poses. They are
 -- what is to be drawn only until that call returns: then the pose goes back to what it was
 -- before the modifiers. A SkinReference has the bone of each bind of its skin in `_bones`
@@ -330,7 +331,7 @@ local function requestUpdate(self, flag: number)
 				updater = Callable.new(self, "_update_skeleton")
 				self._updater = updater
 			end
-			Signal.defer(updater)
+			Signal.deferToGroup(updater)
 		end
 		self._pending = bit32.bor(self._pending, flag)
 	end

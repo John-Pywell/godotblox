@@ -24,6 +24,7 @@ local safeCall = Signal.safeCall
 local onError = Signal._onError
 local reportError = Signal.reportError
 local flushDeferred = Signal.flushDeferred
+local flushGroup = Signal.flushGroup
 local treeLess = Node._treeLess
 
 local function emit(obj, name, ...)
@@ -111,6 +112,7 @@ SceneTree._accum = 0
 SceneTree._quit = false
 SceneTree._inPhysics = false
 SceneTree._timeScale = 1
+SceneTree._flush_transforms = function() end -- tells moved nodes that they moved (Node3D.luau's attach)
 SceneTree._physics = nil -- physics server: { flush_queries = fn(), step = fn(dt) }
 SceneTree._loader = nil -- injected: function(path) -> PackedScene
 SceneTree._onQuit = nil
@@ -978,11 +980,16 @@ function SceneTree._physics_step(self)
 	if physics then
 		safeCall(physics.flush_queries, physics)
 	end
+	local flushTransforms = self._flush_transforms
+	flushTransforms()
 	emit(self, "physics_frame")
+	flushGroup()
 	physicsProcessNodes(self, scaled)
+	flushGroup()
 	flushDeferred()
 	processTimers(self, scaled, true)
 	SceneTree._tweens.process(self, scaled, true)
+	flushTransforms()
 	flushDeleteQueue(self)
 	if physics then
 		safeCall(physics.step, physics, scaled)
@@ -995,12 +1002,18 @@ end
 function SceneTree._process_step(self, delta: number)
 	local scaled = delta * self._timeScale
 	self._processDelta = scaled
+	local flushTransforms = self._flush_transforms
 	emit(self, "process_frame")
 	flushDeferred()
+	flushTransforms()
+	flushGroup()
 	processNodes(self, scaled)
+	flushGroup()
 	flushDeferred()
+	flushTransforms()
 	processTimers(self, scaled, false)
 	SceneTree._tweens.process(self, scaled, false)
+	flushTransforms()
 	flushDeleteQueue(self)
 	flushDeferred()
 	self._frames += 1
