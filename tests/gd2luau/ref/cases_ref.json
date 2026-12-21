@@ -1,0 +1,28 @@
+{
+	"captures": {
+		"assigned_after": "[2, 1]",
+		"assigned_before": "[5, 5]",
+		"assigned_inside": "[11, 11, 1]",
+		"assigned_on_both_sides": "[11, 2, 11]",
+		"counter_loop": "[0, 1, 2]",
+		"changed_loop_variable": "[0, 10, 1, 11, 2, 12]",
+		"running_total": "[1, 3, 6]",
+		"while_loop": "[[1, 1], [2, 4], [3, 9]]",
+		"other_loops": "[[6, 1], [6, 2]]",
+		"shared_containers": "[[1, 2, 2], { \"a\": 1, \"b\": 2 }, 10]",
+		"replaced_containers": "[[1, 2], [9]]",
+		"parts_of_values": "[(1.0, 2.0), (6.0, 2.0), (6.0, 2.0), (3.0, 7.0)]",
+		"names_itself": "true",
+		"nested": "[[102, 102, 3], [102, 102, 3], 50]",
+		"passed_through": "[1, 2]",
+		"inner_locals": "[[11, 13], [21, 23]]",
+		"parameters": "[[1, 3], 100, 4]",
+		"match_binding": "[\"this\"]",
+		"through_signal": "[[2, 3], 0]",
+		"in_a_condition": "[1, 2, 3]",
+		"maybe_assigned": "[[\"early\", \"early and late\"], [\"early\", \"early\"]]",
+		"several": "[[1, 2, 1], [1, 2, 1], 2, 1, 1]",
+		"siblings": "[2, 1, 1]",
+		"made_in_a_loop": "[2, 2]"
+	}
+}

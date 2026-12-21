@@ -260,6 +260,10 @@ end
 * `@rpc(...)` annotations become one `GD.rpcs(C, {name = {mode, sync, transfer, channel}})` per
   class, with Godot's defaults (`"authority"`, `"call_remote"`, `"reliable"`, 0). The table is
   stored on the class under `__rpcs`, merged over the parent class's.
+* A lambda is a Luau closure. GDScript gives it copies of the locals around it, taken when it is
+  made and fresh in every call, where a closure shares them, so a local that changes after the
+  lambda is made is handed to it (`(function(x) return function() ... end end)(x)`) and one the
+  lambda assigns gets `local x = x` in its body. Lambdas that could not tell have neither.
 * Coroutines: functions containing `await` are wrapped in `GD.co(function() ... end)`;
   `await x` becomes `GD.await(x)` (see `core/Co.luau`).
 * The transpiler infers types over the whole program in several passes, so that a call on a

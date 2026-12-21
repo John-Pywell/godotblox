@@ -21,6 +21,8 @@ Suites (default: all):
 	physics3d  tests/physics3d/ref: one file per scenario script of tests/physics3d/project, and one
 	           in ref/jolt with the same script run on Jolt Physics
 	ui         tests/ui/ref/<name>_ref.json, from the cases of tests/ui/project (UI_CASES)
+	gd2luau    tests/gd2luau/ref/cases_ref.json: what `cases()` of the scripts named in LANGUAGE_CASES
+	           answers
 	models     tests/models/ref/models_ref.json, the binary scene tests/models/project/yard.scn
 	           (ref/make_yard.gd), and the export of the models of tests/models/project that
 	           tools/models.py makes (tests/models/port/generated/models)
@@ -211,6 +213,16 @@ def suite_ui(exe: Path) -> None:
 			flags=["--fixed-fps", "60"], project_file=project / "project.godot"))
 
 
+# The scripts of tests/gd2luau/project with a `cases()`.
+LANGUAGE_CASES = ["captures"]
+
+
+def suite_gd2luau(exe: Path) -> None:
+	folder = TESTS / "gd2luau"
+	files = [folder / "ref" / "gen_cases_ref.gd", *(folder / "project" / f"{name}.gd" for name in LANGUAGE_CASES)]
+	write(folder / "ref" / "cases_ref.json", record(exe, "gd2luau", files, "gen_cases_ref.gd", LANGUAGE_CASES) + "\n")
+
+
 def suite_models(exe: Path) -> None:
 	folder = TESTS / "models"
 	project = folder / "project"
@@ -246,6 +258,7 @@ SUITES = {
 	"resources3d": suite_resources3d,
 	"physics3d": suite_physics3d,
 	"ui": suite_ui,
+	"gd2luau": suite_gd2luau,
 	"models": suite_models,
 }
 
