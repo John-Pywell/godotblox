@@ -23,7 +23,8 @@
 -- (1-based both ways); the transform of a bind is that bone's global pose * the bind's pose.
 --
 -- Godot gives each skeleton in the tree a PhysicalBoneSimulator3D of its own, as an internal
--- child. There is none here.
+-- child. Here a skeleton has one in `_simulator`, outside of its children, once it has a
+-- PhysicalBone3D for a child; what has to do with it is in PhysicalBone3D.luau.
 
 local Class = require("../core/Class")
 local Types = require("../core/Types")
@@ -360,6 +361,9 @@ local function findModifiers(self)
 				table.insert(found, child)
 			end
 		end
+		if self._simulator then
+			table.insert(found, self._simulator)
+		end
 		self._modifiers = found
 		self._modifiers_dirty = false
 	end
@@ -546,6 +550,8 @@ end)
 
 function Skeleton3D._enter_native(self)
 	Node3D._enter_native(self)
+	self._simulator = false
+	self._modifiers_dirty = true
 	processChanged(self)
 end
 
@@ -557,6 +563,8 @@ function Skeleton3D._post_enter_native(self)
 	self._pending = bit32.bor(self._pending, FLAG_POSE)
 	Skeleton3D._update_skeleton(self)
 end
+
+Skeleton3D._simulator = false
 
 -- (A skin outlives the skeletons that use it, and must not keep them.)
 local function dropBindings(self)
@@ -590,12 +598,6 @@ end)
 function Skeleton3D.is_show_rest_only(self): boolean
 	return self.show_rest_only
 end
-
-Class.prop(Skeleton3D, "animate_physical_bones", true)
-function Skeleton3D.physical_bones_stop_simulation(_self) end
-function Skeleton3D.physical_bones_start_simulation(_self, _bones) end
-function Skeleton3D.physical_bones_add_collision_exception(_self, _exception) end
-function Skeleton3D.physical_bones_remove_collision_exception(_self, _exception) end
 
 -- Bones ------------------------------------------------------------------------------------
 

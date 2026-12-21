@@ -26,7 +26,7 @@ import gdparser as P  # noqa: E402
 import godot_api  # noqa: E402
 import project  # noqa: E402
 from fsutil import write_text, write_if_changed  # noqa: E402
-from api import Api, norm_type, BUILTIN_TYPES, GDSCRIPT_FUNCS  # noqa: E402
+from api import DYNAMIC_PROPS, Api, norm_type, BUILTIN_TYPES, GDSCRIPT_FUNCS  # noqa: E402
 
 # ------------------------------------------------------------------------------------------
 # constants
@@ -466,6 +466,9 @@ class Program:
         for cname in sorted(expanded):
             c = api.classes[cname]
             for pn, (pt, _s, _g) in c.props.items():
+                self.native_prop_names.add(pn)
+                by_name.setdefault(pn, set()).add(pt)
+            for pn, pt in DYNAMIC_PROPS.get(cname, {}).items():
                 self.native_prop_names.add(pn)
                 by_name.setdefault(pn, set()).add(pt)
             for sn in c.signals:

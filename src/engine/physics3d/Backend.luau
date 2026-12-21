@@ -76,8 +76,8 @@
 -- BODIES
 --   body_set_mode(body, mode)           clears its velocities when it stops being rigid
 --   body_set_param(body, name, value)
---       "mass", "inertia" (vector; what of it is 0 comes from the shapes), "center_of_mass" (vector in the body's
---       space; nil = from the shapes), "friction", "bounce" (negative: a rough or absorbent
+--       "mass", "inertia" (vector; what of it is 0 comes from the shapes), "center_of_mass"
+--       (vector in the body's space; nil = from the shapes), "friction", "bounce" (negative: a rough or absorbent
 --       material, whose size counts but which wins over the other body's), "gravity_scale",
 --       "linear_damp", "angular_damp", "linear_damp_mode", "angular_damp_mode" (0: added to the
 --       space's, 1: instead of it), "priority" (of being pushed out of), "continuous_cd",

@@ -6,8 +6,8 @@
 --
 -- Ported from scene/3d/physics/*.cpp (Godot 4.5). Nothing here does geometry or integration:
 -- that is asked of `Backend.server` (physics3d/Backend.luau). The rest of the classes are in
--- Shapes3D, PhysicsQueries3D, CharacterBody3D, Area3D, RigidBody3D, Vehicle3D, Joints3D and
--- PhysicsServer3D.
+-- Shapes3D, PhysicsQueries3D, CharacterBody3D, Area3D, RigidBody3D, Vehicle3D, Joints3D,
+-- PhysicalBone3D and PhysicsServer3D.
 --
 -- A collision object has a handle of the back end (`_handle`, its RID) from the start. The
 -- transform of the node goes to the back end where Godot sends NOTIFICATION_TRANSFORM_CHANGED:

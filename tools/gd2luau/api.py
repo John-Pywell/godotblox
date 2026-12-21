@@ -80,6 +80,12 @@ BUILTIN_TYPES = {
 }
 
 
+# Properties that a class has only through _set and _get, so that the JSON does not list them:
+# {class: {name: type}}. (Those with a "/" in their name cannot be written as a member.)
+DYNAMIC_PROPS = {
+    "PhysicalBone3D": {"bone_name": "StringName"},
+}
+
 # The cache of the parsed API. Its name changes with the shape of what is stored.
 CACHE_SUFFIX = ".2.pickle"
 
