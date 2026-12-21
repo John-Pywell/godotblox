@@ -25,10 +25,16 @@ local warnings = {}
 Platform.warn = function(message)
 	table.insert(warnings, message)
 end
+Platform.contentUri = function(path: string)
+	return "rbxasset://game/" .. path
+end
 local loadAsset = Platform.loadAsset
 Platform.loadAsset = function(name: string)
 	if name == "meshes" then
 		return { studsPerMetre = 4, meshes = { ["crate.mesh0#0"] = { { "crate", 0.5, 1, 0, 1, 2, 3, 0.25 } } } }
+	elseif name == "skies" then
+		return { ["color 1.000 0.300,0.300,0.300"] = { bk = "_skies/b.png", dn = "_skies/d.png", ft = "_skies/f.png", lf = "_skies/l.png",
+			rt = "_skies/r.png", up = "_skies/u.png", light = { 0.3, 0.3, 0.3 } } }
 	elseif name == "surfaces" then
 		return { ["res://bricks.png"] = { 512, 512, 0, { "bricks.png", "_surfaces/half.png", "_surfaces/quarter.png" } } }
 	end
@@ -529,6 +535,34 @@ do
 		end
 	end
 	T.eq(found, 0)
+end
+
+T.section("the sky")
+do
+	local Hooks = require("../../src/engine/core/Hooks")
+	local lighting = services.Lighting
+	local other = Instance.new("Sky")
+	other.Parent = lighting
+	local environment3d = make("Environment")
+	add("WorldEnvironment", { environment = environment3d })
+	Hooks.surroundings = function()
+		return { sky = "art/evening", ambient = V(0, 0, 1) }
+	end
+	environment3d:set_sky_rotation(V(0, math.pi / 2, 0))
+	frame()
+	local sky = lighting:FindFirstChildOfClass("Sky")
+	T.ok(sky ~= other and not sky.CelestialBodiesShown)
+	T.eq(sky.SkyboxFt, Platform.contentUri("art/evening_ft.png"), "the pictures that the game names")
+	T.eq(lighting.Ambient, roblox.Color3.new(0, 0, 1))
+	T.ok(math.abs(sky.SkyboxOrientation.Y - 90) < 1e-3)
+	Hooks.surroundings = nil
+	frame()
+	T.eq(sky.SkyboxLf, Platform.contentUri("_skies/l.png"), "those of the build")
+	T.ok(math.abs(lighting.Ambient.R - 0.3) < 1e-6)
+	environment3d:set_background_mode(2)
+	frame()
+	T.eq(lighting:FindFirstChildOfClass("Sky"), nil, "a sky that nobody drew")
+	clean()
 end
 
 T.section("the interface over the world, and views in it")

@@ -23,6 +23,8 @@ local Stage = require("../engine/render3d/Stage")
 local Hooks = require("../engine/core/Hooks")
 local Emitters = require("./Emitters")
 local Panels = require("./Panels")
+local Sky = require("./Sky")
+local Skies = require("../engine/render3d/Skies")
 
 local World = {
 	-- Roblox's Brightness for a Godot light_energy of 1.
@@ -643,6 +645,20 @@ function World.driver(root)
 	end
 	World.sunTime = sunTime
 
+	-- The six pictures of a sky that a game drew.
+	local skies = {}
+	local function named(name: string)
+		local faces = skies[name]
+		if faces == nil then
+			faces = { light = { 0, 0, 0 } }
+			for _, face in { "bk", "dn", "ft", "lf", "rt", "up" } do
+				faces[face] = `{name}_{face}.png`
+			end
+			skies[name] = faces
+		end
+		return faces
+	end
+
 	function driver.environment(_world, environment, sun)
 		if sun then
 			local toSun = sun:get_global_transform().basis.z
@@ -653,12 +669,17 @@ function World.driver(root)
 			set(Lighting, "GlobalShadows", sun.shadow_enabled)
 		end
 		set(Lighting, "Brightness", if sun then sun.light_energy * World.sunBrightness else 0)
+		-- a game whose sky is a shader says what light it gives and which pictures show it
+		local say = environment and Hooks.surroundings and Hooks.surroundings(environment)
+		local drawn, turn = nil, nil
+		if say and say.sky then
+			drawn, turn = named(say.sky), environment.sky_rotation
+		else
+			drawn, turn = Skies.of(environment)
+		end
+		Sky.show(drawn, turn)
 		if environment then
-			-- a game whose sky is a shader says what light it gives
-			local say = Hooks.surroundings and Hooks.surroundings(environment)
-			local color, energy = environment.ambient_light_color, environment.ambient_light_energy
-			local ambient = say and say.ambient
-				or if environment.ambient_light_source == 1 then vector.zero else vector.create(color.r, color.g, color.b) * energy
+			local ambient = say and say.ambient or Skies.light(environment, drawn)
 			set(Lighting, "Ambient", rgb(ambient))
 			set(Lighting, "OutdoorAmbient", rgb(ambient))
 			if environment.fog_enabled then

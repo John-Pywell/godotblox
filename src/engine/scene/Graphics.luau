@@ -7,6 +7,7 @@ local Hooks = require("../core/Hooks")
 local Shader = Class.native("Shader", Resource)
 local Graphics = {
 	materials = require("./graphics/Materials"),
+	skies = require("./graphics/Skies"),
 	images = require("./graphics/Image"),
 	gradients = require("./graphics/Gradients"),
 	layered = require("./graphics/LayeredTextures"),

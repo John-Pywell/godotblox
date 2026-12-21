@@ -82,7 +82,7 @@ file; a port fills them in from a module of its own that its `Main.client.luau` 
 | hook | for |
 |---|---|
 | `shaders`, `embeddedShaders` | Luau versions of the game's shaders, by file path or by a string of the source |
-| `looks`, `embeddedLooks`, `surroundings` | what the shaders of the 3D world look like, and the light of a sky that a shader draws |
+| `looks`, `embeddedLooks`, `surroundings` | what the shaders of the 3D world look like, and the light and the pictures of a sky that a shader draws |
 | `layeredViewport`, `solidBarRows`, `fallbackFont` | drawing shortcuts and substitutions |
 | `projectile`, `placedScene`, `steadyLight` | which lights the Roblox display may bake |
 | `pauseOnlyProcess`, `selectiveInput`, `distanceThrottle` | leaving nodes out of per-frame work |

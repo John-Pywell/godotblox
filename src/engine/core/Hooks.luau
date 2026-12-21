@@ -34,8 +34,11 @@ Hooks.looks = {}
 -- The same for shaders whose code a script holds: a string that occurs in it -> the function.
 Hooks.embeddedLooks = {}
 
--- surroundings(environment) -> {ambient = vector} | nil. The light that comes from everywhere,
--- as an sRGB colour, where the environment takes it from a sky that a shader draws.
+-- surroundings(environment) -> {ambient = vector, sky = string} | nil, for a sky that a shader draws; asked
+-- every frame. `ambient`: the light that comes from everywhere, as an sRGB colour, where the environment
+-- takes it from the sky. `sky`: what the names of six pictures of the project begin with ("art/evening"
+-- for art/evening_bk.png, _dn, _ft, _lf, _rt and _up), which the hook `draw_pictures` of the build made with
+-- `cube` of tools/assets_skies.py. A sky that changes with the time of day is a few of them.
 Hooks.surroundings = nil
 
 -- layeredViewport(viewport) -> boolean. A SubViewport whose picture depends only on the
