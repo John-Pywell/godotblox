@@ -1,6 +1,7 @@
 --!nonstrict
--- Methods of Godot's that the runtime does not implement (src/engine/scene/Natives.luau): they
--- exist, warn once and return the default of their return type.
+-- Methods of Godot's that the runtime does not implement (src/engine/scene/Natives.luau): the
+-- setters and getters of properties work, the others exist, warn once and return the default
+-- of their return type.
 -- Run: lune run tests/core/natives_test.luau
 local T = require("./testkit")
 local Classes = require("../../src/engine/scene/Classes")
@@ -43,6 +44,28 @@ local node = Class.instantiate(Class.byName.Node)
 node:set_name("Kept")
 T.eq(node:get_name(), "Kept")
 T.eq(#warnings, before, "no warning")
+
+T.section("a method that sets or gets a property of another name")
+before = #warnings
+local shape = Class.instantiate(Class.byName.ConcavePolygonShape3D)
+local faces = Array.from({ 1, 2, 3 })
+shape:set_faces(faces)
+T.eq(shape.data, faces, "set_faces writes data")
+T.eq(shape:get_faces(), faces, "get_faces reads data")
+shape:set_backface_collision_enabled(true)
+T.eq(shape.backface_collision, true, "set_backface_collision_enabled writes backface_collision")
+T.eq(shape:is_backface_collision_enabled(), true, "is_backface_collision_enabled reads it")
+
+T.section("a method that sets or gets one of several properties by index")
+local QUADRANT, SUBDIVISION = 2, 5
+local viewport = Class.instantiate(Class.byName.Viewport)
+local untouched = viewport.positional_shadow_atlas_quad_0
+viewport:set_positional_shadow_atlas_quadrant_subdiv(QUADRANT, SUBDIVISION)
+T.eq(viewport["positional_shadow_atlas_quad_" .. QUADRANT], SUBDIVISION, "the property with that index is written")
+T.eq(viewport.positional_shadow_atlas_quad_0, untouched, "the others are not")
+T.eq(viewport:get_positional_shadow_atlas_quadrant_subdiv(QUADRANT), SUBDIVISION, "and read back")
+T.eq(viewport:get_positional_shadow_atlas_quadrant_subdiv(0), untouched, "each index reads its own property")
+T.eq(#warnings, before, "none of them warns")
 
 T.section("a singleton's missing method")
 local GD = require("../../src/engine/core/GD")

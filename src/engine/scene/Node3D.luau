@@ -773,7 +773,7 @@ end
 
 function GeometryInstance3D.get_instance_shader_parameter(self, name: string)
 	local params = rawget(self, "_instance_params")
-	return params and params[name] or nil
+	return if params then params[name] else nil
 end
 
 function GeometryInstance3D._duplicated(self, from)

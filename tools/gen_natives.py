@@ -55,7 +55,7 @@ EXTRA = [
     "FastNoiseLite", "NoiseTexture2D", "CanvasTexture", "LabelSettings", "PhysicsMaterial", "World3D",
     "Engine", "OS", "Time", "DisplayServer", "RenderingServer", "ResourceLoader", "Script", "HTTPClient",
     "AudioStreamMP3", "AudioStreamOggVorbis", "CanvasItemMaterial", "ParticleProcessMaterial",
-    "NavigationPolygon", "CenterContainer", "MarginContainer", "Panel", "StyleBoxFlat", "Theme",
+    "NavigationPolygon", "ConcavePolygonShape3D", "ConvexPolygonShape3D", "StaticBody3D", "CollisionShape3D", "CenterContainer", "MarginContainer", "Panel", "StyleBoxFlat", "Theme",
 ]
 # Variant.Type numbers of the values godot_api.py dumps as text (str(value)).
 TEXT_TYPES = {12: ("E.V4", 4), 13: ("E.V4", 4), 14: ("E.Plane", 4), 15: ("E.Quat", 4), 16: ("E.AABB", 6),
@@ -162,14 +162,40 @@ def encode(entry) -> str:
     return None
 
 
+def accessors_of(nc) -> dict:
+    """The methods of a class that set or get its properties: name -> "<" (getter) or ">"
+    (setter) followed by the property, or by "index:property,index:property" when one method
+    serves several properties and takes the index first."""
+    plain, indexed = {}, {}
+    for prop, (_type, setter, getter) in nc.props.items():
+        if "/" in prop:
+            continue
+        for method, mark in ((setter, ">"), (getter, "<")):
+            if not method or method not in nc.methods:
+                continue
+            if prop in nc.prop_index:
+                indexed.setdefault(method, (mark, []))[1].append((nc.prop_index[prop], prop))
+            else:
+                plain.setdefault(method, mark + prop)
+    for method, (mark, props) in indexed.items():
+        plain[method] = mark + ",".join("%d:%s" % p for p in sorted(props))
+    return plain
+
+
 def methods_of(nc) -> str:
-    """The methods a class declares itself, as "name=letter name=letter ..." (see RETURNS).
-    Virtual methods are left out: a script implements those, nothing calls them on the engine."""
+    """The methods a class declares itself, as "name=letter name>property name<property ...":
+    the letter is the kind of value a method returns (see RETURNS), the other two forms are a
+    property's setter and getter (see accessors_of). Virtual methods are left out: a script
+    implements those, nothing calls them on the engine."""
+    accessors = accessors_of(nc)
     parts = []
     for name, (ret, _static, _vararg, _nargs, virtual) in sorted(nc.methods.items()):
         if virtual or name.startswith("_"):
             continue
-        parts.append("%s=%s" % (name, RETURNS.get(ret, "o")))
+        if name in accessors:
+            parts.append(name + accessors[name])
+        else:
+            parts.append("%s=%s" % (name, RETURNS.get(ret, "o")))
     return " ".join(parts)
 
 

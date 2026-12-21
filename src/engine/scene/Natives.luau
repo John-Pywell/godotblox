@@ -4,9 +4,11 @@
 --   * classes the engine does not implement by hand become stubs (data-only classes)
 --   * integer constants / enum values, signals and property defaults that a hand-written class
 --     does not define itself are filled in
---   * a method of Godot's that no class implements exists all the same: it warns once that it
---     is missing and returns the default of its return type (0, false, "", an empty Array, nil
---     for an object, ...). `Natives.missing` counts the calls by "Class.method"
+--   * a method of Godot's that sets or gets a property does that (`set_faces` writes `data`,
+--     `set_flag(index, value)` writes the property with that index)
+--   * any other method of Godot's that no class implements exists all the same: it warns once
+--     that it is missing and returns the default of its return type (0, false, "", an empty
+--     Array, nil for an object, ...). `Natives.missing` counts the calls by "Class.method"
 -- Must run after every hand-written class module was required and before any instance exists.
 
 local Class = require("../core/Class")
@@ -14,6 +16,7 @@ local Platform = require("../core/Platform")
 local Types = require("../core/Types")
 local Array = require("../core/Array")
 local Dictionary = require("../core/Dictionary")
+local Variant = require("../core/Variant")
 
 local vcreate = vector.create
 local V3 = Types.V3
@@ -63,11 +66,51 @@ local function missing(class: string, method: string, letter: string)
 	end
 end
 
--- Gives `target` every method of the list "name=letter name=letter ..." that it lacks.
+-- The setter (`mark` ">") or getter ("<") of the property `what` names, or of the properties
+-- "index:name,index:name" by the index that is its first argument.
+local function accessor(mark: string, what: string)
+	local setp, getp = Variant.setp, Variant.getp
+	if string.find(what, ":", 1, true) == nil then
+		if mark == ">" then
+			return function(self, value)
+				setp(self, what, value)
+			end
+		end
+		return function(self)
+			return getp(self, what)
+		end
+	end
+	local byIndex = {}
+	for index, property in string.gmatch(what, "(%d+):([^,]+)") do
+		byIndex[tonumber(index)] = property
+	end
+	if mark == ">" then
+		return function(self, index, value)
+			local property = byIndex[index]
+			if property then
+				setp(self, property, value)
+			end
+		end
+	end
+	return function(self, index)
+		local property = byIndex[index]
+		if property then
+			return getp(self, property)
+		end
+		return nil
+	end
+end
+
+-- Gives `target` every method of the list "name=letter name>property name<property ..." that
+-- it lacks.
 local function fill(target, class: string, methods: string)
-	for name, letter in string.gmatch(methods, "([%w_]+)=(.)") do
+	for name, mark, what in string.gmatch(methods, "([%w_]+)([=<>])(%S+)") do
 		if target[name] == nil then
-			target[name] = missing(class, name, letter)
+			if mark == "=" then
+				target[name] = missing(class, name, what)
+			else
+				target[name] = accessor(mark, what)
+			end
 		end
 	end
 end

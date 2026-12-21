@@ -38,13 +38,14 @@ def norm_type(t: Optional[str]) -> Optional[str]:
 
 
 class NClass:
-    __slots__ = ("name", "parent", "methods", "props", "signals", "consts", "enums", "instantiable")
+    __slots__ = ("name", "parent", "methods", "props", "prop_index", "signals", "consts", "enums", "instantiable")
 
     def __init__(self, name):
         self.name = name
         self.parent: Optional[str] = None
         self.methods: Dict[str, tuple] = {}   # name -> (ret type, is_static, is_vararg, nargs, is_virtual)
         self.props: Dict[str, tuple] = {}     # name -> (type, setter, getter)
+        self.prop_index: Dict[str, int] = {}  # name -> the index its setter and getter take, for those that take one
         self.signals: Dict[str, int] = {}     # name -> nargs
         self.consts: Dict[str, int] = {}      # includes enum values
         self.enums: Dict[str, Dict[str, int]] = {}
@@ -79,9 +80,13 @@ BUILTIN_TYPES = {
 }
 
 
+# The cache of the parsed API. Its name changes with the shape of what is stored.
+CACHE_SUFFIX = ".2.pickle"
+
+
 class Api:
     def __init__(self, json_path: str):
-        cache = json_path + ".pickle"
+        cache = json_path + CACHE_SUFFIX
         if os.path.exists(cache) and os.path.getmtime(cache) >= os.path.getmtime(json_path):
             with open(cache, "rb") as f:
                 self.__dict__.update(pickle.load(f))
@@ -104,6 +109,8 @@ class Api:
                                          len(m.get("arguments", [])), m.get("is_virtual", False))
             for p in c.get("properties", []):
                 nc.props[p["name"]] = (norm_type(p["type"]), p.get("setter") or None, p.get("getter") or None)
+                if p.get("index", -1) >= 0:
+                    nc.prop_index[p["name"]] = p["index"]
             for s in c.get("signals", []):
                 nc.signals[s["name"]] = len(s.get("arguments", []))
             for k in c.get("constants", []):
