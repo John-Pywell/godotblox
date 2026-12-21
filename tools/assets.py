@@ -309,7 +309,7 @@ def scan_texture_references(files: list[str]):
 	"""Finds res:// references to image files in scenes, resources, scripts and the models as the
 	build exported them (an imported model names its pictures only there). The icon of the
 	desktop window (project.godot) is not counted: it isn't a texture of the game."""
-	known = set(files)
+	known = {*files, *PORT.pictures()}
 	img_ref = re.compile(r"""res://([^"'\r\n]+?\.(?:png|""" + "|".join(NON_PNG_EXTS) + r"""))(?=["'\r\n]|$)""", re.I)
 	refs: dict[str, set[str]] = {}
 	sources = [(f, PORT.source(f)) for f in files
