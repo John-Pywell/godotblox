@@ -8,6 +8,7 @@ local Types = require("./Types")
 local Array = require("./Array")
 local Dictionary = require("./Dictionary")
 local Signal = require("./Signal")
+local Random = require("./Random")
 
 local Callable = Signal.Callable
 local V2, Color, Rect2, Transform2D = Types.V2, Types.Color, Types.Rect2, Types.Transform2D
@@ -58,7 +59,10 @@ local function truthy(x): boolean
 		elseif mt == Rect2 then
 			return x.position ~= ZERO or x.size ~= ZERO
 		elseif mt == Color then
-			return x.r ~= 0 or x.g ~= 0 or x.b ~= 0 or x.a ~= 0
+			-- false only for the default Color(), which is opaque black
+			return x.r ~= 0 or x.g ~= 0 or x.b ~= 0 or x.a ~= 1
+		elseif mt == Transform2D then
+			return x ~= Transform2D.IDENTITY
 		elseif mt == Callable then
 			return not Callable.is_null(x)
 		elseif mt == Signal then
@@ -976,36 +980,49 @@ function Variant.duplicate(x, deep: boolean?)
 	return x
 end
 
--- Randomness (shared generator; Godot seeds randomly at startup as well)
-local random = math.random
+-- Randomness: Godot's global functions, on the one generator they share (core/Random.luau).
+local globalRandom = Random.global
 
 function Variant.randf(): number
-	return random()
+	return Random.randUnit(globalRandom)
 end
 
 function Variant.randi(): number
-	return random(0, 2147483647) * 2 + random(0, 1)
+	return Random.rand(globalRandom)
 end
 
 function Variant.randi_range(a: number, b: number): number
-	if a > b then
-		a, b = b, a
-	end
-	return random(a, b)
+	return Random.randomInt(globalRandom, a, b)
 end
 
 function Variant.randf_range(a: number, b: number): number
-	return a + random() * (b - a)
+	return Random.randomDouble(globalRandom, a, b)
 end
 
 function Variant.randfn(mean: number?, deviation: number?): number
-	local u1 = math.max(random(), 1e-12)
-	local u2 = random()
-	local z = math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * u2)
-	return (mean or 0) + z * (deviation or 1)
+	return Random.randfnDouble(globalRandom, mean or 0, deviation or 1)
+end
+
+function Variant.seed(value: number)
+	Random.seed(globalRandom, value)
+end
+
+function Variant.randomize()
+	Random.randomize(globalRandom)
+end
+
+-- rand_from_seed(seed) -> [a random number, the seed]
+function Variant.rand_from_seed(value: number)
+	local generator = Random.new(value)
+	local r = Random.rand(generator)
+	if r == 0 then
+		r = Random.rand(generator)
+	end
+	return Array.from({ r, value })
 end
 
 Array._inject(Variant)
+require("./Bytes").install() -- the PackedByteArray methods of Array
 Dictionary._inject(Variant)
 Signal._inject(Variant)
 

@@ -8,8 +8,8 @@
 A test passes when its process exits with 0. The last non-empty output line is shown. Tests
 run with the directory that holds `tests/` as the working directory: the toolkit for its own,
 the port directory for a game's (whose .luaurc gives them the @engine, @roblox, @headless and
-@game aliases). The tests in tests/gd2luau and tests/ui run on scripts that are transpiled first,
-from the folder's project/ into its port/generated.
+@game aliases). The tests in tests/gd2luau, tests/ui and tests/resources3d run scripts of their
+own: the folder's project/ is transpiled and converted into its port/generated first (SCRIPTED).
 """
 from __future__ import annotations
 
@@ -24,8 +24,17 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import project  # noqa: E402
 
+# What turns a folder's `project` into its `port`: the scripts, scenes and translations alone,
+# or everything a game's build makes but its assets and place file. No step reads what another
+# one writes.
+CONVERT = (("gd2luau/gd2luau.py",), ("tscn2lua.py", "--quiet"), ("gen_translations.py",))
+BUILD = (("build.py", "--no-assets", "--no-place"),)
 # Tests of the toolkit that run scripts of their own: each folder has a `project` and a `port`.
-SCRIPTED = (Path("tests") / "gd2luau", Path("tests") / "ui")
+SCRIPTED = {
+	Path("tests") / "gd2luau": CONVERT,
+	Path("tests") / "ui": (*CONVERT, ("assets.py", "fonts", "--no-copy", "--godot", "off", "--no-preview")),
+	Path("tests") / "resources3d": BUILD,
+}
 
 
 def run(lune: Path, root: Path, test: Path, timeout: int):
@@ -42,16 +51,7 @@ def run(lune: Path, root: Path, test: Path, timeout: int):
 	return test, code, (lines[-1] if lines else ""), time.time() - start, out
 
 
-def steps_of(folder: Path) -> list[list[str]]:
-	"""The tools, with their options, that build the generated files of a scripted folder. None
-	reads what another writes."""
-	steps = [["gd2luau/gd2luau.py"], ["tscn2lua.py"]]
-	if any((folder / "project").glob("*.ttf")):
-		steps.append(["assets.py", "fonts", "--no-copy", "--godot", "off", "--no-preview"])
-	return steps
-
-
-def build(folder: Path, step: list[str]) -> str | None:
+def build(folder: Path, step: tuple[str, ...]) -> str | None:
 	"""Runs one step on a folder's port. -> its output if it failed"""
 	tool, *options = step
 	p = subprocess.run([sys.executable, str(project.TOOLKIT / "tools" / tool), *options, "--port", str(folder / "port")],
@@ -97,7 +97,7 @@ def main(argv=None) -> int:
 	failed = 0
 	with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
 		# The build steps of the scripted folders share the pool with the tests that need none.
-		builds = [(f, step, pool.submit(build, root / f, step)) for f in folders for step in steps_of(root / f)]
+		builds = [(f, step, pool.submit(build, root / f, step)) for f in folders for step in SCRIPTED[f]]
 		runs = {t: pool.submit(run, lune, root, t, args.timeout) for t in tests if t not in scripted}
 		for folder, step, future in builds:
 			error = future.result()

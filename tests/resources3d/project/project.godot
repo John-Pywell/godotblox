@@ -1,0 +1,7 @@
+; The scenarios of the 3D resource tests (tests/resources3d).
+
+config_version=5
+
+[application]
+
+config/name="resources3d tests"

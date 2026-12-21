@@ -318,6 +318,10 @@ finding, text layout, string formatting) is to record what Godot does and compar
   the GDScript drivers next to them. Add a driver and a suite there for a new area. Floats are
   stored as their IEEE bits and strings as hex (`enc.gd`, decoded by `tests/files/refdec.luau`),
   so that a comparison is exact.
+* The value types (`tests/math`) are recorded case by case: `ref/gen_math_ref.gd` evaluates each
+  method, static function, constructor and operator on edge and seeded random inputs (through
+  `Expression`, so the case says what it computes), and `math_ref_test.luau` runs the same case on
+  the runtime. To cover a new method, add a line to the generator's `spec()` and record again.
 * `python tools/dev/render_ref.py --port <port>` draws a port's test scenes
   (`<port>/tests/render/*.tscn`) in Godot and in the software renderer and compares the pixels.
   Scripts next to the scenes are `res://rt/<name>.gd` to them.

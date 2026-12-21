@@ -5,15 +5,18 @@
     python tools/gen_natives.py --bundled      -> src/engine/gen/NativeData.luau
 
 For every Godot class in the set plus all of their ancestors: parent, integer constants (incl.
-enum values), signals and the default value of every property the class declares.
+enum values), signals, the default value of every property the class declares, and the methods
+it declares with the kind of value each returns.
 `scene/Natives.luau` uses this to create a stub for each class the engine does not implement
 by hand and to fill in properties / constants that the hand-written classes leave out, so
-reads of any Godot property return Godot's default.
+reads of any Godot property return Godot's default. A method the runtime does not implement
+exists too: it warns once that it is missing and returns the default of its return type, so
+that a game runs on and its log lists what it still needs.
 
 The bundled table covers the classes the runtime declares itself (`Class.native("X"` in
 src/engine) and the list EXTRA below. A port's table adds every class its scripts and scenes
-touch (`used_native` in generated/res/_report.json, written by the transpiler) and replaces
-the bundled one when the game boots.
+touch (`used_native` and `singleton` in generated/res/_report.json, written by the transpiler)
+and replaces the bundled one when the game boots.
 
 Inputs: Godot's extension_api.json and the property values of fresh instances, both obtained
 and cached by godot_api.py.
@@ -52,9 +55,18 @@ EXTRA = [
     "FastNoiseLite", "NoiseTexture2D", "CanvasTexture", "LabelSettings", "PhysicsMaterial", "World3D",
     "Engine", "OS", "Time", "DisplayServer", "RenderingServer", "ResourceLoader", "Script", "HTTPClient",
     "AudioStreamMP3", "AudioStreamOggVorbis", "CanvasItemMaterial", "ParticleProcessMaterial",
-    "NavigationPolygon", "CenterContainer", "MarginContainer", "Panel", "StyleBoxFlat", "Theme",
+    "NavigationPolygon", "ConcavePolygonShape3D", "ConvexPolygonShape3D", "StaticBody3D", "CollisionShape3D", "CenterContainer", "MarginContainer", "Panel", "StyleBoxFlat", "Theme",
 ]
-SKIP_3D_ROOTS = ("Node3D",)
+# Variant.Type numbers of the values godot_api.py dumps as text (str(value)).
+TEXT_TYPES = {12: ("E.V4", 4), 13: ("E.V4", 4), 14: ("E.Plane", 4), 15: ("E.Quat", 4), 16: ("E.AABB", 6),
+              17: ("E.Basis", 9), 18: ("E.T3", 12)}
+NUMBER = re.compile(r"-?(?:\d+\.?\d*(?:e[-+]?\d+)?|inf)")
+
+# What a method that is not implemented returns, by its return type: one letter that
+# scene/Natives.luau turns into the value.
+RETURNS = {None: "v", "int": "n", "float": "n", "bool": "b", "String": "s", "Vector2": "2", "Vector3": "3",
+           "Color": "c", "Array": "a", "Dictionary": "d", "Transform3D": "t", "Basis": "m", "Quaternion": "q",
+           "AABB": "x", "Rect2": "r", "Plane": "p", "Transform2D": "T", "Vector4": "4"}
 
 
 def lnum(v) -> str:
@@ -141,8 +153,57 @@ def encode(entry) -> str:
             return "E.DICT"
         if t == "Object":
             return "E.NIL"
+        if t == "other" and v.get("type") in TEXT_TYPES:
+            make, count = TEXT_TYPES[v["type"]]
+            numbers = [float(n) for n in NUMBER.findall(str(x))]
+            if len(numbers) == count:
+                return "%s(%s)" % (make, ", ".join(lnum(n) for n in numbers))
         return None
     return None
+
+
+def accessors_of(nc) -> dict:
+    """The methods of a class that set or get its properties: name -> "<" (getter) or ">"
+    (setter) followed by the property, or by "index:property,index:property" when one method
+    serves several properties and takes the index first."""
+    plain, indexed = {}, {}
+    for prop, (_type, setter, getter) in nc.props.items():
+        if "/" in prop:
+            continue
+        for method, mark in ((setter, ">"), (getter, "<")):
+            if not method or method not in nc.methods:
+                continue
+            if prop in nc.prop_index:
+                indexed.setdefault(method, (mark, []))[1].append((nc.prop_index[prop], prop))
+            else:
+                plain.setdefault(method, mark + prop)
+    for method, (mark, props) in indexed.items():
+        plain[method] = mark + ",".join("%d:%s" % p for p in sorted(props))
+    return plain
+
+
+def methods_of(nc) -> str:
+    """The methods a class declares itself, as "name=letter name>property name<property ...":
+    the letter is the kind of value a method returns (see RETURNS), the other two forms are a
+    property's setter and getter (see accessors_of). Virtual methods are left out: a script
+    implements those, nothing calls them on the engine."""
+    accessors = accessors_of(nc)
+    parts = []
+    for name, (ret, _static, _vararg, _nargs, virtual) in sorted(nc.methods.items()):
+        if virtual or name.startswith("_"):
+            continue
+        if name in accessors:
+            parts.append(name + accessors[name])
+        else:
+            parts.append("%s=%s" % (name, RETURNS.get(ret, "o")))
+    return " ".join(parts)
+
+
+def project_names(entries) -> list:
+    """The names of a report section, which is a list of [name, places] or a mapping by name."""
+    if isinstance(entries, dict):
+        return list(entries)
+    return [e[0] if isinstance(e, (list, tuple)) else e for e in entries]
 
 
 def runtime_classes() -> set:
@@ -174,6 +235,7 @@ def main(argv=None) -> int:
         except OSError:
             raise SystemExit(f"{report} is missing: run tools/gd2luau/gd2luau.py first") from None
         used |= set(rep.get("used_native", []))
+        used |= {api.singletons[name] for name in project_names(rep.get("singleton", [])) if name in api.singletons}
         out = str(port.res / "_natives.luau")
     used = {c for c in used if api.is_class(c)}
     # ancestors
@@ -181,9 +243,6 @@ def main(argv=None) -> int:
     for c in used:
         for a in api.chain(c):
             full.add(a.name)
-
-    def is3d(c):
-        return any(a.name in SKIP_3D_ROOTS for a in api.chain(c))
 
     # order: base first, then by name
     def depth(c):
@@ -205,7 +264,7 @@ def main(argv=None) -> int:
     lines = []
     lines.append("--!nocheck")
     lines.append("-- generated by tools/gen_natives.py - do not edit")
-    lines.append("-- { name, parent, constants, {prop, default, ...}, {signal, ...} } base classes first")
+    lines.append("-- { name, parent, constants, {prop, default, ...}, {signal, ...}, methods } base classes first")
     lines.append("return function(E)")
     lines.append("return {")
     nprops = 0
@@ -213,26 +272,26 @@ def main(argv=None) -> int:
         nc = api.classes[c]
         consts = ", ".join("%s = %d" % (k, v) for k, v in sorted(nc.consts.items()))
         props = []
-        if not is3d(c):
-            sources = [c] if c in inst and "props" in inst[c] else []
-            sources += [d for d in desc.get(c, []) if d != c]
-            for pname in nc.props:
-                if "/" in pname:
-                    continue
-                val = None
-                for s in sources:
-                    e = inst[s]["props"].get(pname)
-                    if e is not None:
-                        val = encode(e)
-                        if val is not None:
-                            break
-                if val is None:
-                    val = "E.NIL"
-                props.append("%s, %s" % (lstr(pname), val))
-                nprops += 1
+        sources = [c] if c in inst and "props" in inst[c] else []
+        sources += [d for d in desc.get(c, []) if d != c]
+        for pname in nc.props:
+            if "/" in pname:
+                continue
+            val = None
+            for s in sources:
+                e = inst[s]["props"].get(pname)
+                if e is not None:
+                    val = encode(e)
+                    if val is not None:
+                        break
+            if val is None:
+                val = "E.NIL"
+            props.append("%s, %s" % (lstr(pname), val))
+            nprops += 1
         sigs = ", ".join(lstr(s) for s in sorted(nc.signals))
         parent = lstr(nc.parent) if nc.parent else "nil"
-        lines.append("\t{%s, %s, {%s}, {%s}, {%s}}," % (lstr(c), parent, consts, ", ".join(props), sigs))
+        lines.append("\t{%s, %s, {%s}, {%s}, {%s}, %s}," % (lstr(c), parent, consts, ", ".join(props), sigs,
+                                                          lstr(methods_of(nc))))
     lines.append("}")
     lines.append("end")
     fsutil.write_if_changed(out, "\n".join(lines) + "\n")

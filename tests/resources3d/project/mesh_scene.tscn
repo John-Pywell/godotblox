@@ -1,0 +1,42 @@
+[gd_scene load_steps=8 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_1"]
+albedo_color = Color(0.5, 0.25, 0.125, 1)
+metallic = 0.75
+
+[sub_resource type="BoxMesh" id="Box_1"]
+material = SubResource("Mat_1")
+size = Vector3(2, 1, 0.5)
+
+[sub_resource type="CylinderMesh" id="Cyl_1"]
+top_radius = 0.25
+height = 3.0
+radial_segments = 6
+
+[sub_resource type="Skin" id="Skin_1"]
+bind_count = 1
+bind/0/name = &"Hip"
+bind/0/bone = 2
+bind/0/pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 5, 6)
+
+[sub_resource type="MultiMesh" id="Multi_1"]
+transform_format = 1
+use_colors = true
+instance_count = 2
+mesh = SubResource("Box_1")
+buffer = PackedFloat32Array(1, 0, 0, 3, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 2, 0, 5, -1, 0, 0, 0, 0, 1, 0, 1)
+
+[node name="Root" type="Node3D"]
+
+[node name="Box" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_1")
+skin = SubResource("Skin_1")
+surface_material_override/0 = SubResource("Mat_1")
+
+[node name="Pole" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
+mesh = SubResource("Cyl_1")
+skeleton = NodePath("")
+
+[node name="Crowd" type="MultiMeshInstance3D" parent="."]
+multimesh = SubResource("Multi_1")

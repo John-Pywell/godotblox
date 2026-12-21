@@ -5,15 +5,8 @@ local Resource = require("./Object").Resource
 local Loader = require("./ResourceLoader")
 local Hooks = require("../core/Hooks")
 local Shader = Class.native("Shader", Resource)
-local Material = Class.native("Material", Resource)
-local SM = Class.native("ShaderMaterial", Material)
-function SM.set_shader_parameter(self, name, value)
-	self["shader_parameter/" .. name] = value
-end
-function SM.get_shader_parameter(self, name)
-	return self["shader_parameter/" .. name]
-end
 local Graphics = {
+	materials = require("./graphics/Materials"),
 	images = require("./graphics/Image"),
 	gradients = require("./graphics/Gradients"),
 	sprites = require("./graphics/AnimatedSprite"),

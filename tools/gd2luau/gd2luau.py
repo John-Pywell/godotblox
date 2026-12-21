@@ -107,6 +107,25 @@ INT_FUNCS = {"floori", "ceili", "roundi", "absi", "mini", "maxi", "signi", "clam
              "randi_range", "len", "ord", "hash", "typeof", "int", "nearest_po2", "snappedi"}
 
 
+# Godot's packed array types (one Array at run time), the one each PackedByteArray conversion
+# returns, and how many `var a := b` initialisers are followed to find an array's declared type.
+PACKED_TYPES = (
+    "PackedByteArray", "PackedInt32Array", "PackedInt64Array", "PackedFloat32Array", "PackedFloat64Array",
+    "PackedVector2Array", "PackedVector3Array", "PackedVector4Array", "PackedColorArray", "PackedStringArray",
+)
+PACKED_FROM_BYTES = {
+    "to_int32_array": "PackedInt32Array", "to_int64_array": "PackedInt64Array",
+    "to_float32_array": "PackedFloat32Array", "to_float64_array": "PackedFloat64Array",
+    "to_vector2_array": "PackedVector2Array", "to_vector3_array": "PackedVector3Array",
+    "to_vector4_array": "PackedVector4Array", "to_color_array": "PackedColorArray",
+    "to_byte_array": "PackedByteArray",
+}
+PACKED_KIND_DEPTH = 4
+
+# How many constants `const A = B`, `const B = C` ... are followed to find the class one holds.
+CONST_CLASS_DEPTH = 8
+
+
 def join(a, b):
     if a == UNSET:
         return b
@@ -153,15 +172,46 @@ def field(obj: str, name: str) -> str:
     return f"{obj}.{name}" if is_ident(name) else f"{obj}[{lua_str(name)}]"
 
 
+def names_read(n, found):
+    """Append to `found` every bare identifier the expression `n` reads when it is evaluated
+    (a lambda's body runs later, so what it reads is left out)."""
+    if isinstance(n, P.Name):
+        found.append(n.id)
+    elif isinstance(n, P.Lambda):
+        return
+    elif isinstance(n, P.Node):
+        for value in vars(n).values():
+            names_read(value, found)
+    elif isinstance(n, (list, tuple)):
+        for value in n:
+            names_read(value, found)
+
+
+# A variable that holds a script class itself (`var helper = load("res://helper.gd")`) has the
+# soft type CLASS_T + the class's path; CLASS_REFS gives the class of each such type.
+CLASS_T = "@"
+CLASS_REFS: Dict[str, Any] = {}
+
+
 class Ex:
     __slots__ = ("c", "t", "p", "ns", "lit")
 
     def __init__(self, c, t=None, p=P_PREFIX, ns=None, lit=None):
+        if t.__class__ is str and t[:1] == CLASS_T:
+            if ns is None and t in CLASS_REFS:
+                ns = ("class", CLASS_REFS[t])
+            t = None
         self.c = c      # code
         self.t = t      # static type
         self.p = p      # precedence
         self.ns = ns    # namespace descriptor for class / type / singleton references
         self.lit = lit  # python value of a literal (numbers / strings) when known
+
+    def noted(self):
+        """The type to record for a variable this value is stored in."""
+        if self.ns is not None and self.ns[0] == "class":
+            return CLASS_T + self.ns[1].path
+        return self.t
 
 
 def mcall(obj: str, name: str, al: str) -> str:
@@ -265,14 +315,19 @@ class Program:
         self.overrides: Dict[str, str] = {}
         self.decisions: Dict[str, str] = {}
         self.final = False
+        self.constant_maps = False  # a script asks for a script's constants by name
 
     # -------------------------------------------------------------------------- loading
     def add_script(self, res_path: str, src: str):
         ast = P.parse(src, res_path)
         sc = ScriptClass(res_path, ast)
         self.by_path[res_path] = sc
+        CLASS_REFS[CLASS_T + res_path] = sc
+        if "get_script_constant_map" in src:
+            self.constant_maps = True
         for inner in sc.all_inner():
             self.by_path[inner.path] = inner
+            CLASS_REFS[CLASS_T + inner.path] = inner
         if sc.name:
             self.class_names[sc.name] = sc
         return sc
@@ -369,7 +424,7 @@ class Program:
                 sc.members[d.name] = m
             elif isinstance(d, P.EnumDecl):
                 values = {}
-                nxt = 0
+                nxt = 0  # None after an item whose value is only known when the script runs
                 ok = True
                 for name, expr in d.items:
                     if expr is None:
@@ -380,8 +435,7 @@ class Program:
                         ok = False
                         v = None
                     values[name] = v
-                    if v is not None and isinstance(v, int):
-                        nxt = v + 1
+                    nxt = v + 1 if v is not None else None
                 if d.name:
                     sc.members[d.name] = Member("enum", d.name, d, sc, "Dictionary", values if ok else None)
                 else:
@@ -450,6 +504,37 @@ class Program:
         if not t:
             return None
         return self.class_names.get(t) or self.by_path.get(t)
+
+    def const_class(self, m: Member) -> Optional[ScriptClass]:
+        """The script class a constant holds when its value names one: `preload("res://x.gd")`,
+        a class name, an inner class, or another such constant. None for any other value."""
+        return self.class_named_by(m.decl.value, m.owner, 0)
+
+    def class_named_by(self, v, ctx: ScriptClass, depth: int) -> Optional[ScriptClass]:
+        if depth > CONST_CLASS_DEPTH:
+            return None
+        if isinstance(v, P.Call):
+            if (isinstance(v.func, P.Name) and v.func.id == "preload" and len(v.args) == 1
+                    and isinstance(v.args[0], P.Str)):
+                return self.by_path.get(v.args[0].value)
+            return None
+        if isinstance(v, P.Name):
+            c = ctx
+            while c is not None:
+                m = self.find_member(c, v.id)
+                if m is not None:
+                    return self.class_named_by(m.decl.value, m.owner, depth + 1) if m.kind == "const" else None
+                c = c.outer
+            return self.lookup_class(v.id, ctx)
+        if isinstance(v, P.Attr):
+            base = self.class_named_by(v.obj, ctx, depth + 1)
+            if base is None:
+                return None
+            m = self.find_member(base, v.name)
+            if m is not None:
+                return self.class_named_by(m.decl.value, m.owner, depth + 1) if m.kind == "const" else None
+            return base.inners.get(v.name)
+        return None
 
     def native_of(self, t) -> Optional[str]:
         sc = self.script_of(t)
@@ -654,12 +739,12 @@ class Emitter:
         self.push_scope()
         init_items = []     # (decl) needing per-instance initialisation
         onready_items = []
-        for d in ast.members:
+        for d in self.class_level_order(ast.members):
             if isinstance(d, P.ConstDecl):
                 ex = self.e(d.value)
                 m = cls.members[d.name]
                 if m.type is None:
-                    prog.note(d, ex.t)
+                    prog.note(d, ex.noted())
                 L(f"{field('C', d.name)} = {ex.c}")
             elif isinstance(d, P.EnumDecl):
                 pairs = []
@@ -704,13 +789,23 @@ class Emitter:
                 if self.is_const_pure(d.value):
                     ex = self.e(d.value)
                     if m.type is None:
-                        prog.note(d, ex.t)
+                        prog.note(d, ex.noted())
                     if not isinstance(d.value, P.Null):
                         L(f"{field('C', d.name)} = {self.coerce(ex, m.type)}")
                 else:
                     init_items.append(d)
         self.pop_scope()
         self.in_class_level = False
+        if prog.constant_maps:
+            # what get_script_constant_map() lists: the class's own constants and enums
+            names = []
+            for d in ast.members:
+                if isinstance(d, P.ConstDecl) or (isinstance(d, P.EnumDecl) and d.name):
+                    names.append(d.name)
+                elif isinstance(d, P.EnumDecl):
+                    names.extend(name for name, _expr in d.items)
+            if names:
+                L("GD.consts(C, {" + ", ".join(lua_str(name) for name in names) + "})")
 
         for label, items in (("__init", init_items), ("__onready", onready_items)):
             if not items:
@@ -731,7 +826,7 @@ class Emitter:
                     continue
                 ex = self.e(d.value)
                 if m.type is None:
-                    prog.note(d, ex.t)
+                    prog.note(d, ex.noted())
                 L(f"{field('self', d.name)} = {self.coerce(ex, m.type)}")
             self.func_stack.pop()
             self.pop_scope()
@@ -811,7 +906,7 @@ class Emitter:
                 continue
             ex = self.e(d.value)
             if m.type is None:
-                self.prog.note(d, ex.t)
+                self.prog.note(d, ex.noted())
             self.line(f"{field('C', d.name)} = {self.coerce(ex, m.type)}")
         self.pop_scope()
         self.in_class_level = False
@@ -872,6 +967,50 @@ class Emitter:
         if self.cls is not None and self.api.find_enum(self.cls.native_base, n) is not None:
             return True
         return n in self.api.global_enums
+
+    def class_level_order(self, members):
+        """The members of a class in the order their class-level values can be computed: as
+        written, except that a constant or enum comes before the first constant, enum or
+        default that reads it. GDScript lets a constant use one declared further down."""
+        declared = {}
+        for d in members:
+            if isinstance(d, P.ConstDecl):
+                declared[d.name] = d
+            elif isinstance(d, P.EnumDecl):
+                if d.name:
+                    declared[d.name] = d
+                else:
+                    for name, _expr in d.items:
+                        declared[name] = d
+
+        def reads(d):
+            if isinstance(d, P.ConstDecl):
+                exprs = [d.value]
+            elif isinstance(d, P.EnumDecl):
+                exprs = [expr for _name, expr in d.items]
+            elif isinstance(d, P.VarDecl) and not d.static and not d.onready:
+                exprs = [d.value]
+            else:
+                return []
+            found = []
+            for expr in exprs:
+                names_read(expr, found)
+            return [declared[n] for n in found if n in declared]
+
+        order, state = [], {}
+
+        def place(d):
+            if state.get(id(d)):
+                return  # placed, or being placed further up (a cycle: left as written)
+            state[id(d)] = 1
+            for needed in reads(d):
+                if needed is not d:
+                    place(needed)
+            order.append(d)
+
+        for d in members:
+            place(d)
+        return order
 
     def is_const_pure(self, n) -> bool:
         """Expression usable as an immutable class-level default (no self, no mutable containers)."""
@@ -1008,7 +1147,7 @@ class Emitter:
                 code = self.coerce(ex, hard_t)
                 loc = self.declare(s.name, hard_t, s, hard=hard_t is not None)
                 if not loc.hard:
-                    prog.note(s, ex.t)
+                    prog.note(s, ex.noted())
                 L(f"local {loc.lua} = {code}")
             else:
                 loc = self.declare(s.name, hard_t, s, hard=hard_t is not None)
@@ -1056,7 +1195,7 @@ class Emitter:
                     if m is not None and m.decl is f:
                         rett = m.ret
                         if m.ret is None and f.rettype is None and not f.is_coroutine:
-                            self.note_return(f, ex.t)
+                            self.note_return(f, ex.noted())
                 code = "return " + self.coerce(ex, rett)
             else:
                 if isinstance(f, P.FuncDecl) and f.rettype is None and not f.is_coroutine:
@@ -1393,11 +1532,11 @@ class Emitter:
         k = lv["kind"]
         L = self.line
         if k in ("local", "raw"):
-            self.note_lv(lv, value.t)
+            self.note_lv(lv, value.noted())
             L(f"{lv['code']} = {self.coerce(value, lv.get('hard'))}")
             return
         if k == "sprop":
-            self.note_lv(lv, value.t)
+            self.note_lv(lv, value.noted())
             v = self.coerce(value, lv.get("hard"))
             if lv["member"].decl.setter is not None:
                 L(f"setp({lv['obj'].c}, {lua_str(lv['name'])}, {v})")
@@ -1455,7 +1594,7 @@ class Emitter:
                 m = prog.find_member(sc, name)
                 if m is not None and m.kind == "var":
                     if m.type is None:
-                        prog.note(m.decl, value.t)
+                        prog.note(m.decl, value.noted())
                     if m.decl.static:
                         L(f"{field(self.class_ref(m.owner), name)} = {self.coerce(value, m.type)}")
                     elif m.decl.setter is not None:
@@ -1470,7 +1609,7 @@ class Emitter:
                     hard = p[0]
                     self.rep("native_prop_write", f"{native}.{name}", node)
             if hard is None and (native is None or self.api.find_prop(native, name) is None):
-                prog.note_by_name(name, value.t)
+                prog.note_by_name(name, value.noted())
                 if name not in prog.vars_by_name and name not in prog.native_prop_names:
                     self.rep("dyn_prop_write", name, node)
             v = self.coerce(value, hard)
@@ -1564,10 +1703,7 @@ class Emitter:
             if m.kind == "func" and m.decl.static:
                 return self.static_callable("C", name)
             if m.kind == "const":
-                lit = self.const_literal(m)
-                if lit is not None:
-                    return lit
-                return Ex(field("C", name), prog.member_type(m))
+                return self.const_read("C", m)
             if m.kind == "enum":
                 return Ex(field("C", name), "Dictionary", ns=("enum", m.extra))
             if m.kind == "enumval":
@@ -1612,7 +1748,7 @@ class Emitter:
             if m is not None:
                 ref = self.class_ref(m.owner)
                 if m.kind == "const":
-                    return self.const_literal(m) or Ex(field(ref, name), prog.member_type(m))
+                    return self.const_read(ref, m)
                 if m.kind == "enum":
                     return Ex(field(ref, name), "Dictionary", ns=("enum", m.extra))
                 if m.kind == "enumval":
@@ -1624,6 +1760,17 @@ class Emitter:
         if sc is not None and sc.outer is not None:
             return Ex(self.class_ref(sc), None, ns=("class", sc))
         return None
+
+    def const_read(self, ref: str, m: Member) -> Ex:
+        """Reading the constant `m` from the class the Luau expression `ref` gives: its literal
+        when it is a number or a boolean, a class reference when it holds a script class."""
+        lit = self.const_literal(m)
+        if lit is not None:
+            return lit
+        held = self.prog.const_class(m)
+        if held is not None:
+            return Ex(field(ref, m.name), None, ns=("class", held))
+        return Ex(field(ref, m.name), self.prog.member_type(m))
 
     def const_literal(self, m: Member) -> Optional[Ex]:
         v = m.decl.value
@@ -1718,10 +1865,7 @@ class Emitter:
             m = prog.find_member(sc, name)
             if m is not None:
                 if m.kind == "const":
-                    lit = self.const_literal(m)
-                    if lit is not None:
-                        return lit
-                    return Ex(field(obj.c, name), prog.member_type(m))
+                    return self.const_read(obj.c, m)
                 if m.kind == "enum":
                     return Ex(field(obj.c, name), "Dictionary", ns=("enum", m.extra))
                 if m.kind == "enumval" and m.extra is not None:
@@ -1797,6 +1941,9 @@ class Emitter:
                 if m.kind == "func" and m.decl.static:
                     return self.static_callable(self.class_ref(m.owner), name)
                 if m.kind == "const":
+                    held = prog.const_class(m)
+                    if held is not None:
+                        return Ex(field(o, name), None, ns=("class", held))
                     return Ex(field(o, name), prog.member_type(m))
                 if m.kind == "signal":
                     return Ex(f"sig({obj.c}, {lua_str(name)})", "Signal")
@@ -1986,6 +2133,8 @@ class Emitter:
     def e_AsExpr(self, n: P.AsExpr) -> Ex:
         ex = self.e(n.expr)
         tn = n.type.name
+        if self.is_enum_type(tn):  # an enum's values are integers: `code as Key`
+            return ex if ex.t == "int" else Ex(f"toint({ex.c})", "int")
         nt = self.prog.type_name(tn, self.cls)
         if ex.t is not None and ex.t == nt:
             return ex
@@ -2094,6 +2243,13 @@ class Emitter:
         if op == "!=":
             return infix("~=", P_CMP)
         if op in ("<", ">", "<=", ">="):
+            if at in ("Vector2", "Vector3") or bt in ("Vector2", "Vector3"):
+                # Luau cannot order vectors: Godot compares them component by component
+                first, second = (a, b) if op in ("<", ">=") else (b, a)
+                code = f"GD.less({first.c}, {second.c})"
+                if op in ("<=", ">="):
+                    return Ex("not " + code, "bool", P_UNARY)
+                return Ex(code, "bool")
             return infix(op, P_CMP)
         if op == "in":
             if bt == "Array":
@@ -2427,7 +2583,44 @@ class Emitter:
         al = ", ".join(a.c for a in args)
         if obj.ns is not None:
             return self.call_ns(obj, name, args, al, n)
+        if name == "to_byte_array" and not args and obj.t in ("Array", None):
+            # every packed array is one Array at run time: say which kind this one is declared
+            kind = self.packed_kind(f.obj, 0)
+            if kind is not None:
+                return Ex(mcall(pre(obj), name, lua_str(kind)), "Array")
+            self.rep("packed_kind_unknown", self.where(n))
         return self.method_call(obj, name, args, n)
+
+    def packed_kind(self, node, depth: int) -> Optional[str]:
+        """The packed array type (`PackedFloat32Array` ...) the expression `node` is declared
+        to have, or None when the source does not say."""
+        if depth > PACKED_KIND_DEPTH:
+            return None
+
+        def declared(decl):
+            t = getattr(decl, "type", None)
+            if t is not None:
+                return t.name if t.name in PACKED_TYPES else None
+            value = getattr(decl, "value", None)
+            return self.packed_kind(value, depth + 1) if value is not None else None
+
+        if isinstance(node, P.AsExpr):
+            return node.type.name if node.type.name in PACKED_TYPES else None
+        if isinstance(node, P.Name):
+            loc = self.lookup_local(node.id)
+            if loc is not None:
+                return declared(loc.decl) if loc.decl is not None else None
+            m = self.prog.find_member(self.cls, node.id)
+            return declared(m.decl) if m is not None and m.kind in ("var", "const") else None
+        if isinstance(node, P.Attr) and isinstance(node.obj, P.SelfExpr):
+            m = self.prog.find_member(self.cls, node.name)
+            return declared(m.decl) if m is not None and m.kind in ("var", "const") else None
+        if isinstance(node, P.Call):
+            if isinstance(node.func, P.Name) and node.func.id in PACKED_TYPES:
+                return node.func.id
+            if isinstance(node.func, P.Attr):
+                return PACKED_FROM_BYTES.get(node.func.name)
+        return None
 
     def call_ns(self, obj: Ex, name, args, al, n) -> Ex:
         prog, api = self.prog, self.api
@@ -2532,10 +2725,18 @@ class Emitter:
             if nm is not None:
                 self.rep("native_method", f"{native}.{name}", n)
                 return Ex(mcall(pre(obj), name, al), self.native_ret(native, name, nm, n))
+        # a function every script that has it declares static takes no receiver
+        scripted = prog.funcs_by_name.get(name, ())
+        static_only = (bool(scripted) and all(m.decl.static for m in scripted)
+                       and name not in prog.native_method_names and name not in prog.m_names)
+        if not static_only and any(m.decl.static for m in scripted):
+            self.rep("static_or_method", name, n)
         if sc is not None or native is not None:
             # statically an object, but the method is defined by a script further down
             if name not in prog.funcs_by_name and name not in prog.native_method_names:
                 self.rep("unknown_method", f"{ot}.{name}", n)
+            if static_only:
+                return Ex(f"{field(pre(obj), name)}({al})", self.dyn_ret(name))
             return Ex(mcall(pre(obj), name, al), self.dyn_ret(name))
         # unknown receiver
         if name in prog.m_names:
@@ -2543,6 +2744,9 @@ class Emitter:
             return Ex(field("M", name) + f"({recv_al})", self.dyn_ret(name))
         if name not in prog.funcs_by_name:
             self.rep("dyn_method", name, n)
+        if static_only:
+            self.rep("dyn_static_call", name, n)
+            return Ex(f"{field(pre(obj), name)}({al})", self.dyn_ret(name))
         return Ex(mcall(pre(obj), name, al), self.dyn_ret(name))
 
     def dyn_ret(self, name):

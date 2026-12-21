@@ -208,7 +208,7 @@ def api_json(godot: str | None = None, force: bool = False) -> Path:
 		if version != GODOT_VERSION:
 			raise SystemExit(f"{exe} is Godot {version}; the tools follow Godot {GODOT_VERSION}")
 		os.replace(dumped, out)
-		for stale in (CACHE / "extension_api.json.pickle", CACHE / "instances.json"):
+		for stale in (*CACHE.glob("extension_api.json*.pickle"), CACHE / "instances.json"):
 			stale.unlink(missing_ok=True)
 		print(f"godot_api: {header['version_full_name']} -> {out}", file=sys.stderr)
 	finally:

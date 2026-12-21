@@ -213,7 +213,8 @@ python tests/make_refs.py      # record the tests' reference data again in Godot
 ```
 
 The tests compare the runtime with data recorded from Godot 4.5.1: animation playback, A*
-paths, input maps and input sequences, key names, JSON, physics, and more. They need no game.
+paths, input maps and input sequences, key names, JSON, physics, the 2D and 3D value types and
+how they print, and more. They need no game.
 
 ## Documents
 

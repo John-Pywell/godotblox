@@ -48,4 +48,10 @@ func run() -> Array:
 	var d := {Vector3(1, 1, 1): "v", Basis(): "b"}
 	out.append(str(d[Vector3.ONE], d[Basis.IDENTITY], d.size()))
 	out.append(str(typeof(v) == TYPE_VECTOR3, typeof(b) == TYPE_BASIS, v is Vector3, b is Basis))
+	var lo := Vector3(1, 2, 3)
+	var hi := Vector3(1, 2, 4)
+	out.append(str(lo < hi, lo > hi, lo <= lo, hi >= lo, Vector2(1, 5) < Vector2(2, 0)))
+	var zero := 0.0
+	zero *= -1.0
+	out.append(str(zero, " ", 0.1 + 0.2, " ", 123.456789012345678, " ", 0.00001))
 	return out
