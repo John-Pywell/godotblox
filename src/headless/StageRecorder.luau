@@ -4,7 +4,7 @@
 --
 --     local recorder = require("@headless/StageRecorder").new()
 --     Stage.install(recorder.driver)
---     recorder.parts      { [part] = true }; part: source, container, look, alpha, shadow,
+--     recorder.parts      { [part] = true }; part: source, container, look, alpha, shadow, density,
 --                         shown, frame, size
 --     recorder.lights     the same of lights: kind, container, values, frame
 --     recorder.sources    { [source] = true } of what was built and not dropped
@@ -51,8 +51,8 @@ function Recorder.new()
 	function driver.show(part, on: boolean)
 		part.shown = on
 	end
-	function driver.look(part, look, alpha: number, shadow: boolean)
-		part.look, part.alpha, part.shadow = look, alpha, shadow
+	function driver.look(part, look, alpha: number, shadow: boolean, density: number)
+		part.look, part.alpha, part.shadow, part.density = look, alpha, shadow, density
 	end
 	function driver.frame(position, right, up, back)
 		return { position = position, right = right, up = up, back = back }

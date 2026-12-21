@@ -12,6 +12,7 @@ python tools/assets.py images --port <port>
 python tools/assets.py audio  --port <port>
 python tools/assets.py fonts  --port <port>
 python tools/assets.py meshes --port <port>
+python tools/assets.py surfaces --port <port>
 ```
 
 `tools/build.py` runs `all`. The tool reads the port's file list (see `ARCHITECTURE.md`, "The
@@ -64,13 +65,20 @@ and optional `mask`; Luau uses `{w, h, opaque, mask}` with slot 4 absent for opa
 `tools/assets_meshes.py` writes every surface of the exported models (see "Models") as a file in
 Roblox's own mesh format, `_meshes/<hash>.mesh`, and `meshes.json` and `meshes.luau` say which
 files a surface has and where they go: `["<model>.mesh<N>#<surface>"] = {{file, middle x, y, z,
-size x, y, z}, ...}` in metres. The head of the tool lists what it changes on the way: units
+size x, y, z, density, mirrored file}, ...}` in metres (density: texture coordinates per metre). The head of the tool lists what it changes on the way: units
 (`studs_per_metre` of `godotblox.json`, 4 unless set), winding, colours, the texture transform of
 the material, and the splitting of surfaces that are too big for one part. Surfaces on a
 skeleton are left out so far. Models that the game shows mirrored (a negative scale) have to be
 named in `{"meshes": {"mirrored": ["models/lamp.blend"]}}`; a mirrored file is added to the
-entries of their surfaces. The
-meshes are not in the upload list of `cloud_assets.py` yet.
+entries of their surfaces.
+
+## Surfaces
+
+`tools/assets_surfaces.py` finds the pictures that are on models and other things in the 3D world and
+writes each in several sizes, `_surfaces/<hash>.png`; `surfaces.json` and `surfaces.luau` list
+them. The place gets a SurfaceAppearance for each file. Name what only a script puts on
+something in `{"surfaces": {"also": ["art/posters/"]}}`; any other picture is loaded when it is
+first seen, in its own size.
 
 ## Published builds
 

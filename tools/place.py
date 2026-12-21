@@ -12,6 +12,9 @@ The place (with `name` of godotblox.json written as <Name>):
         Index                "res/<path>" and "assets/<name>" -> module name
         Config               name, content folder, autoloads to skip
         ContentMap           content path -> uploaded asset (false in a Studio build)
+        Meshes, Surfaces     of a game with models: a MeshPart for each mesh file and a
+                             SurfaceAppearance for each picture on them, which the renderer
+                             (src/roblox/World.luau) copies: a script can make neither
     ServerStorage.<Name>                           the port's src/server/ modules
     ServerScriptService.<Name>Server               the port's src/Main.server.luau
     StarterPlayer.StarterPlayerScripts.<Name>Client   the port's src/Main.client.luau
@@ -170,6 +173,43 @@ def rewrite(source: str, name: str) -> str:
     return re.sub(r'require\("@(engine|roblox|game|place)(?:/([^"\n]+))?"\)', alias, source)
 
 
+def vector3(name: str, x: float, y: float, z: float) -> str:
+    return f'<Vector3 name="{name}"><X>{x:.6g}</X><Y>{y:.6g}</Y><Z>{z:.6g}</Z></Vector3>'
+
+
+def add_models(root: Node, port: project.Port, assets: Path | None) -> bool:
+    """The folders Meshes and Surfaces. False for a game without models."""
+    held = [port.assets / name for name in ("meshes.json", "surfaces.json")]
+    if not all(p.is_file() for p in held):
+        return False
+    meshes, surfaces = (json.loads(p.read_text(encoding="utf-8")) for p in held)
+    if not meshes["meshes"] and not surfaces:
+        return False
+    ids = json.loads(assets.read_text(encoding="utf-8")) if assets else None
+
+    def content(name: str, path: str) -> str:
+        uri = f"rbxassetid://{ids[path]}" if ids is not None else f"rbxasset://{port.content}/{path}"
+        return f'<Content name="{name}"><url>{escape(uri)}</url></Content>'
+
+    studs = meshes["studs_per_metre"]
+    folder = root.add(Node("Folder", "Meshes"))
+    still = ('<bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool>'
+             '<bool name="CanQuery">false</bool><token name="CollisionFidelity">2</token>')
+    made = set()
+    for files in meshes["meshes"].values():
+        for name, _, _, _, x, y, z, _, *mirrored in files:
+            for file in (name, *mirrored):
+                if file not in made:
+                    made.add(file)
+                    size = [max(v * studs, 0.001) for v in (x, y, z)]
+                    folder.add(Node("MeshPart", file, props=content("MeshId", f"_meshes/{file}.mesh")
+                        + vector3("InitialSize", *size) + vector3("size", *size) + still))
+    folder = root.add(Node("Folder", "Surfaces"))
+    for path in sorted({file for entry in surfaces.values() for file in entry["files"]}):
+        folder.add(Node("SurfaceAppearance", path, props=content("ColorMap", path)))
+    return True
+
+
 def build(port: project.Port, output: Path | None = None, assets: Path | None = None) -> Path:
     name = port.name
     output = output or port.build / f"{name}.rbxlx"
@@ -186,11 +226,17 @@ def build(port: project.Port, output: Path | None = None, assets: Path | None = 
 
     place = Place(port)
     place.service("Workspace")
-    # An empty 3D world: nothing to light, no shadows, no fog.
-    place.service("Lighting", '<bool name="GlobalShadows">false</bool><token name="Technology">1</token>'
-                  '<float name="Brightness">0</float><float name="EnvironmentDiffuseScale">0</float>'
-                  '<float name="EnvironmentSpecularScale">0</float><float name="FogEnd">100000</float>')
     root = place.root = place.service("ReplicatedStorage").add(Node("Folder", name))
+    dark = ('<float name="Brightness">0</float><float name="EnvironmentDiffuseScale">0</float>'
+            '<float name="EnvironmentSpecularScale">0</float><float name="FogEnd">100000</float>')
+    if add_models(root, port, assets):
+        # The game's own lights and surroundings are set while it runs (src/roblox/World.luau).
+        place.service("Workspace", '<bool name="StreamingEnabled">false</bool>')
+        place.service("Lighting", '<bool name="GlobalShadows">true</bool><token name="Technology">4</token>'
+                      '<token name="LightingStyle">0</token>' + dark)
+    else:
+        # An empty 3D world: nothing to light, no shadows, no fog.
+        place.service("Lighting", '<bool name="GlobalShadows">false</bool><token name="Technology">1</token>' + dark)
     place.server = place.service("ServerStorage").add(Node("Folder", name))
 
     def folder(parent: Node, path: Path, folder_name: str, skip=()) -> Node:

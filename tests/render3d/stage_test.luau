@@ -18,7 +18,7 @@ local Types = require("../../src/engine/core/Types")
 local Stage = require("../../src/engine/render3d/Stage")
 
 local STUDS = 4
-local FILE = { "crate", 0.5, 1, 0, 1, 2, 3 } -- name, middle, size
+local FILE = { "crate", 0.5, 1, 0, 1, 2, 3, 0.25 } -- name, middle, size, density
 local loadAsset = Platform.loadAsset
 Platform.loadAsset = function(name: string)
 	if name == "meshes" then
@@ -165,18 +165,22 @@ do
 	frame()
 	part = list(recorder.parts)[1]
 	fills(part, node:get_global_transform(), V(0.5, 1, 0), V(1, 2, 3), "unmirrored")
+	T.eq(part.density, 1 / 4)
 	node:set_scale(V(1, 0, 1))
 	frame()
 	T.eq(#shown(), 0, "a node without height shows nothing")
+	node:set_scale(V(4, 4, 4))
+	frame()
+	T.eq(list(recorder.parts)[1].density, 1 / 16, "a bigger node has fewer texels to the metre")
 	node:set_scale(V(1, 1, 1))
 	frame()
 	T.eq(#shown(), 1)
-	FILE[8] = "crate mirrored"
+	FILE[9] = "crate mirrored"
 	node:set_scale(V(1, -1, 1))
 	frame()
 	T.eq(list(recorder.parts)[1].source.name, "crate mirrored")
 	T.eq(Stage.stats.unmirrored, 1)
-	FILE[8] = nil
+	FILE[9] = nil
 	clean()
 
 	-- a shape of a script's: every corner where the node's transform puts it

@@ -13,6 +13,7 @@ Headless.prime()
 local Platform = require("../../src/engine/core/Platform")
 local Main = require("../../src/engine/Main")
 local GD = require("../../src/engine/core/GD")
+local Stage = require("../../src/engine/render3d/Stage")
 Main.boot({ autoloads = false, mainScene = "" })
 
 local FOLDER = "tests/models/port/generated/assets/_meshes/"
@@ -60,6 +61,8 @@ local function check(mesh, key: string, surface: number, scale, offset, colored:
 	end
 	T.ok(vector.magnitude(middle - (low + high) / 2) < EPSILON, "the middle of its box")
 	T.ok(vector.magnitude(size - (high - low)) < EPSILON, "the size of its box")
+	local shape = Stage.shapeOf(mesh:surface_get_arrays(surface), 3, { uvScale = scale, uvOffset = offset }, false)
+	T.ok(math.abs(shape.density - file[8]) < 1e-3 * math.max(1, file[8]), `density {file[8]}, the stage says {shape.density}`)
 
 	local arrays = mesh:surface_get_arrays(surface)
 	local index, positions, normals, uvs, colors = arrays[INDEX], arrays[VERTEX], arrays[NORMAL], arrays[UV], arrays[COLOR]
@@ -138,7 +141,7 @@ end
 T.section("mirrored files")
 do
 	local entry = manifest.meshes["crate.obj.mesh0#0"][1]
-	local plain, turned = read(entry[1]), read(entry[8])
+	local plain, turned = read(entry[1]), read(entry[9])
 	T.eq(#turned, #plain)
 	local FLIP = vector.create(-1, 1, 1)
 	local off = 0
@@ -147,7 +150,7 @@ do
 		off = math.max(off, vector.magnitude(corner.position - from.position * FLIP), vector.magnitude(corner.normal - from.normal * FLIP), vector.magnitude(corner.uv - from.uv))
 	end
 	T.eq(off, 0, "every corner of the crate, mirrored, the triangles turned round")
-	T.eq(manifest.meshes["tower.gltf.mesh1#0"][1][8], nil, "only for the models that are named")
+	T.eq(manifest.meshes["tower.gltf.mesh1#0"][1][9], nil, "only for the models that are named")
 end
 
 T.section("a mesh without normals")

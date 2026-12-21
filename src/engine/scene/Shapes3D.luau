@@ -5,7 +5,7 @@
 --
 -- A shape resource is its own RID.
 --
--- Not here: get_debug_mesh.
+-- get_debug_mesh is in ShapeLines.luau.
 
 local Class = require("../core/Class")
 local Types = require("../core/Types")
@@ -31,6 +31,7 @@ Class.prop(Shape3D, "custom_solver_bias", 0.0)
 Class.prop(Shape3D, "margin", 0.04)
 
 local function changed(self)
+	self._debug_mesh = nil
 	if server.shape_changed then
 		server.shape_changed(self)
 	end

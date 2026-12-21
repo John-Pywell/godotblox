@@ -29,7 +29,9 @@
 --       finishes it sets it true and calls Stage.sourceReady(source)
 --   stage(world3d, isMain) -> container      where the parts of a World3D go
 --   part(source, container) -> part          free(part)          show(part, on)
---   look(part, look, alpha, shadow)          alpha counts the node's own transparency in
+--   look(part, look, alpha, shadow, density)     alpha counts the node's own transparency in;
+--                                            density: texture coordinates per metre, as a
+--                                            power of two
 --   frame(position, right, up, back) -> frame
 --   move(parts, frames, count)               from 1 to count
 --   resize(part, size)
@@ -54,6 +56,7 @@ local Transform3D, Basis = Types.Transform3D, Types.Basis
 local vcreate, cross, dot, magnitude = vector.create, vector.cross, vector.dot, vector.magnitude
 local vmin, vmax = vector.min, vector.max
 local band = bit32.band
+local round, log = math.round, math.log
 
 local ZERO = vcreate(0, 0, 0)
 local FLIP = vcreate(-1, 1, 1)
@@ -127,6 +130,7 @@ end
 --              seen from the front (Godot's are the other way round)
 --   middle     of its box, in metres; the points are relative to it and in the platform's units
 --   size       of its box, in metres
+--   density    texture coordinates per metre of its triangles, on average
 -- `inverted`: mirrored along x, around the middle.
 local function shapeOf(arrays, primitive: number, look, inverted: boolean)
 	local vertices = arrays and arrays[ARRAY_VERTEX]
@@ -179,11 +183,18 @@ local function shapeOf(arrays, primitive: number, look, inverted: boolean)
 	local index = arrays[ARRAY_INDEX]
 	local total = if index and index.n > 0 then index.n else n
 	local corners = {}
+	local surface, picture = 0, 0 -- twice the area, in metres and in texture coordinates
 	local function triangle(a: number, b: number, c: number)
 		if index and index.n > 0 then
 			a, b, c = index[a], index[b], index[c]
 		end
-		if magnitude(cross(vertices[b] - vertices[a], vertices[c] - vertices[a])) > 0 then
+		local area = magnitude(cross(vertices[b] - vertices[a], vertices[c] - vertices[a]))
+		if area > 0 then
+			surface += area
+			if uvs then
+				local p, q = uvs[b + 1] - uvs[a + 1], uvs[c + 1] - uvs[a + 1]
+				picture += math.abs(p.x * q.y - p.y * q.x)
+			end
 			local at = #corners
 			if inverted then
 				b, c = c, b
@@ -208,7 +219,7 @@ local function shapeOf(arrays, primitive: number, look, inverted: boolean)
 		return nil
 	end
 	return { points = points, normals = normals, uvs = uvs, colors = colors, alphas = alphas, corners = corners,
-		middle = middle, size = hi - lo }
+		middle = middle, size = hi - lo, density = math.sqrt(picture / surface) }
 end
 Stage.shapeOf = shapeOf
 
@@ -241,7 +252,7 @@ local function builtSource(mesh, surface: number, look, inverted: boolean)
 			return nil
 		end
 		source = driver.build(shape)
-		source.middle, source.size = shape.middle, shape.size
+		source.middle, source.size, source.density = shape.middle, shape.size, shape.density
 		source.users, source.variant = 0, variant
 		source.forget = function()
 			if variants[variant] == source then
@@ -311,12 +322,12 @@ local function materialOf(state, node, mesh, surface: number)
 	return material
 end
 
-local function addPiece(state, source, surface: number, instance: number?, middle, size)
+local function addPiece(state, source, surface: number, instance: number?, middle, size, density: number)
 	if source.users then
 		source.users += 1
 	end
 	local piece = { source = source, surface = surface, instance = instance, middle = middle, size = size,
-		part = nil, look = nil, alpha = nil, drawn = nil }
+		density = density, octave = 0, part = nil, look = nil, alpha = nil, drawn = nil }
 	if source.ready == false then
 		local held = waiting[source]
 		if held == nil then
@@ -381,15 +392,15 @@ local function build(state)
 				local instance = if multimesh then i else nil
 				if files then
 					for _, f in files do
-						if inverted and f[8] == nil then
+						if inverted and f[9] == nil then
 							unmirrored(held.file)
 						end
-						addPiece(state, driver.file(inverted and f[8] or f[1]), surface, instance, vcreate(f[2], f[3], f[4]), vcreate(f[5], f[6], f[7]))
+						addPiece(state, driver.file(inverted and f[9] or f[1]), surface, instance, vcreate(f[2], f[3], f[4]), vcreate(f[5], f[6], f[7]), f[8])
 					end
 				else
 					local source = builtSource(mesh, surface, look, inverted)
 					if source then
-						addPiece(state, source, surface, instance, source.middle, source.size)
+						addPiece(state, source, surface, instance, source.middle, source.size, source.density)
 					end
 				end
 			end
@@ -402,6 +413,13 @@ local function build(state)
 	state.pieces = new
 end
 
+-- How close the texels of a piece lie, as the exponent of a power of two: that follows the scale
+-- (which rarely is another along each axis).
+local function octaveOf(density: number, x, y, z): number
+	density /= math.abs(dot(cross(x, y), z)) ^ (1 / 3)
+	return if density > 0 and density < math.huge then round(log(density, 2)) else 0
+end
+
 local function paint(state)
 	local node = state.node
 	local base = node:get_base()
@@ -410,6 +428,7 @@ local function paint(state)
 	if mesh == nil then
 		return
 	end
+	local basis = Node3D.get_global_transform(node).basis
 	local solid = 1 - node.transparency
 	local shadow = node.cast_shadow ~= SHADOWS_OFF
 	local turns = false
@@ -427,13 +446,19 @@ local function paint(state)
 		if look.billboard > 0 then
 			turns = true
 		end
+		local octave = octaveOf(piece.density, basis.x, basis.y, basis.z)
+		local own = multimesh and multimesh._transforms[piece.instance]
+		if own and own.basis then
+			local b = Basis.mul(basis, own.basis)
+			octave = octaveOf(piece.density, b.x, b.y, b.z)
+		end
 		if multimesh and multimesh.use_colors and look.vertexColors then
 			look = Looks.tinted(look, multimesh:get_instance_color(piece.instance))
 		end
 		local alpha = look.alpha * solid
-		if piece.part and (piece.look ~= look or piece.alpha ~= alpha or piece.shadow ~= shadow) then
-			piece.look, piece.alpha, piece.shadow = look, alpha, shadow
-			driver.look(piece.part, look, alpha, shadow)
+		if piece.part and (piece.look ~= look or piece.alpha ~= alpha or piece.shadow ~= shadow or piece.octave ~= octave) then
+			piece.look, piece.alpha, piece.shadow, piece.octave = look, alpha, shadow, octave
+			driver.look(piece.part, look, alpha, shadow, 2 ^ octave)
 		end
 	end
 	facing[state] = if turns then true else nil
@@ -442,7 +467,7 @@ end
 local moving, frames, moved = {}, {}, 0
 
 -- Where a part goes whose axes are the columns x, y, z: its frame, or nil if it shows nothing.
-local function put(piece, x, y, z, origin)
+local function put(state, piece, x, y, z, origin)
 	local a, b, c = magnitude(x), magnitude(y), magnitude(z)
 	local size = piece.size
 	-- (a flat part has no thickness to scale)
@@ -465,6 +490,9 @@ local function put(piece, x, y, z, origin)
 	if last == nil or magnitude(last - extent) > 1e-5 * (1 + magnitude(extent)) then
 		piece.extent = extent
 		driver.resize(piece.part, extent)
+		if octaveOf(piece.density, x, y, z) ~= piece.octave then
+			ask(state, LOOK)
+		end
 	end
 	return driver.frame(position, right, up, back)
 end
@@ -516,7 +544,7 @@ local function place(state)
 				x, y, z = eye.x * a, eye.y * b, eye.z * c
 			end
 		end
-		local frame = put(piece, x, y, z, o)
+		local frame = put(state, piece, x, y, z, o)
 		if frame then
 			moved += 1
 			moving[moved], frames[moved] = part, frame

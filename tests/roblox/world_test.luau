@@ -1,0 +1,339 @@
+--!nonstrict
+-- The Roblox driver of the 3D stage (src/roblox/World.luau) on Lune's Roblox instances, which
+-- know every class and property but draw nothing: that it makes the instances it means to, with
+-- properties that exist. What the services do (editable meshes and images) is acted here.
+local fs = require("@lune/fs")
+local luau = require("@lune/luau")
+local process = require("@lune/process")
+local roblox = require("@lune/roblox")
+local task = require("@lune/task")
+local Headless = require("../../src/headless/Platform")
+local T = require("../core/testkit")
+local root = string.gsub(string.gsub(process.cwd, "\\", "/"), "/$", "")
+Headless.install(root)
+Headless.setQuiet(true)
+local Platform = require("../../src/engine/core/Platform")
+local Main = require("../../src/engine/Main")
+local Class = require("../../src/engine/core/Class")
+local Signal = require("../../src/engine/core/Signal")
+local Types = require("../../src/engine/core/Types")
+local Stage = require("../../src/engine/render3d/Stage")
+local V, Color = vector.create, Types.Color
+local Instance, Enum, Vector3, CFrame = roblox.Instance, roblox.Enum, roblox.Vector3, roblox.CFrame
+
+local warnings = {}
+Platform.warn = function(message)
+	table.insert(warnings, message)
+end
+local loadAsset = Platform.loadAsset
+Platform.loadAsset = function(name: string)
+	if name == "meshes" then
+		return { studsPerMetre = 4, meshes = { ["crate.mesh0#0"] = { { "crate", 0.5, 1, 0, 1, 2, 3, 0.25 } } } }
+	elseif name == "surfaces" then
+		return { ["res://bricks.png"] = { 512, 512, 0, { "bricks.png", "_surfaces/half.png", "_surfaces/quarter.png" } } }
+	end
+	return loadAsset(name)
+end
+Signal.setErrorHandler(function(message, trace)
+	table.insert(warnings, tostring(message) .. "\n" .. trace)
+end)
+
+---------------------------------------------------------------------------------------------
+-- Roblox, as far as the driver sees it
+---------------------------------------------------------------------------------------------
+local place = Instance.new("Folder")
+local function template(folder: string, class: string, name: string)
+	local held = place:FindFirstChild(folder) or Instance.new("Folder")
+	held.Name = folder
+	held.Parent = place
+	local item = Instance.new(class)
+	item.Name = name
+	item.Parent = held
+end
+template("Meshes", "MeshPart", "crate")
+template("Surfaces", "SurfaceAppearance", "bricks.png")
+template("Surfaces", "SurfaceAppearance", "_surfaces/half.png")
+template("Surfaces", "SurfaceAppearance", "_surfaces/quarter.png")
+
+local made = { meshes = {}, appearances = {}, moves = 0 }
+local services = {
+	Lighting = Instance.new("Lighting"),
+	AssetService = {
+		CreateEditableMesh = function()
+			local mesh = { points = nil, faces = {}, colors = 0, uvs = {} }
+			table.insert(made.meshes, mesh)
+			function mesh:BatchAdd(attribute, data)
+				if attribute == Enum.MeshAttribute.Vertex then
+					self.points = data
+				end
+				local ids = {}
+				for i in data do
+					ids[i] = i
+				end
+				return ids
+			end
+			function mesh:AddTriangle(a, b, c)
+				table.insert(self.faces, { a, b, c })
+				return #self.faces
+			end
+			function mesh:AddColor(_color, _alpha)
+				self.colors += 1
+				return self.colors
+			end
+			function mesh:SetFaceNormals(_face, ids)
+				assert(#ids == 3)
+			end
+			function mesh:SetFaceUVs(face, ids)
+				self.uvs[face] = ids
+			end
+			function mesh:SetFaceColors(_face, ids)
+				assert(#ids == 3)
+			end
+			function mesh:Destroy()
+				self.gone = true
+			end
+			return mesh
+		end,
+		CreateMeshPartAsync = function(_self, _content, options)
+			task.wait()
+			assert(options.CollisionFidelity == Enum.CollisionFidelity.Box)
+			return Instance.new("MeshPart")
+		end,
+		CreateSurfaceAppearanceAsync = function(_self, maps)
+			task.wait()
+			table.insert(made.appearances, maps)
+			return Instance.new("SurfaceAppearance")
+		end,
+		CreateEditableImage = function(_self, options)
+			local image = { Size = options.Size, writes = 0 }
+			function image:WritePixelsBuffer(_at, _size, _pixels)
+				self.writes += 1
+			end
+			function image:DrawRectangle() end
+			made.image = image
+			return image
+		end,
+	},
+}
+local camera = Instance.new("Camera")
+local world = Instance.new("Folder")
+local workspace = setmetatable({
+	CurrentCamera = setmetatable({ ViewportSize = roblox.Vector2.new(1600, 900) }, { __index = camera, __newindex = function(_, k, v)
+		camera[k] = v
+	end }),
+	BulkMoveTo = function(_self, parts, frames, _mode)
+		assert(#parts == #frames)
+		for i, part in parts do
+			part.CFrame = frames[i]
+		end
+		made.moves += #parts
+	end,
+}, { __index = world })
+
+-- Lune's instances want its Vector3; Roblox's is the `vector` that the engine computes with.
+local function asVector3(v)
+	return if type(v) == "vector" then Vector3.new(v.x, v.y, v.z) else v
+end
+local newInstance = Instance.new
+local environment = {
+	game = { GetService = function(_, name: string)
+		return services[name]
+	end },
+	workspace = workspace,
+	Instance = { new = function(class: string)
+		return newInstance(class)
+	end },
+	CFrame = { fromMatrix = function(p, x, y, z)
+		return CFrame.fromMatrix(asVector3(p), asVector3(x), asVector3(y), asVector3(z))
+	end },
+	Vector3 = Vector3, Vector2 = roblox.Vector2, UDim2 = roblox.UDim2, Color3 = roblox.Color3, Enum = Enum,
+	Content = { fromObject = function(object)
+		return { object = object }
+	end, fromUri = function(uri)
+		return { uri = uri }
+	end },
+	task = task,
+	require = function(path: string)
+		return (require)("../../src/" .. string.gsub(path, "^%.%./", ""))
+	end,
+}
+local source = fs.readFile("src/roblox/World.luau")
+-- (what a deprecated folder parent would do is not acted: the World folder goes into `world`)
+source = string.gsub(source, "folder%.Parent = workspace", "folder.Parent = workspace.Holder")
+workspace.Holder = world
+local World = luau.load(source, { debugName = "World", environment = environment })()
+
+Stage.install(World.driver(place))
+local tree = Main.boot({ autoloads = false, mainScene = "" })
+local window = tree.root
+
+local function add(name: string, properties, parent)
+	local node = Class.instantiate(Class.byName[name])
+	for key, value in properties or {} do
+		node["set_" .. key](node, value)
+	end
+	;(parent or window):add_child(node)
+	return node
+end
+local function make(name: string, properties)
+	local item = Class.instantiate(Class.byName[name])
+	for key, value in properties or {} do
+		item["set_" .. key](item, value)
+	end
+	return item
+end
+local function frame()
+	Main.frame(1 / 60)
+	task.wait(0.05) -- (what is made in the background)
+	Main.frame(1 / 60)
+end
+local function parts()
+	local out = {}
+	for _, child in world:FindFirstChild("World"):GetChildren() do
+		if child.ClassName == "MeshPart" then
+			table.insert(out, child)
+		end
+	end
+	return out
+end
+local function clean()
+	for _, child in window:get_children() do
+		child:free()
+	end
+	frame()
+end
+local function near(a, b): boolean
+	return math.abs(a.X - b.x) < 1e-3 and math.abs(a.Y - b.y) < 1e-3 and math.abs(a.Z - b.z) < 1e-3
+end
+
+T.section("a model")
+do
+	local bricks = make("ImageTexture")
+	bricks.resource_path = "res://bricks.png"
+	local material = make("StandardMaterial3D", { albedo_color = Color.new(1, 0.5, 0, 1), texture_filter = 0 })
+	material:set_albedo_texture(bricks)
+	local mesh = make("ArrayMesh")
+	mesh:add_surface_from_arrays(3, make("BoxMesh"):get_mesh_arrays())
+	mesh._surfaces[1].file = "crate.mesh0#0"
+	local node = add("MeshInstance3D", { mesh = mesh, material_override = material, position = V(1, 0, 0) })
+	frame()
+	local part = parts()[1]
+	T.ok(part ~= nil and near(part.Size, V(4, 8, 12)), "its size")
+	T.ok(part ~= nil and near(part.CFrame.Position, V(6, 4, 0)), "its place")
+	local skin = part:FindFirstChildOfClass("SurfaceAppearance")
+	T.eq(skin and skin.Name, "bricks.png")
+	T.ok(skin.ResampleMode == Enum.ResamplerMode.Pixelated and skin.AlphaMode == Enum.AlphaMode.Overlay)
+	T.ok(skin.Color.G > 0.49 and skin.Color.G < 0.51 and skin.Color.B == 0, "its tint")
+	node:set_visible(false)
+	frame()
+	T.eq(#parts(), 0, "hidden")
+	node:set_visible(true)
+	material:set_transparency(1)
+	material:set_albedo(Color.new(1, 1, 1, 0.25))
+	frame()
+	part = parts()[1]
+	T.ok(math.abs(part.Transparency - 0.75) < 1e-6, "blended")
+	T.eq(#part:GetChildren(), 1, "one appearance at a time")
+	T.ok(part:FindFirstChildOfClass("SurfaceAppearance").AlphaMode == Enum.AlphaMode.Transparency)
+	material:set_feature(0, true) -- FEATURE_EMISSION
+	material:set_emission(Color.new(0, 0, 1, 1))
+	frame()
+	T.eq(made.appearances[1] and made.appearances[1].EmissiveMask ~= nil, true, "a glow needs a mask")
+	T.ok(part:FindFirstChildOfClass("SurfaceAppearance").EmissiveTint.B == 1)
+	node:set_material_override(make("StandardMaterial3D", { albedo_color = Color.new(0, 1, 0, 1), shading_mode = 0 }))
+	frame()
+	T.eq(#part:GetChildren(), 0, "no picture")
+	T.ok(part.Material == Enum.Material.Neon and part.Color.G == 1, "unshaded")
+	clean()
+	T.eq(#parts(), 0)
+end
+
+T.section("the size of texels")
+do
+	local bricks = make("ImageTexture")
+	bricks.resource_path = "res://bricks.png"
+	local Looks = require("../../src/engine/render3d/Looks")
+	local Hooks = require("../../src/engine/core/Hooks")
+	local shader = make("Shader")
+	shader.resource_path = "res://blocks.gdshader"
+	Hooks.looks["res://blocks.gdshader"] = function(material, look)
+		look.texture, look.texel = bricks, Looks.parameter(material, "size", 1)
+	end
+	local material = make("ShaderMaterial", { shader = shader })
+	local mesh = make("ArrayMesh")
+	mesh:add_surface_from_arrays(3, make("BoxMesh"):get_mesh_arrays())
+	mesh._surfaces[1].file = "crate.mesh0#0"
+	add("MeshInstance3D", { mesh = mesh, material_override = material })
+	-- 512 pixels over 4 metres are 128 to the metre
+	for size, name in { [1 / 1000] = "bricks.png", [1 / 128] = "bricks.png", [1 / 64] = "_surfaces/half.png", [1 / 30] = "_surfaces/quarter.png", [5] = "_surfaces/quarter.png" } do
+		material:set_shader_parameter("size", size)
+		frame()
+		T.eq(parts()[1]:FindFirstChildOfClass("SurfaceAppearance").Name, name, `blocks of {size} m`)
+	end
+	clean()
+end
+
+T.section("a mesh and a picture that scripts made")
+do
+	local image = Class.byName.Image.create(8, 4, false, 5)
+	local picture = Class.byName.ImageTexture.create_from_image(image)
+	local material = make("StandardMaterial3D", { vertex_color_use_as_albedo = true })
+	material:set_albedo_texture(picture)
+	local arrays = make("QuadMesh"):get_mesh_arrays()
+	local colors = require("../../src/engine/core/Array").from({ Color.new(1, 0, 0, 1), Color.new(1, 0, 0, 1), Color.new(1, 0, 0, 1), Color.new(1, 0, 0, 1) })
+	arrays[3] = colors
+	local mesh = make("ArrayMesh")
+	mesh:add_surface_from_arrays(3, arrays)
+	local node = add("MeshInstance3D", { mesh = mesh, material_override = material })
+	frame()
+	T.eq(#parts(), 1)
+	T.eq(#made.meshes[1].faces, 2)
+	T.eq(#made.meshes[1].points, 4)
+	T.eq(made.meshes[1].colors, 4)
+	T.eq(made.image.Size.X, 8)
+	T.eq(made.image.writes, 1)
+	picture:update(image)
+	frame()
+	T.eq(made.image.writes, 2, "painted over")
+	node:set_mesh(nil)
+	frame()
+	T.eq(#parts(), 0)
+	T.ok(made.meshes[1].gone, "the mesh goes with the last that shows it")
+	clean()
+end
+
+T.section("lights and camera")
+do
+	add("OmniLight3D", { omni_range = 100, light_energy = 3 })
+	add("SpotLight3D", { spot_range = 4, spot_angle = 30, shadow_enabled = true })
+	add("DirectionalLight3D")
+	local environment3d = make("Environment", { fog_enabled = true })
+	add("WorldEnvironment", { environment = environment3d })
+	add("Camera3D", { fov = 60, position = V(0, 2, 0) })
+	frame()
+	local found = {}
+	for _, item in world:GetDescendants() do
+		if item:IsA("Light") then
+			found[item.ClassName] = item
+		end
+	end
+	T.eq(found.PointLight.Range, 60, "no further than Roblox allows")
+	T.eq(found.SpotLight.Range, 16)
+	T.eq(found.SpotLight.Angle, 60)
+	T.eq(found.SpotLight.Shadows, true)
+	T.eq(camera.FieldOfView, 60)
+	T.ok(near(camera.CFrame.Position, V(0, 8, 0)))
+	T.ok(services.Lighting.Brightness > 0)
+	clean()
+	found = 0
+	for _, item in world:GetDescendants() do
+		if item:IsA("Light") then
+			found += 1
+		end
+	end
+	T.eq(found, 0)
+end
+
+T.eq(table.concat(warnings, "\n"), "", "no warnings")
+Stage.uninstall()
+T.finish("world_test")

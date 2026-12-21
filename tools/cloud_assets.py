@@ -10,6 +10,8 @@ map, a JSON file that the game's owner keeps:
       "_pages/art/big.png.0.0.png": 1234567891,    one page of an image larger than 1024 px
       "sfx/hit.wav": {"id": 1234567892, "start": 0.125, "end": 0.61},   a region of a sound bank
       "sfx/low.wav": {"id": 1234567893, "start": 0, "end": 2, "rate": 0.5},   ... played at a rate
+      "_meshes/0a1b2c.mesh": 1234567894,           the mesh of a model's surface (Mesh, not Model)
+      "_surfaces/0a1b2c.png": 1234567895,          a picture on models, in one of its sizes
       "art/blank.png": {"transparent": true} }     an image with no visible pixel: nothing to upload
 
     python tools/cloud_assets.py [--port DIR]               write build/asset-map.template.json
@@ -56,6 +58,12 @@ def resource_paths(port: project.Port) -> dict[str, list[str]]:
 def required_paths(port: project.Port) -> list[str]:
     paths = {path for files in resource_paths(port).values() for path in files}
     paths.update("_fonts/" + p.name for p in (port.assets / "fonts").glob("*.png"))
+    meshes, surfaces = port.assets / "meshes.json", port.assets / "surfaces.json"
+    if meshes.is_file():
+        held = json.loads(meshes.read_text(encoding="utf-8"))["meshes"]
+        paths.update(f"_meshes/{name}.mesh" for files in held.values() for f in files for name in (f[0], *f[8:]))
+    if surfaces.is_file():
+        paths.update(name for entry in json.loads(surfaces.read_text(encoding="utf-8")).values() for name in entry["files"])
     return sorted(paths)
 
 

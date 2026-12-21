@@ -32,6 +32,10 @@ Hooks.embeddedShaders = {}
 Hooks.looks = {}
 Hooks.nodeLooks = {}
 
+-- surroundings(environment) -> {ambient = vector} | nil. The light that comes from everywhere,
+-- as an sRGB colour, where the environment takes it from a sky that a shader draws.
+Hooks.surroundings = nil
+
 -- layeredViewport(viewport) -> boolean. A SubViewport whose picture depends only on the
 -- texture, visibility and modulate of its direct children (a sprite sheet composed of layers).
 -- It is redrawn when one of those changes instead of every frame. Cached per viewport.

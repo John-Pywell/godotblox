@@ -1206,6 +1206,7 @@ ImageTexture._pix = nil
 ImageTexture._pw = 0
 ImageTexture._ph = 0
 ImageTexture._ifmt = 5
+ImageTexture._pixVer = 0 -- counts the times the picture changed
 
 local function copyPixels(img)
 	local b = buffer.create(img._w * img._h * 4)
@@ -1219,6 +1220,7 @@ function ImageTexture.set_image(self, img)
 		return
 	end
 	self._pix = copyPixels(img)
+	self._pixVer += 1
 	self._pw, self._ph, self._ifmt = img._w, img._h, img._fmt
 	if not self._override then
 		self._w, self._h = img._w, img._h
@@ -1245,6 +1247,7 @@ function ImageTexture.update(self, img)
 	end
 	local n = img._w * img._h * 4
 	buffer.copy(self._pix, 0, img._buf, 0, n)
+	self._pixVer += 1
 	self._ifmt = img._fmt
 	local src = self._srcobj
 	if src ~= nil then

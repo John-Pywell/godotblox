@@ -21,7 +21,11 @@ func run() -> Array:
 	var spots: PackedColorArray = []
 	spots.resize(1)
 	sizes(self)
-	return [plain[0], plain[1], plain[2], typed[0], loose[0], spots[0], held_spots[0], load("res://resized.gd").source_code]
+	var later = loose[0]
+	if later == null:
+		later = PackedFloat32Array()
+		later.resize(1)
+	return [plain[0], plain[1], plain[2], typed[0], loose[0], spots[0], held_spots[0], load("res://resized.gd").source_code, later[0]]
 
 
 func tell_of(given):

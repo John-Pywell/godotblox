@@ -5,6 +5,7 @@
     python tools/assets.py audio                 # WAV/OGG metadata, Godot import processing, dev copies
     python tools/assets.py fonts                 # bitmap glyph atlases for every font/size in use
     python tools/assets.py meshes                # a Roblox mesh file for every surface of the models
+    python tools/assets.py surfaces              # the pictures on the models, in several sizes (after images)
     python tools/assets.py all
 
 Everything is idempotent: outputs are only rewritten when their content changes and dev copies
@@ -1040,16 +1041,23 @@ def cmd_meshes(args) -> int:
 	return assets_meshes.run(args, sys.modules[__name__])
 
 
+def cmd_surfaces(args) -> int:
+	sys.path.insert(0, str(TOOLS))
+	import assets_surfaces
+
+	return assets_surfaces.run(args, sys.modules[__name__])
+
+
 def cmd_all(args) -> int:
 	rc = 0
-	for fn in (cmd_images, cmd_audio, cmd_fonts, cmd_meshes):
+	for fn in (cmd_images, cmd_audio, cmd_fonts, cmd_meshes, cmd_surfaces):
 		rc |= fn(args)
 	return rc
 
 
 def main(argv=None) -> int:
 	ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-	ap.add_argument("command", choices=["images", "audio", "fonts", "meshes", "all"])
+	ap.add_argument("command", choices=["images", "audio", "fonts", "meshes", "surfaces", "all"])
 	project.add_argument(ap)
 	ap.add_argument("--content", help="Roblox Studio content folder (default: $GODOTBLOX_STUDIO_CONTENT, else auto-detect)")
 	ap.add_argument("--no-copy", action="store_true", help="do not touch the Studio content folder")
@@ -1063,7 +1071,7 @@ def main(argv=None) -> int:
 		sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 	except (AttributeError, ValueError):
 		pass
-	return {"images": cmd_images, "audio": cmd_audio, "fonts": cmd_fonts, "meshes": cmd_meshes, "all": cmd_all}[args.command](args)
+	return {"images": cmd_images, "audio": cmd_audio, "fonts": cmd_fonts, "meshes": cmd_meshes, "surfaces": cmd_surfaces, "all": cmd_all}[args.command](args)
 
 
 if __name__ == "__main__":

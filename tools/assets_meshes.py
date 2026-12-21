@@ -152,8 +152,16 @@ def pieces_of(corners: np.ndarray, size: float) -> list[np.ndarray]:
 	return out
 
 
-def convert(arrays: dict[int, np.ndarray], material: dict, studs: float) -> list[tuple[bytes, np.ndarray, np.ndarray]]:
-	"""A surface as mesh files: (content, the middle of its box and the box's size, in metres)."""
+def density_of(corners: np.ndarray, uvs: np.ndarray) -> float:
+	"""How much of a picture lies on a metre of the triangles: texture coordinates per metre."""
+	area = np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1).sum()
+	a, b = uvs[:, 1] - uvs[:, 0], uvs[:, 2] - uvs[:, 0]
+	return float(np.sqrt(np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]).sum() / area)) if area > 0 else 0.0
+
+
+def convert(arrays: dict[int, np.ndarray], material: dict, studs: float) -> list[tuple[bytes, np.ndarray, np.ndarray, float]]:
+	"""A surface as mesh files: (content, the middle of its box and the box's size, in metres,
+	density_of its triangles)."""
 	positions = arrays[VERTEX].astype(np.float64)
 	if positions.shape[1] == 2: # (Mesh.ARRAY_FLAG_USE_2D_VERTICES)
 		positions = np.pad(positions, ((0, 0), (0, 1)))
@@ -207,7 +215,7 @@ def convert(arrays: dict[int, np.ndarray], material: dict, studs: float) -> list
 		faces = local.reshape(-1, 3)[:, [0, 2, 1]].astype("<u4")
 		content = (b"version 2.00\n" + struct.pack("<HBBII", 12, VERTEX_TYPE.itemsize, 12, len(vertices), len(faces))
 			+ vertices.tobytes() + faces.tobytes())
-		out.append((content, middle, high - low))
+		out.append((content, middle, high - low, density_of(table[triangles[piece]][:, :, :3], table[triangles[piece]][:, :, 6:8])))
 	return out
 
 
@@ -274,8 +282,8 @@ def run(args, assets) -> int:
 					skipped["moving"] += 1
 					continue
 				files = []
-				for content, middle, size in convert(arrays, surface["material"], studs):
-					entry = [write(content), *(round(float(v), 6) for v in (*middle, *size))]
+				for content, middle, size, density in convert(arrays, surface["material"], studs):
+					entry = [write(content), *(round(float(v), 6) for v in (*middle, *size, density))]
 					if any(project._matches(rel, inverted) for rel in (data, re.sub(r"\.mesh\d+$", "", data))):
 						entry.append(write(mirrored(content)))
 					files.append(entry)
@@ -289,7 +297,8 @@ def run(args, assets) -> int:
 		path.unlink()
 	A.write_if_changed(A.GEN / "meshes.json", A.dump_json({"studs_per_metre": studs, "meshes": table}))
 	lines = [A.HEADER % "meshes",
-		"-- [model mesh#surface] = its files: {file, middle x, y, z, size x, y, z (metres), mirrored file}\n",
+		"-- [model mesh#surface] = its files: {file, middle x, y, z, size x, y, z (metres),\n"
+		"-- texture coordinates per metre, mirrored file}\n",
 		f"return {{\n\tstudsPerMetre = {number(studs)},\n\tmeshes = {{\n"]
 	for key in sorted(table):
 		files = ", ".join('{"%s", %s}' % (f[0], ", ".join(number(v) if isinstance(v, float) else '"%s"' % v for v in f[1:])) for f in table[key])

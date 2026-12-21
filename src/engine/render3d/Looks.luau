@@ -12,6 +12,8 @@
 --   glow           sRGB vector or nil          glowEnergy     factor on it
 --   glowTexture    a Texture2D or nil          unshaded       light does not change it
 --   doubleSided, nearest (hard texels), add (drawn on top of what is behind it)
+--   texel          metres of surface that a texel should cover, or nil: the picture as it is.
+--                  It is drawn in the size that comes closest (tools/assets_surfaces.py)
 --   vertexColors   the mesh's colours count    metallic, roughness
 --   normalTexture  a Texture2D or nil          billboard      BaseMaterial3D.billboard_mode
 --   uvScale, uvOffset                          the transform of the texture coordinates
@@ -45,7 +47,7 @@ local Looks = {}
 local FIELDS = {
 	"texture", "color", "alpha", "mode", "glow", "glowEnergy", "glowTexture", "unshaded", "doubleSided",
 	"nearest", "add", "vertexColors", "metallic", "roughness", "normalTexture", "billboard", "uvScale",
-	"uvOffset", "hidden",
+	"uvOffset", "hidden", "texel",
 }
 
 local function fresh()

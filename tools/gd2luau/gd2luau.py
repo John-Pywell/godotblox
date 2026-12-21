@@ -294,11 +294,12 @@ class ScriptClass:
 
 
 class Local:
-    __slots__ = ("name", "lua", "type", "decl", "hard", "el")
+    __slots__ = ("name", "lua", "type", "decl", "hard", "el", "assigned")
 
     def __init__(self, name, lua, type, decl, hard):
         self.name, self.lua, self.type, self.decl, self.hard = name, lua, type, decl, hard
         self.el = None  # elements' type, of an array declared with one
+        self.assigned = None  # the packed array type the assignment above gave it
 
 
 class Program:
@@ -1411,6 +1412,8 @@ class Emitter:
         lv = self.resolve_lv(s.target, plain=(s.op == "="))
         if s.op == "=":
             value = self.e(s.value)
+            if isinstance(s.target, P.Name) and (loc := self.lookup_local(s.target.id)) is not None:
+                loc.assigned = self.packed_kind(s.value, 0)
         else:
             cur = self.lv_read(lv)
             rhs = self.e(s.value)
@@ -2748,14 +2751,15 @@ class Emitter:
         if isinstance(node, P.Name):
             loc = self.lookup_local(node.id)
             if loc is not None:
-                return declared(loc.decl) if loc.decl is not None else None
+                return (declared(loc.decl) if loc.decl is not None else None) or loc.assigned
             m = self.prog.find_member(self.cls, node.id)
             return declared(m.decl) if m is not None and m.kind in ("var", "const") else None
         if isinstance(node, P.Attr):
             sc = self.cls if isinstance(node.obj, P.SelfExpr) else self.prog.script_of(self.e(node.obj).t)
             if sc is not None:
                 m = self.prog.find_member(sc, node.name)
-                return declared(m.decl) if m is not None and m.kind in ("var", "const") else None
+                if m is not None:
+                    return declared(m.decl) if m.kind in ("var", "const") else None
             # of an object the source says nothing about: what every variable of that name is
             kinds = {declared(m.decl) for m in self.prog.vars_by_name.get(node.name, ())}
             return next(iter(kinds)) if len(kinds) == 1 else None
