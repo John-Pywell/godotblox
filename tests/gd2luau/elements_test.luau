@@ -24,10 +24,11 @@ local EXPECTED = {
 	"(0.0, 0.0, 36.0) 2",
 	"(1.0, 0.0, 0.0) (0.0, 0.0, -1.0) 1.57079637050629",
 	"1.57079637050629 probe",
+	"(2.0, 1.0, 0.0) 2 2",
 }
 
 local got = H.script("elements").new():run()
-T.section("members, constants, parameters, returns, loops, array methods and operators")
+T.section("members, constants, parameters, returns, loops, array methods, operators and untyped values")
 for i, line in EXPECTED do
 	T.eq(got[i - 1], line, "line " .. i)
 end

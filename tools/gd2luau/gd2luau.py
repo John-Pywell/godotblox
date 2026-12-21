@@ -2322,6 +2322,13 @@ class Emitter:
             return "Quaternion"
         if at in ("Quaternion", "Basis", "Transform3D") and op == "/" and bt in NUM:
             return at
+        if op in ("+", "-", "*", "/"):
+            # A vector and a value of unknown type: only a vector of its kind is added to it or
+            # taken from it, and what multiplies or divides it (a number, a vector, a transform)
+            # gives a vector of its kind.
+            for vt in ("Vector2", "Vector3"):
+                if (at == vt and bt is None) or (bt == vt and at is None):
+                    return vt
         return None
 
     def binop(self, op, a: Ex, b: Ex, node) -> Ex:

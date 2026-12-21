@@ -37,6 +37,12 @@ func angle(a) -> String:
 	return str(a.angle_to(Vector3(1, 0, 0)))
 
 
+# What `by` and `off` are is not said either: what a Vector3 is multiplied by, added to or taken from is one.
+func scaled(by, off) -> String:
+	var moved = Vector3(1, 0, 0) * by + off
+	return str(moved, " ", (off - Vector3(0, 1, 0)).min_axis_index(), " ", (by * Vector3(0, 1, 0)).min_axis_index())
+
+
 func run() -> Array:
 	var lines := []
 	lines.append(str(kept[0], " ", kept[0].cross(kept[1]), " ", made[0].cross(made[1])))
@@ -67,4 +73,5 @@ func run() -> Array:
 	lines.append(str(shape.points[0].cross(shape.points[1]), " ", shape.get_points()[1].min_axis_index()))
 	lines.append(loose(Vector3(0, 1, 0), Vector3(1, 0, 0)))
 	lines.append(str(angle(Vector3(0, 1, 0)), " ", angle(Probe.new())))
+	lines.append(scaled(2.0, Vector3(0, 1, 0)))
 	return lines
