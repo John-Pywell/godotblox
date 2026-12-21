@@ -18,7 +18,8 @@ Suites (default: all):
 	tween      tests/tween/ref/tween_ref.json
 	node3d     tests/node3d/ref/node3d_ref.json
 	math       tests/math/ref/math_ref.json: the 3D value types
-	bytes      tests/bytes/ref/bytes_ref.json: the PackedByteArray methods
+	bytes      tests/bytes/ref: the PackedByteArray methods, and StreamPeerBuffer
+	regex      tests/regex/ref/regex_ref.json: RegEx
 	random     tests/random/ref/random_ref.json: RandomNumberGenerator and the global random functions
 	resources3d  tests/resources3d/ref: one file per scenario script of tests/resources3d/project
 	physics3d  tests/physics3d/ref: one file per scenario script of tests/physics3d/project, and one
@@ -163,7 +164,13 @@ def suite_math(exe: Path) -> None:
 
 def suite_bytes(exe: Path) -> None:
 	ref = TESTS / "bytes" / "ref"
-	write(ref / "bytes_ref.json", record(exe, "bytes_ref", [ref / "gen_bytes_ref.gd"], "gen_bytes_ref.gd"))
+	for name in ["bytes_ref", "streams_ref"]:
+		write(ref / f"{name}.json", record(exe, name, [ref / f"gen_{name}.gd"], f"gen_{name}.gd"))
+
+
+def suite_regex(exe: Path) -> None:
+	ref = TESTS / "regex" / "ref"
+	write(ref / "regex_ref.json", record(exe, "regex_ref", [ref / "gen_regex_ref.gd"], "gen_regex_ref.gd"))
 
 
 def suite_random(exe: Path) -> None:
@@ -275,6 +282,7 @@ SUITES = {
 	"node3d": suite_node3d,
 	"math": suite_math,
 	"bytes": suite_bytes,
+	"regex": suite_regex,
 	"random": suite_random,
 	"resources3d": suite_resources3d,
 	"physics3d": suite_physics3d,
