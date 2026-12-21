@@ -60,8 +60,22 @@ function Texture2D._source(_self)
 	return nil
 end
 
--- RGBA8 pixels of the whole texture (buffer, w, h) or nil.
+local unshipped = {} -- path -> true: told
+
+-- RGBA8 pixels of the whole texture (buffer, w, h) or nil. Those of a file come at once if the
+-- build ships them for scripts (tools/blobs.py); a client on Roblox has to wait for others.
 function Texture2D._pixels(self)
+	local shipped = Platform.shippedPixels
+	local path = self.resource_path
+	if shipped and path ~= "" then
+		local buf, w, h = shipped(path)
+		if buf then
+			return buf, w, h
+		elseif not unshipped[path] and Platform.loadAsset("images")[path] then
+			unshipped[path] = true
+			Platform.warn("The pixels of " .. path .. " are read by a script: name it in images.read of godotblox.json")
+		end
+	end
 	local src, ox, oy = Renderer.resolveSource(self, 0, 0)
 	if src == nil then
 		return nil

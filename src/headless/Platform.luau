@@ -219,6 +219,30 @@ function Headless.install(root: string)
 		return pix, w, h
 	end
 
+	-- those that a place holds for scripts (tools/blobs.py), read now: Lune would let a script wait
+	-- for a file, and Godot gives it the pixels at once
+	local shipped = {}
+	local function readAll(folder: string, resFolder: string)
+		for _, name in fs.readDir(folder) do
+			if fs.isDir(folder .. name) then
+				readAll(folder .. name .. "/", resFolder .. name .. "/")
+			else
+				shipped[resFolder .. string.sub(name, 1, -6)] = fs.readFile(folder .. name) -- (.rgba)
+			end
+		end
+	end
+	if fs.isDir(generated .. "pictures") then
+		readAll(generated .. "pictures/", "res://")
+	end
+	function Platform.shippedPixels(resPath: string)
+		local pixels = shipped[resPath]
+		if pixels == nil then
+			return nil
+		end
+		local info = Platform.loadAsset("images")[resPath]
+		return buffer.fromstring(pixels), info[1], info[2]
+	end
+
 	local files = {}
 	Headless.files = files
 	Platform.storageLoad = function()

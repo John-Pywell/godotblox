@@ -4,25 +4,28 @@
 -- cannot, the solid is its box.
 local AssetService = game:GetService("AssetService")
 
+local Editables = require("./Editables")
+
 local Hulls = {}
 
 local solids = {} -- key -> {template, waiting (list of functions)}
 
 local function build(points)
-	local mesh = AssetService:CreateEditableMesh()
-	local ids = table.create(#points)
-	for i, point in points do
-		ids[i] = mesh:AddVertex(point)
-	end
-	-- Any triangles do that use every point.
-	for i = 2, #ids - 1 do
-		mesh:AddTriangle(ids[1], ids[i], ids[i + 1])
-	end
-	local part = AssetService:CreateMeshPartAsync(Content.fromObject(mesh), {
-		CollisionFidelity = Enum.CollisionFidelity.Hull,
-	})
-	mesh:Destroy()
-	return part
+	return Editables.part(function()
+		local mesh = AssetService:CreateEditableMesh()
+		if mesh == nil then
+			return nil
+		end
+		local ids = table.create(#points)
+		for i, point in points do
+			ids[i] = mesh:AddVertex(point)
+		end
+		-- Any triangles do that use every point.
+		for i = 2, #ids - 1 do
+			mesh:AddTriangle(ids[1], ids[i], ids[i + 1])
+		end
+		return mesh
+	end, { CollisionFidelity = Enum.CollisionFidelity.Hull })
 end
 
 -- A part with the solid, in studs, and the middle of its box; or nil, and `ready()` is called

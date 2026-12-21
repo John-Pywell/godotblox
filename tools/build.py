@@ -48,7 +48,6 @@ def main(argv=None) -> int:
     where = ("--port", str(port.dir))
     # (a model that Godot cannot export is reported; the rest of the game is still built)
     models_failed = subprocess.run([sys.executable, str(TOOLS / "models.py"), *where, "--quiet"]).returncode != 0
-    run("blobs.py", *where)
     run("gd2luau/gd2luau.py", *where)
     run("tscn2lua.py", *where)
     run("gen_files.py", *where)
@@ -60,6 +59,7 @@ def main(argv=None) -> int:
               "class table, which lacks the property defaults of other classes it uses")
     if not args.no_assets:
         run("assets.py", "all", *where, "--no-preview", *(["--no-copy"] if args.no_copy else []))
+    run("blobs.py", *where)
     if not args.no_place:
         run("place.py", *where, *(["--assets", str(args.assets)] if args.assets else []))
     if models_failed:

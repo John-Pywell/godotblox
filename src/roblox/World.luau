@@ -10,10 +10,11 @@
 --   root.Surfaces    a SurfaceAppearance for each picture that is on a model, named as in
 --                    assets/surfaces ([res:// path] = its sizes). Its maps cannot be set by a script.
 --                    A place whose assets are not uploaded has none of them (an appearance takes no
---                    file of Studio's content folder): they are made here of the pictures.
+--                    file of Studio's content folder): they are made here of the pictures, no
+--                    larger than UNSENT, for a client has room for 80 MB of EditableImages.
 --
--- Shapes that no file has become EditableMeshes, and pictures that scripts paint become
--- EditableImages. Both need "Allow Mesh / Image APIs" in the settings of a published game.
+-- Shapes that no file has are made with EditableMeshes (./Editables), and pictures that scripts
+-- paint become EditableImages. Both need "Allow Mesh / Image APIs" in the settings of a published game.
 --
 -- The main world is behind the interface. Any other (a SubViewport with a world of its own) is a
 -- ViewportFrame, shown where the interface draws the viewport's texture.
@@ -23,6 +24,7 @@ local Lighting = game:GetService("Lighting")
 local Platform = require("../engine/core/Platform")
 local Stage = require("../engine/render3d/Stage")
 local Hooks = require("../engine/core/Hooks")
+local Editables = require("./Editables")
 local Emitters = require("./Emitters")
 local Panels = require("./Panels")
 local Sky = require("./Sky")
@@ -41,9 +43,13 @@ local THINNEST = 0.001
 local FARTHEST_LIGHT = 60
 -- From this Transparency on, a SurfaceAppearance blends instead of cutting holes.
 local BLENDING = 0.02
+-- Pixels a side of a picture that is not uploaded.
+local UNSENT = 128
 -- Seconds of a frame that go to a mesh which may take its time.
 local SLICE = 0.002
 local MIN_FOV, MAX_FOV = 1, 120
+-- How a mesh that a script made becomes a part.
+local PART = { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise }
 local DARK_BACKGROUND = Color3.new(0, 0, 0)
 
 local rad, deg, tan, atan = math.rad, math.deg, math.tan, math.atan
@@ -120,9 +126,9 @@ function World.driver(root)
 
 	-- A mesh file without the triangles that some of its bones hold.
 	local function trimmed(template, gone)
-		local mesh = AssetService:CreateEditableMeshAsync(template.MeshContent)
+		local mesh = AssetService:CreateEditableMeshAsync(template.MeshContent, { FixedSize = false })
 		if mesh == nil then
-			return nil -- no memory left for one
+			return nil
 		end
 		local names = {}
 		for i, bone in bonesOf(template) do
@@ -160,14 +166,11 @@ function World.driver(root)
 		local source = { ready = false }
 		local template = driver.file(name).template
 		task.spawn(function()
-			local ok, mesh = pcall(trimmed, template, gone)
-			local part = nil
-			if ok and mesh then
-				ok, part = pcall(AssetService.CreateMeshPartAsync, AssetService, Content.fromObject(mesh), {
-					CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise })
-			end
-			if not (ok and part) then
-				warnOnce("trim", "World: a part of a body cannot be hidden: " .. tostring(if ok then "no memory" else part or mesh))
+			local ok, part = pcall(Editables.part, function()
+				return trimmed(template, gone)
+			end, PART)
+			if not ok then
+				warnOnce("trim", "World: a part of a body cannot be hidden: " .. tostring(part))
 				source.empty, source.ready = true, true
 				Stage.sourceReady(source)
 				return
@@ -175,7 +178,7 @@ function World.driver(root)
 			for _, bone in bonesOf(template) do
 				bone:Clone().Parent = part
 			end
-			source.mesh, source.template, source.ready = mesh, plain(part), true
+			source.template, source.ready = plain(part), true
 			Stage.sourceReady(source)
 		end)
 		return source
@@ -210,7 +213,7 @@ function World.driver(root)
 		end
 		local mesh = AssetService:CreateEditableMesh()
 		if mesh == nil then
-			return nil -- no memory left for one
+			return nil
 		end
 		local attribute = Enum.MeshAttribute
 		local corners = shape.corners
@@ -256,25 +259,21 @@ function World.driver(root)
 	function driver.build(shape)
 		local source = { ready = false, dropped = false }
 		task.spawn(function()
-			local ok, mesh = pcall(editable, shape)
-			local part = nil
-			if ok and mesh then
-				ok, part = pcall(AssetService.CreateMeshPartAsync, AssetService, Content.fromObject(mesh), {
-					CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise })
-			end
-			if source.dropped then
-				if ok and mesh then
-					mesh:Destroy()
+			local ok, part = pcall(Editables.part, function()
+				if source.dropped then
+					error("nobody wants it any more", 0)
 				end
+				return editable(shape)
+			end, PART)
+			if source.dropped then
 				return
 			end
-			if not (ok and part) then
-				warnOnce("build", "World: a mesh that a script made cannot be shown: " .. tostring(if ok then "no memory" else part or mesh))
+			if not ok then
+				warnOnce("build", "World: a mesh that a script made cannot be shown: " .. tostring(part))
 				source.empty, source.ready = true, true
 				Stage.sourceReady(source)
 				return
 			end
-			source.mesh = mesh
 			source.template = plain(part)
 			source.ready = true
 			Stage.sourceReady(source)
@@ -284,9 +283,8 @@ function World.driver(root)
 
 	function driver.drop(source)
 		source.dropped = true
-		if source.mesh then
+		if source.template then
 			source.template:Destroy()
-			source.mesh:Destroy()
 		end
 	end
 
@@ -307,13 +305,18 @@ function World.driver(root)
 		return if uri ~= "" then uri else nil
 	end
 
+	-- (an appearance takes an EditableImage only)
 	local function content(texture)
-		if isFile(texture) then
-			local uri = uriOf(texture)
-			return if uri then Content.fromUri(uri) else nil
-		end
 		local held = painted[texture]
-		if held == nil then
+		if held == nil and isFile(texture) then
+			local uri = uriOf(texture)
+			local edit = uri and AssetService:CreateEditableImageAsync(Content.fromUri(uri))
+			if edit == nil then
+				return nil
+			end
+			held = { edit = edit, version = texture._pixVer }
+			painted[texture] = held
+		elseif held == nil then
 			local pixels, w, h = texture:_pixels()
 			if pixels == nil then
 				return nil
@@ -340,6 +343,9 @@ function World.driver(root)
 		if look.texel and density > 0 then
 			local texels = density * sqrt(entry[1] * entry[2]) * look.texel -- of the whole picture, in one block
 			halved = max(round(log(texels, 2)), 0)
+		end
+		if next(surfaces) == nil then
+			halved = max(halved, math.ceil(log(max(entry[1], entry[2]) / UNSENT, 2)))
 		end
 		return files[clamp(halved - entry[3] + 1, 1, #files)]
 	end
@@ -415,10 +421,8 @@ function World.driver(root)
 				task.spawn(function()
 					local ok, made = pcall(function()
 						local map
-						if name and surfaces[name] then
-							map = surfaces[name].ColorMapContent
-						elseif name then
-							map = Content.fromObject(AssetService:CreateEditableImageAsync(Content.fromUri(Platform.contentUri(name))))
+						if name then -- (only an EditableImage will do)
+							map = Content.fromObject(AssetService:CreateEditableImageAsync(Content.fromUri(Platform.contentUri(name))) or error("no memory", 0))
 						else
 							map = content(texture)
 						end

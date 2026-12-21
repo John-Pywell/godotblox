@@ -27,11 +27,20 @@ for _, file in fs.readDir(GENERATED .. "models") do
 	if name then
 		count += 1
 		local packed = fs.readFile(GENERATED .. "blobs/" .. name .. ".zst")
-		T.ok(serde.decompress("zstd", packed) == fs.readFile(GENERATED .. "models/" .. file), name)
+		local content = fs.readFile(GENERATED .. "models/" .. file)
+		T.ok(serde.decompress("zstd", packed) == content, name)
+		T.eq(string.unpack("<I4", packed, 7), #content, "its header has the length, without which Roblox reads none of it")
 	end
 end
 T.ok(count > 3, "there are some")
 T.eq(serde.decode("json", fs.readFile(GENERATED .. "blobs/left_out.json")), {}, "none left out by default")
+
+T.section("the pixels of the pictures that scripts read")
+T.ok(fs.isFile(GENERATED .. "blobs/drawn/dot.png.rgba.zst") and not fs.isFile(GENERATED .. "blobs/dome.png.rgba.zst"), "and of no other")
+local pixels, w, h = require("../../src/headless/Png").decode(fs.readFile("tests/models/project/checker.png"))
+T.eq(#serde.decompress("zstd", fs.readFile(GENERATED .. "blobs/checker.png.rgba.zst")), w * h * 4)
+T.ok(serde.decompress("zstd", fs.readFile(GENERATED .. "blobs/checker.png.rgba.zst")) == buffer.tostring(pixels), "are the picture's")
+T.ok(fs.readFile(GENERATED .. "pictures/checker.png.rgba") == buffer.tostring(pixels), "for a headless run too")
 
 T.section("what is left out")
 local function without(drawn, read)

@@ -107,7 +107,8 @@ local services = {
 			return mesh
 		end,
 		-- two triangles: one held by bone 71 ("0"), one mostly by bone 72 ("3")
-		CreateEditableMeshAsync = function()
+		CreateEditableMeshAsync = function(_self, _content, options)
+			assert(options.FixedSize == false)
 			local mesh = { faces = { [1] = { 11, 12, 13 }, [2] = { 13, 14, 15 } } }
 			made.trimmed = mesh
 			function mesh:GetBones()
@@ -135,10 +136,19 @@ local services = {
 				self.faces[face] = nil
 			end
 			function mesh:RemoveUnused() end
+			function mesh:Destroy()
+				self.gone = true
+			end
 			return mesh
 		end,
-		CreateMeshPartAsync = function(_self, _content, options)
+		CreateDataModelContentAsync = function(_self, content)
 			task.wait()
+			assert(not content.object.gone)
+			return Enum.CreateContentResult.Success, { fixed = content.object }
+		end,
+		CreateMeshPartAsync = function(_self, content, options)
+			task.wait()
+			assert(content.fixed and content.fixed.gone, "a mesh is fixed, and makes room for others, before it is shown")
 			assert(options.CollisionFidelity == Enum.CollisionFidelity.Box)
 			return Instance.new("MeshPart")
 		end,
@@ -146,6 +156,9 @@ local services = {
 			task.wait()
 			table.insert(made.appearances, maps)
 			return Instance.new("SurfaceAppearance")
+		end,
+		CreateEditableImageAsync = function()
+			return {}
 		end,
 		CreateEditableImage = function(_self, options)
 			local image = { Size = options.Size, writes = 0 }

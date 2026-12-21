@@ -20,5 +20,11 @@ static func make(name: String) -> Statics:
 	return s
 
 
+static func another(number: int) -> Statics:
+	var s := new()
+	s.id = number
+	return s
+
+
 func twice(x: int) -> int:
 	return add(x, x)

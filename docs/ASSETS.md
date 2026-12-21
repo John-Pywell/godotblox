@@ -363,6 +363,10 @@ them.
   `meshes.drawn` names the models whose meshes are only drawn, and `meshes.read` the materials of
   those among them that a script reads after all. Reading the arrays of a mesh that was left out
   is an error, in a headless run too.
+- **Pictures that scripts read** (`Texture2D.get_image`, `Image.load`) go into the place the same
+  way, as pixels, for Roblox gives a client the pixels of an image only after a wait and a server
+  never. List them in `images.read` of `godotblox.json` (files, or folders ending in `/`). A script
+  that reads another gets a warning that names it, waits on a client, and reads nothing on a server.
 - Levels of detail and shadow meshes of an imported mesh are left out.
 
 ## Limits

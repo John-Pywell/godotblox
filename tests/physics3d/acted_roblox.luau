@@ -170,6 +170,10 @@ local AssetService = {
 		function mesh:Destroy() end
 		return mesh
 	end,
+	CreateDataModelContentAsync = function(_, content)
+		task.wait()
+		return "Success", content
+	end,
 	CreateMeshPartAsync = function(_, content, options)
 		task.wait()
 		assert(options.CollisionFidelity == "Hull")

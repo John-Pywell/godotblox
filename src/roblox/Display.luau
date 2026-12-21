@@ -306,7 +306,8 @@ function Platform.loadPixels(path)
 	end
 	waiters = {}
 	pixelWaiters[path] = waiters
-	local ok,pix,w,h = pcall(loadPixelsDirect,path,t)
+	local ok,pix,w,h = true,Platform.shippedPixels(path)
+	if not pix then ok,pix,w,h = pcall(loadPixelsDirect,path,t) end
 	pixelWaiters[path] = nil
 	local err = if not ok then pix else nil
 	if not ok then

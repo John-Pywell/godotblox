@@ -74,6 +74,17 @@ function Place.install(root: Instance, tag: string)
 			EncodingService:Base64Decode(buffer.fromstring(table.concat(text))), Enum.CompressionAlgorithm.Zstd)
 	end
 
+	-- The pixels of the pictures that scripts read ("images": {"read": ...} of godotblox.json)
+	Platform.shippedPixels = function(path)
+		local data = Platform.loadBlob(path .. ".rgba")
+		local info = data and Platform.loadAsset("images")[path]
+		if info then
+			return data, info[1], info[2]
+		end
+		return nil
+	end
+	Platform.loadPixels = Platform.shippedPixels -- (a client has another way too: ./Display.luau)
+
 	local errors = { count = 0 }
 	local told = {}
 	function errors.report(err, trace)

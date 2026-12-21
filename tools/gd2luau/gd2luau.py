@@ -2702,6 +2702,8 @@ class Emitter:
             args = self.args(n.args)
             self.rep("call_of_local", name, n)
             return Ex("call(" + ", ".join([loc.lua] + [a.c for a in args]) + ")", None)
+        if m is None and name == "new": # (another instance of the class whose function this is)
+            return Ex(f"C.new({', '.join(a.c for a in self.args(n.args))})", cls.tname)
         if m is not None:
             args = self.args(n.args)
             al = ", ".join(a.c for a in args)
