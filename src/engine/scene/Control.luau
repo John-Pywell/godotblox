@@ -24,6 +24,8 @@ local CanvasItems = require("./CanvasItem")
 local CanvasItem = CanvasItems.CanvasItem
 local Object = require("./Object").Object
 local Themes = require("./Theme")
+local Focus = require("./gui/Focus")
+local Gui = require("./gui/Gui")
 
 local vcreate = vector.create
 local abs, max = math.abs, math.max
@@ -757,39 +759,145 @@ function Control._getprop(self, key: string)
 end
 
 ---------------------------------------------------------------------------------------------
--- focus
+-- mouse and focus
 ---------------------------------------------------------------------------------------------
-function Control.grab_focus(self)
-	local vp = self:get_viewport()
-	if not vp then
-		return
+local function refreshMouse(self)
+	local viewport = rawget(self, "_tree") and self:get_viewport()
+	if viewport then
+		Gui.refresh(viewport)
 	end
-	local before = vp._focusOwner
-	if before == self then
-		return
+end
+
+Class.prop(Control, "mouse_filter", 0, function(self, v)
+	if self.mouse_filter ~= v then
+		self.mouse_filter = v
+		refreshMouse(self)
 	end
-	vp._focusOwner = self
-	if before and not before._freed then
-		note(before, FOCUS_EXIT)
+end)
+Class.prop(Control, "mouse_force_pass_scroll_events", true)
+Class.prop(Control, "mouse_default_cursor_shape", 0)
+Class.prop(Control, "mouse_behavior_recursive", 0, function(self, v)
+	if self.mouse_behavior_recursive ~= v then
+		self.mouse_behavior_recursive = v
+		Focus.recursive = true
+		refreshMouse(self)
 	end
-	emit(vp, "gui_focus_changed", self)
-	note(self, FOCUS_ENTER)
+end)
+Control.set_force_pass_scroll_events = Control.set_mouse_force_pass_scroll_events
+Control.is_force_pass_scroll_events = Control.get_mouse_force_pass_scroll_events
+Control.set_default_cursor_shape = Control.set_mouse_default_cursor_shape
+Control.get_default_cursor_shape = Control.get_mouse_default_cursor_shape
+Control.get_mouse_filter_with_override = Focus.filterOf
+
+function Control.get_cursor_shape(self, _position): number
+	return self.mouse_default_cursor_shape
+end
+
+function Control.has_point(self, point): boolean
+	local own = self._has_point
+	if own then
+		return own(self, point) and true or false
+	end
+	local size = self.size
+	return point.x >= 0 and point.y >= 0 and point.x < size.x and point.y < size.y
+end
+
+function Control.accept_event(self)
+	local viewport = rawget(self, "_tree") and self:get_viewport()
+	if viewport then
+		viewport:set_input_as_handled()
+	end
+end
+
+function Control.warp_mouse(self, position)
+	local viewport = self:get_viewport()
+	if viewport then
+		viewport:warp_mouse(Transform2D.xform(self:get_global_transform_with_canvas(), position))
+	end
 end
 
 function Control.has_focus(self): boolean
 	if not rawget(self, "_tree") then
 		return false
 	end
-	local vp = self:get_viewport()
-	return vp and vp._focusOwner == self or false
+	local viewport = self:get_viewport()
+	return viewport and viewport._focusOwner == self or false
+end
+
+function Control.grab_focus(self)
+	local viewport = rawget(self, "_tree") and self:get_viewport()
+	if not viewport then
+		return
+	end
+	if Focus.modeOf(self) == 0 then
+		Platform.warn("This control can't grab focus. Use set_focus_mode() and set_focus_behavior_recursive() to allow a control to get focus.")
+		return
+	end
+	Gui.grabFocus(viewport, self)
 end
 
 function Control.release_focus(self)
-	local vp = self:get_viewport()
-	if vp and vp._focusOwner == self then
-		vp._focusOwner = nil
-		note(self, FOCUS_EXIT)
+	if Control.has_focus(self) then
+		self:get_viewport():gui_release_focus()
 	end
+end
+
+-- The control and what is inside it may no longer have the focus they have.
+local function dropForbidden(node)
+	if node._ctl and Control.has_focus(node) and Focus.modeOf(node) == 0 then
+		Control.release_focus(node)
+	end
+	for _, child in node._children do
+		if child._ctl then
+			dropForbidden(child)
+		end
+	end
+end
+
+Class.prop(Control, "focus_mode", 0, function(self, v)
+	if v == 0 and self.focus_mode ~= 0 then
+		Control.release_focus(self)
+	end
+	self.focus_mode = v
+end)
+Class.prop(Control, "focus_behavior_recursive", 0, function(self, v)
+	if self.focus_behavior_recursive ~= v then
+		self.focus_behavior_recursive = v
+		Focus.recursive = true
+		dropForbidden(self)
+	end
+end)
+Control.get_focus_mode_with_override = Focus.modeOf
+Class.prop(Control, "shortcut_context", nil)
+
+-- Whether the focus is on or inside the node that the control's shortcuts are meant for.
+function Control.is_focus_owner_in_shortcut_context(self): boolean
+	local context = self.shortcut_context
+	if context == nil then
+		return true
+	end
+	local viewport = self:get_viewport()
+	local owner = viewport and viewport._focusOwner
+	return owner ~= nil and (owner == context or context:is_ancestor_of(owner))
+end
+
+Control.find_next_valid_focus = Focus.next
+Control.find_prev_valid_focus = Focus.previous
+Control.find_valid_focus_neighbor = Focus.neighbour
+
+local FOCUS_SIDES = { [0] = "focus_neighbor_left", "focus_neighbor_top", "focus_neighbor_right", "focus_neighbor_bottom" }
+for i = 0, 3 do
+	Class.prop(Control, FOCUS_SIDES[i], "")
+end
+Class.prop(Control, "focus_next", "")
+Class.prop(Control, "focus_previous", "")
+
+function Control.set_focus_neighbor(self, side: number, path)
+	self[FOCUS_SIDES[side]] = path
+end
+
+function Control.get_focus_neighbor(self, side: number)
+	return self[FOCUS_SIDES[side]]
 end
 
 ---------------------------------------------------------------------------------------------
@@ -829,6 +937,11 @@ function Control._visibility_changed(self)
 	if self:is_visible_in_tree() then
 		updateMinimum(self)
 		sizeChanged(self)
+	else
+		local viewport = rawget(self, "_tree") and self:get_viewport()
+		if viewport then
+			Gui.hidden(viewport, self)
+		end
 	end
 end
 
@@ -847,11 +960,49 @@ local function isRoot(self): boolean
 	return true
 end
 
+local function setRoot(self, viewport)
+	viewport._guiRoots[self] = true
+	self._guiViewport = viewport
+	Gui.rootsChanged(viewport)
+end
+
+local function unsetRoot(self)
+	local viewport = rawget(self, "_guiViewport")
+	if viewport then
+		viewport._guiRoots[self] = nil
+		self._guiViewport = nil
+		Gui.rootsChanged(viewport)
+	end
+end
+
+-- `top_level` of an item in the tree changed: the topmost controls from it down may be others.
+local function reroot(node)
+	if node._ctl then
+		if isRoot(node) then
+			if not rawget(node, "_guiViewport") then
+				setRoot(node, node:get_viewport())
+			end
+		else
+			unsetRoot(node)
+		end
+		sizeChanged(node)
+		return
+	end
+	for _, child in node._children do
+		if child._is_canvas_item then
+			reroot(child)
+		end
+	end
+end
+
+function CanvasItem._top_level_changed(self)
+	reroot(self)
+	Gui.refresh(self:get_viewport())
+end
+
 function Control._enter_native(self)
 	if isRoot(self) then
-		local vp = self:get_viewport()
-		vp._guiRoots[self] = true
-		self._guiViewport = vp
+		setRoot(self, self:get_viewport())
 	end
 	CanvasItem._enter_native(self)
 	note(self, THEME_CHANGED)
@@ -869,7 +1020,13 @@ local function siblingsChanged(self)
 		end
 	end
 end
-Control._moved_in_parent = siblingsChanged
+function Control._moved_in_parent(self)
+	siblingsChanged(self)
+	local viewport = rawget(self, "_guiViewport")
+	if viewport then
+		Gui.rootsChanged(viewport)
+	end
+end
 function Control._unparented(self)
 	self._listener = nil
 	siblingsChanged(self)
@@ -886,12 +1043,11 @@ function Control._post_enter_native(self)
 end
 
 function Control._exit_native(self)
-	Control.release_focus(self)
-	local vp = rawget(self, "_guiViewport")
-	if vp then
-		vp._guiRoots[self] = nil
-		self._guiViewport = nil
+	local viewport = self:get_viewport()
+	if viewport then
+		Gui.removed(viewport, self)
 	end
+	unsetRoot(self)
 	CanvasItem._exit_native(self)
 end
 
@@ -908,5 +1064,7 @@ function Control._duplicated(copy, original)
 		end
 	end
 end
+
+Gui.install(Control)
 
 return { Control = Control, parentItem = parentItem }

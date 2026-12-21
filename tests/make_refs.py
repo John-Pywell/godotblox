@@ -157,6 +157,7 @@ UI_CASES = {
 	"ranges": ["ranges"],
 	"labels": ["labels", "label_words"],
 	"buttons": ["buttons"],
+	"input": ["routes", "order", "focus", "pressing"],
 }
 
 

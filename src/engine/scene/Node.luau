@@ -424,6 +424,10 @@ function Node.is_physics_processing_internal(self): boolean
 	return self._ipproc
 end
 
+function Node.is_processing_shortcut_input(self): boolean
+	return self._sinp
+end
+
 function Node.is_processing_input(self): boolean
 	return self._inp
 end

@@ -17,6 +17,7 @@ local Hooks = require("../core/Hooks")
 local Array = require("../core/Array")
 local ObjectModule = require("./Object")
 local Node = require("./Node")
+local Gui = require("./gui/Gui")
 
 local Object = ObjectModule.Object
 local RefCounted = ObjectModule.RefCounted
@@ -663,59 +664,91 @@ end
 ---------------------------------------------------------------------------------------------
 local INPUT_STAGES = {
 	{ "_inp", "_input" },
-	{ "_sinp", "_shortcut_input" },
+	{ "_sinp", "_shortcut_input", "_shortcut_native" },
 	{ "_ukinp", "_unhandled_key_input" },
 	{ "_uinp", "_unhandled_input" },
 }
 
--- Deliver an InputEvent to the scripts: `_input` on every node in reverse tree order, then
--- (unless handled) `_shortcut_input`, `_unhandled_key_input` and `_unhandled_input`.
+-- One event for one node: its script's method, then what its class does by itself.
+local function deliver(root, node, event, method: string, native: string?)
+	local f = node[method]
+	if f then
+		safeCall(f, node, event)
+	end
+	local own = native and node[native]
+	if own and not root._inputHandled and node._tree then
+		safeCall(own, node, event)
+	end
+end
+
+-- Deliver an InputEvent of the root window: `_input` on every node in reverse tree order, then,
+-- each unless it was handled before, the controls (gui/Gui.luau), `_shortcut_input` and the
+-- shortcuts of buttons, `_unhandled_key_input` and `_unhandled_input`.
 function SceneTree._dispatch_input(self, event)
 	local root = self.root
 	if not root then
 		return
 	end
 	root._inputHandled = false
+	Gui.before(root, event)
 	local list = self._inputDirty and rebuild(self, 3) or self._inputList
-	if #list == 0 then
-		return
-	end
 	local isKey = event._is_key == true
 	local selective = Hooks.selectiveInput
 	local selected = selective == nil or selective.event(event) == true
 	for s = 1, 4 do
 		local stage = INPUT_STAGES[s]
-		local flag, method = stage[1], stage[2]
+		local flag, method, native = stage[1], stage[2], stage[3]
 		if s == 3 and not isKey then
 			continue
 		end
-		if s == 2 and not (isKey or event._is_shortcut) then
+		if s == 2 and not event._is_shortcut then
 			continue
 		end
+		local last -- controls take shortcuts after all other nodes
 		for i = #list, 1, -1 do
 			local node = list[i]
 			if node._selInput and not selected then
 				continue
 			end
 			if node[flag] and node._tree == self and Node.can_process(node) then
-				local f = node[method]
-				if f then
-					safeCall(f, node, event)
-					if root._inputHandled then
-						return
+				if s == 2 and node._ctl then
+					if node.shortcut_context == nil then
+						last = last or {}
+						table.insert(last, node)
+						continue
+					elseif not node:is_focus_owner_in_shortcut_context() then
+						continue
 					end
 				end
+				deliver(root, node, event, method, native)
+				if root._inputHandled then
+					break
+				end
+			end
+		end
+		for _, node in last or {} do
+			if root._inputHandled then
+				break
+			end
+			if node._tree == self then
+				deliver(root, node, event, method, native)
+			end
+		end
+		if s == 1 then
+			if root._inputHandled then
+				Gui.skipped(root, event)
+			else
+				Gui.input(root, event)
 			end
 		end
 		if root._inputHandled then
 			return
 		end
-		-- Godot's GUI input comes between _input and _shortcut_input. Only the controls that
-		-- need it in this port take part (scrolling RichTextLabels, Text.luau).
-		if s == 1 and SceneTree._gui_input_hook and SceneTree._gui_input_hook(self, event) then
-			root._inputHandled = true
-			return
-		end
+	end
+	-- The window gives what is left of the mouse and of fingers to the picking of physics bodies,
+	-- which counts as handled.
+	if event.position and Class.byName.Input.get_mouse_mode() ~= 2 --[[MOUSE_MODE_CAPTURED]] then
+		root._inputHandled = true
 	end
 end
 

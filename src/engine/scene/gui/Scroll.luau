@@ -32,6 +32,7 @@ local Scroll = Class.native("ScrollContainer", Container)
 Class.signal(Scroll, "scroll_started")
 Class.signal(Scroll, "scroll_ended")
 Themes.bind(Scroll, { panel = "stylebox", focus = "stylebox" })
+Scroll._scrolls = true -- a window on its content: the searches for the next focus go by it
 Class.prop(Scroll, "scroll_deadzone", 0)
 Class.prop(Scroll, "follow_focus", false)
 Scroll.is_following_focus = Scroll.get_follow_focus

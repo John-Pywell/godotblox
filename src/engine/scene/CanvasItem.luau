@@ -166,6 +166,9 @@ Class.prop(CanvasItem, "top_level", false, function(self, v)
 	end
 	self.top_level = v
 	CanvasItem._force_dirty(self)
+	if rawget(self, "_tree") then
+		CanvasItem._top_level_changed(self)
+	end
 end)
 Class.prop(CanvasItem, "clip_children", 0)
 Class.prop(CanvasItem, "light_mask", 1)
@@ -219,10 +222,7 @@ function CanvasItem.move_to_front(self)
 	end
 end
 
-function CanvasItem.set_as_top_level(self, v)
-	self.top_level = v
-	CanvasItem._force_dirty(self)
-end
+CanvasItem.set_as_top_level = CanvasItem.set_top_level
 
 function CanvasItem.is_set_as_top_level(self): boolean
 	return self.top_level
@@ -495,8 +495,14 @@ function CanvasItem.make_canvas_position_local(self, p)
 	return vcreate(x, y, 0)
 end
 
-function CanvasItem.make_input_local(_self, event)
-	return event
+-- A copy of the event with its position in the item's coordinates; other events as they are.
+function CanvasItem.make_input_local(self, event)
+	local position = event.position
+	if position == nil then
+		return event
+	end
+	local transform = Transform2D.affine_inverse(CanvasItem.get_global_transform_with_canvas(self))
+	return event:xformed_by(transform)
 end
 
 local function findLayer(node)
@@ -789,6 +795,9 @@ Class.prop(CanvasLayer, "layer", 1, function(self, v)
 	local vp = self._viewport
 	if vp then
 		vp._layersDirty = true
+		if vp._gui then
+			vp._gui.dirty = true
+		end
 	end
 end)
 Class.prop(CanvasLayer, "visible", true, function(self, v)
@@ -906,6 +915,7 @@ Viewport._camera = nil
 Viewport._inputHandled = false
 Viewport._layersDirty = true
 Viewport._focusOwner = nil
+Viewport._gui = nil
 
 function Viewport.__init(self)
 	self._layers = {}
@@ -999,26 +1009,8 @@ function Viewport.is_input_handled(self): boolean
 	return self._inputHandled
 end
 
-function Viewport.gui_get_focus_owner(self)
-	local f = self._focusOwner
-	if f and f._freed then
-		return nil
-	end
-	return f
-end
-
-function Viewport.gui_release_focus(self)
-	local f = self._focusOwner
-	self._focusOwner = nil
-	if f and not f._freed then
-		emit(f, "focus_exited")
-	end
-end
-
-function Viewport.gui_get_hovered_control(_self)
-	return nil
-end
-
+-- What controls need of a viewport is in gui/Gui.luau, which adds gui_get_focus_owner,
+-- gui_release_focus and the like.
 function Viewport.gui_is_dragging(_self): boolean
 	return false
 end

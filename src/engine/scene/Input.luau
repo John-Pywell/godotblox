@@ -131,8 +131,19 @@ function InputEvent.accumulate(_self, _event): boolean
 	return false
 end
 
-function InputEvent.xformed_by(self, _xform, _ofs)
-	return self
+-- A copy with its position, and its motion, taken through a transform; events without one stay.
+function InputEvent.xformed_by(self, xform, offset)
+	local position = self.position
+	if position == nil then
+		return self
+	end
+	local copy = table.clone(self)
+	copy.position = Types.Transform2D.xform(xform, if offset then position + offset else position)
+	if self.relative then
+		copy.relative = Types.Transform2D.basis_xform(xform, self.relative)
+		copy.velocity = Types.Transform2D.basis_xform(xform, self.velocity)
+	end
+	return copy
 end
 
 -- action_match(self, event, exact, deadzone) -> match, pressed, strength, raw

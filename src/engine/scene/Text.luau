@@ -266,8 +266,6 @@ local function layout(self)
 end
 function Rich.get_content_height(self) return layout(self).h end
 function Rich.get_content_width(self) return layout(self).w end
--- Labels with a scroll bar, for the mouse (Rich._gui_input).
-local scrollers = setmetatable({},{__mode="k"})
 -- Credits scroll this Range directly. Allocate it only for labels that
 -- actually request scrolling, and keep the glyph layout in content space.
 function Rich.get_v_scroll_bar(self)
@@ -278,7 +276,6 @@ function Rich.get_v_scroll_bar(self)
 		bar.visible=false
 		self:add_child(bar)
 		self._vscroll=bar
-		scrollers[self]=true
 	end
 	bar.max_value=math.max(0,layout(self).h-self.size.y)
 	if bar.value>bar.max_value then bar:set_value(bar.max_value) end
@@ -366,63 +363,37 @@ local function scrollBy(self,amount)
 	-- Range rounds to its step of 1.
 	bar:set_value(math.round(bar.value+amount))
 end
--- The GUI stage of Godot's input for these labels, which nothing else in the port has: the
--- wheel over the text scrolls page*factor/16 (RichTextLabel::gui_input), over the bar page/4,
--- and the bar's track and grabber work as in ScrollBar::gui_input. Returns true when used.
-local dragging
-local function hit(label,event)
-	if label._freed or not label._tree or not label:is_visible_in_tree() then return nil end
-	local p = Types.Transform2D.xform(Types.Transform2D.affine_inverse(label:get_global_transform_with_canvas()),event.position)
-	if p.x<0 or p.y<0 or p.x>=label.size.x or p.y>=label.size.y then return nil end
-	return p
-end
-function Rich._gui_input(tree,event)
-	local MouseButton,MouseMotion = Class.byName.InputEventMouseButton,Class.byName.InputEventMouseMotion
-	if dragging then
-		local label = dragging.label
-		if label._freed or not label._tree or not label:is_visible_in_tree() then
-			label._dragging,dragging = nil,nil
-		elseif Class.isInstance(event,MouseMotion) then
-			local p = Types.Transform2D.xform(Types.Transform2D.affine_inverse(label:get_global_transform_with_canvas()),event.position)
-			local _,_,_,_,area,content = grabber(label)
-			if area and area>0 then
-				local bar = label:get_v_scroll_bar()
-				bar:set_value(math.round((dragging.ratio+(p.y-dragging.at)/area)*content))
-			end
-			return true
-		elseif Class.isInstance(event,MouseButton) and event.button_index==1 and not event.pressed then
-			label._dragging,dragging = nil,nil
-			return true
+-- The wheel over the text scrolls page*factor/16 (RichTextLabel::gui_input), over the bar page/4,
+-- and the bar's track and grabber work as in ScrollBar::gui_input.
+function Rich._gui_native(self,event)
+	local kind,p = event._kind,event.position
+	local x,_,top,size,area,content = grabber(self)
+	if kind=="motion" then
+		local drag = self._dragging
+		if drag and area and area>0 then
+			self:get_v_scroll_bar():set_value(math.round((drag.ratio+(p.y-drag.at)/area)*content))
 		end
-	end
-	if not Class.isInstance(event,MouseButton) or not event.pressed then return false end
-	for label in scrollers do
-		if label._tree~=tree then continue end
-		local p = hit(label,event)
-		if not p then continue end
-		local x,_,top,size,_,content = grabber(label)
-		if not x then continue end
-		local onBar = p.x>=x
+	elseif kind=="button" then
 		local index = event.button_index
-		if index==4 or index==5 then
+		if index==1 and not event.pressed then
+			self._dragging = nil
+		elseif not event.pressed or not x then
+			return
+		elseif index==4 or index==5 then
 			local sign = if index==4 then -1 else 1
-			scrollBy(label,sign*(if onBar then label.size.y/4 else label.size.y*(event.factor or 1)/16))
-			return true
-		elseif index==1 and onBar then
+			scrollBy(self,sign*(if p.x>=x then self.size.y/4 else self.size.y*(event.factor or 1)/16))
+			self:accept_event()
+		elseif index==1 and p.x>=x then
 			if p.y<top then
-				scrollBy(label,-label.size.y)
+				scrollBy(self,-self.size.y)
 			elseif p.y<top+size then
-				label._dragging = true
-				dragging = {label=label,at=p.y,ratio=label._vscroll.value/content}
+				self._dragging = {at=p.y,ratio=self._vscroll.value/content}
 			else
-				scrollBy(label,label.size.y)
+				scrollBy(self,self.size.y)
 			end
-			return true
 		end
 	end
-	return false
 end
-require("./SceneTree")._gui_input_hook = Rich._gui_input
 Rich._drawable = true
 function Rich._draw_item(self,R)
 	if self.text=="" or self.size.x<=0 or self.size.y<=0 then return end
