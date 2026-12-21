@@ -25,6 +25,10 @@
 -- `M.__names` is the set of generated names. Any other name (`M.queue_free(x)`) is created on
 -- first use as a plain object dispatcher (`recv[name](recv, ...)` with the same errors).
 --
+-- `M.__three` holds the same dispatchers for a call one of whose arguments the transpiler knows
+-- to be a Vector3 (`side.cross(Vector3.UP)`): a vector receiver is then a Vector3 too, whatever
+-- its z. The generated code names it `M3`.
+--
 -- NOTE `repeat` is a Luau keyword: use `M["repeat"](x, n)`.
 
 local Types = require("./Types")
@@ -258,6 +262,7 @@ local function isV3(v): boolean
 end
 
 local vecMethods = {}
+local both = {} -- the methods of both kinds of vector: name -> Vector3's
 for name, f in next, V2 do
 	if type(f) == "function" and not V2_SKIP[name] then
 		vecMethods[name] = f
@@ -266,6 +271,9 @@ end
 for name, f3 in next, V3 do
 	if type(f3) == "function" and not V3_SKIP[name] then
 		local f2 = vecMethods[name]
+		if f2 ~= nil then
+			both[name] = f3
+		end
 		if f2 == nil then
 			vecMethods[name] = f3
 		elseif name == "rotated" then
@@ -296,6 +304,13 @@ for name, methods in implementations do
 end
 M.__names = names
 
+local three = {}
+for name, f3 in both do
+	local methods = table.clone(implementations[name])
+	methods.vector = f3
+	three[name] = build(name, methods)
+end
+
 -- Object-only calls are outside the set of built-in instance methods.
 local objectsOnly = { [Array] = false, [Dictionary] = false }
 setmetatable(M, {
@@ -308,5 +323,7 @@ setmetatable(M, {
 		return f
 	end,
 })
+-- (every other name is the same call as in M)
+rawset(M, "__three", setmetatable(three, { __index = M }))
 
 return M

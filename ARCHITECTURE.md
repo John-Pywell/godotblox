@@ -171,11 +171,14 @@ method is called on the value (`basis:inverse()`), a field write makes a new val
 (`Variant.setf`, `T.with(value, field, new)`). A value equal to its type's default (the identity
 for Basis, Transform3D, Quaternion and Projection) is false as a condition.
 
-A Vector2 and a Vector3 are both a `vector`. The transpiler knows which one a typed value is;
-at run time a vector is taken as a Vector3 when its `z` is not 0: `str`, `typeof`, `var_to_str`
-and the dispatchers in `M` (`M.length(v)`) decide that way, and a dispatcher also takes Vector3
-for a method only Vector3 has, for a vector argument with a non-zero `z`, and for
-`rotated(axis, angle)`.
+A Vector2 and a Vector3 are both a `vector`. The transpiler knows which one a typed value is,
+the elements of a typed array included (`Array[Vector3]`, `PackedVector3Array`, and what a
+function or an engine method is declared to return); at run time a vector is taken as a Vector3
+when its `z` is not 0: `str`, `typeof`, `var_to_str` and the dispatchers in `M` (`M.length(v)`)
+decide that way, and a dispatcher also takes Vector3 for a method only Vector3 has, for a vector
+argument with a non-zero `z`, and for `rotated(axis, angle)`. A call with an argument the
+transpiler knows to be a Vector3 (`side.cross(Vector3.UP)`) goes through `M3`, whose dispatchers
+take a vector receiver as a Vector3 whatever its `z`.
 
 Value types held in tables are Dictionary keys by value: `Dictionary` replaces such a key by
 one canonical instance per value.
@@ -356,7 +359,9 @@ servers against one simulated store (`tests/roblox/`).
   and the levels of `ImporterMesh.generate_lods` come from other algorithms than Godot's; the
   module headers say what differs.
 * A Vector3 whose `z` is 0 is a Vector2 to anything that sees only the value (an untyped
-  `str(v)` prints `(x, y)`); Vector2i, Vector3i and Vector4i are the float types with whole
+  `str(v)` prints `(x, y)`, an untyped `a.cross(b)` gives a number). The transpiler lists the
+  calls whose result depends on it under `vector_kind_unknown` in `_report.json`: giving the
+  receiver a type in the GDScript source settles each. Vector2i, Vector3i and Vector4i are the float types with whole
   components, and `var_to_str` writes them as Vector2, Vector3 and Vector4. A float with no
   fraction is an int to `str` and `var_to_str` unless the transpiler knows it is a float.
   Division of a Vector2i or Vector3i by a number does not truncate, and `str` prints them with

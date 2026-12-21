@@ -26,7 +26,7 @@ import gdparser as P  # noqa: E402
 import godot_api  # noqa: E402
 import project  # noqa: E402
 from fsutil import write_text, write_if_changed  # noqa: E402
-from api import Api, norm_type, BUILTIN_TYPES, GDSCRIPT_FUNCS  # noqa: E402
+from api import Api, norm_type, BUILTIN_TYPES, GDSCRIPT_FUNCS, PACKED_ELEMENTS  # noqa: E402
 
 # ------------------------------------------------------------------------------------------
 # constants
@@ -40,7 +40,7 @@ RPC_ARGS = {"authority": "mode", "any_peer": "mode", "call_remote": "sync", "cal
             "reliable": "transfer", "unreliable": "transfer", "unreliable_ordered": "transfer"}
 HELPERS = [
     # (local name, GD field)
-    ("G", "G"), ("M", "M"), ("T", "truthy"), ("S", "Str"), ("V2", "V2"), ("A", "A"), ("D", "D"),
+    ("G", "G"), ("M", "M"), ("M3", "M3"), ("T", "truthy"), ("S", "Str"), ("V2", "V2"), ("A", "A"), ("D", "D"),
     ("Color", "Color"), ("Rect2", "Rect2"), ("Transform2D", "Transform2D"),
     ("V3", "V3"), ("Vector4", "Vector4"), ("Basis", "Basis"), ("Transform3D", "Transform3D"),
     ("Quaternion", "Quaternion"), ("AABB", "AABB"), ("Plane", "Plane"), ("Projection", "Projection"),
@@ -122,6 +122,15 @@ PACKED_FROM_BYTES = {
 }
 PACKED_KIND_DEPTH = 4
 
+# Array methods that give one element of the array, and those that give an array of the same
+# elements.
+ELEMENT_METHODS = {"front", "back", "pop_back", "pop_front", "pop_at", "pick_random", "get", "max", "min"}
+SAME_ELEMENTS_METHODS = {"slice", "duplicate", "filter"}
+# Methods of both Vector2 and Vector3 whose result differs for a vector whose z is 0, which is all
+# that tells the two apart when a script does not say what the receiver is.
+VECTOR_KIND_METHODS = {"cross", "angle_to", "inverse", "max_axis_index", "min_axis_index", "maxf", "minf", "clampf"}
+VECTOR_TYPES = {"Vector2", "Vector2i", "Vector3", "Vector3i"}
+
 # How many constants `const A = B`, `const B = C` ... are followed to find the class one holds.
 CONST_CLASS_DEPTH = 8
 
@@ -194,9 +203,9 @@ CLASS_REFS: Dict[str, Any] = {}
 
 
 class Ex:
-    __slots__ = ("c", "t", "p", "ns", "lit")
+    __slots__ = ("c", "t", "p", "ns", "lit", "el")
 
-    def __init__(self, c, t=None, p=P_PREFIX, ns=None, lit=None):
+    def __init__(self, c, t=None, p=P_PREFIX, ns=None, lit=None, el=None):
         if t.__class__ is str and t[:1] == CLASS_T:
             if ns is None and t in CLASS_REFS:
                 ns = ("class", CLASS_REFS[t])
@@ -206,6 +215,7 @@ class Ex:
         self.p = p      # precedence
         self.ns = ns    # namespace descriptor for class / type / singleton references
         self.lit = lit  # python value of a literal (numbers / strings) when known
+        self.el = el    # static type of the elements, of an array whose declaration gives it
 
     def noted(self):
         """The type to record for a variable this value is stored in."""
@@ -235,7 +245,7 @@ def pre(ex: Ex) -> str:
 # program model
 # ------------------------------------------------------------------------------------------
 class Member:
-    __slots__ = ("kind", "name", "decl", "owner", "type", "extra", "ret", "coroutine")
+    __slots__ = ("kind", "name", "decl", "owner", "type", "extra", "ret", "coroutine", "el")
 
     def __init__(self, kind, name, decl, owner, type=None, extra=None):
         self.kind = kind    # var const enum enumval signal func
@@ -246,6 +256,7 @@ class Member:
         self.extra = extra
         self.ret = None
         self.coroutine = False
+        self.el = None      # elements' type of the array a var or const is declared as, or a func to return
 
 
 class ScriptClass:
@@ -283,10 +294,11 @@ class ScriptClass:
 
 
 class Local:
-    __slots__ = ("name", "lua", "type", "decl", "hard")
+    __slots__ = ("name", "lua", "type", "decl", "hard", "el")
 
     def __init__(self, name, lua, type, decl, hard):
         self.name, self.lua, self.type, self.decl, self.hard = name, lua, type, decl, hard
+        self.el = None  # elements' type, of an array declared with one
 
 
 class Program:
@@ -407,6 +419,7 @@ class Program:
         for d in sc.ast.members:
             if isinstance(d, P.VarDecl):
                 m = Member("var", d.name, d, sc, self.decl_type(d.type, sc) or self.inferred_value_type(d))
+                m.el = self.declared_elements(d, sc)
                 sc.members[d.name] = m
                 if d.setter is not None:
                     self.script_setters.add(d.name)
@@ -414,12 +427,14 @@ class Program:
                     self.script_getters.add(d.name)
             elif isinstance(d, P.ConstDecl):
                 m = Member("const", d.name, d, sc, self.decl_type(d.type, sc))
+                m.el = self.declared_elements(d, sc)
                 sc.members[d.name] = m
             elif isinstance(d, P.SignalDecl):
                 sc.members[d.name] = Member("signal", d.name, d, sc)
             elif isinstance(d, P.FuncDecl):
                 m = Member("func", d.name, d, sc)
                 m.ret = self.decl_type(d.rettype, sc)
+                m.el = self.elements_of(d.rettype, sc)
                 m.coroutine = d.is_coroutine
                 sc.members[d.name] = m
             elif isinstance(d, P.EnumDecl):
@@ -446,6 +461,44 @@ class Program:
         if t is None:
             return None
         return self.type_name(t.name, ctx)
+
+    def elements_of(self, t: Optional[P.TypeRef], ctx: Optional[ScriptClass] = None):
+        """The static type of the elements of the array type `t` (`Array[Vector3]`,
+        `PackedVector3Array`), or None when `t` is no array or does not say."""
+        if t is None:
+            return None
+        if t.name in PACKED_ELEMENTS:
+            return PACKED_ELEMENTS[t.name]
+        if t.name == "Array" and len(t.args) == 1:
+            return self.decl_type(t.args[0], ctx)
+        return None
+
+    def declared_elements(self, d, ctx: Optional[ScriptClass] = None):
+        """The elements' type of the array a variable or constant is declared as: by its type, or
+        (`var a := PackedVector3Array()`) by the packed array it is made as."""
+        if d.type is not None:
+            return self.elements_of(d.type, ctx)
+        v = d.value
+        constant = isinstance(d, P.ConstDecl)
+        if (constant or d.infer) and isinstance(v, P.Call) and isinstance(v.func, P.Name):
+            return PACKED_ELEMENTS.get(v.func.id)
+        if constant and isinstance(v, P.ArrayLit):  # a constant array keeps the elements it is written with
+            kinds = {self.literal_type(item) for item in v.items}
+            if len(kinds) == 1:
+                return next(iter(kinds))
+        return None
+
+    @staticmethod
+    def literal_type(v):
+        """The static type of an expression that is a number, a string or a value type's
+        constructor call, or None for any other."""
+        if isinstance(v, P.Num):
+            return "float" if v.is_float else "int"
+        if isinstance(v, P.Str):
+            return "String"
+        if isinstance(v, P.Call) and isinstance(v.func, P.Name) and v.func.id in STATIC_TABLE:
+            return norm_type(v.func.id)
+        return None
 
     def type_name(self, name: str, ctx: Optional[ScriptClass] = None):
         """The static type a type name denotes in the class `ctx`: inner classes by path."""
@@ -1060,6 +1113,7 @@ class Emitter:
         for p in f.params:
             pt = self.prog.decl_type(p.type, self.cls)
             loc = self.declare(p.name, pt, p, hard=pt is not None)
+            loc.el = self.prog.elements_of(p.type, self.cls)
             params.append(loc.lua)
         if target is not None:
             self.line(f"{target} = function({', '.join(params)})")
@@ -1146,11 +1200,16 @@ class Emitter:
                     hard_t = ex.t
                 code = self.coerce(ex, hard_t)
                 loc = self.declare(s.name, hard_t, s, hard=hard_t is not None)
+                if s.type is not None:
+                    loc.el = prog.elements_of(s.type, self.cls)
+                elif s.infer and not isinstance(s.value, P.ArrayLit):
+                    loc.el = ex.el  # (`:=` of an array literal is an array of anything)
                 if not loc.hard:
                     prog.note(s, ex.noted())
                 L(f"local {loc.lua} = {code}")
             else:
                 loc = self.declare(s.name, hard_t, s, hard=hard_t is not None)
+                loc.el = prog.elements_of(s.type, self.cls)
                 dflt = None
                 if s.type is not None:
                     dflt, _m = self.type_default(s.type)
@@ -1266,6 +1325,8 @@ class Emitter:
                 loc = self.declare(s.var, "int", s, hard=True)
                 header = f"for {loc.lua} = 0, {self.minus1(ex)} do"
             else:
+                if var_t is None and ex.t == "Array" and ex.el is not None:
+                    var_t = ex.el  # the elements of a typed array are the loop variable's type
                 loc = self.declare(s.var, var_t, s, hard=var_t is not None)
                 if ex.t in ("Array", "Dictionary"):
                     header = f"for _, {loc.lua} in {ex.c} do"
@@ -1679,7 +1740,7 @@ class Emitter:
         name = n.id
         loc = self.lookup_local(name)
         if loc is not None:
-            return Ex(loc.lua, self.local_type(loc))
+            return Ex(loc.lua, self.local_type(loc), el=loc.el)
         r = self.self_member_read(name, n)
         if r is not None:
             return r
@@ -1689,6 +1750,14 @@ class Emitter:
         return self.global_name(name, n)
 
     def self_member_read(self, name, node, explicit_self=False) -> Optional[Ex]:
+        r = self.self_member_read_plain(name, node, explicit_self)
+        if r is not None and r.el is None and r.t in ("Array", None):
+            m = self.prog.find_member(self.cls, name)
+            if m is not None and m.kind in ("var", "const"):
+                r.el = m.el
+        return r
+
+    def self_member_read_plain(self, name, node, explicit_self=False) -> Optional[Ex]:
         prog, cls, api = self.prog, self.cls, self.api
         m = prog.find_member(cls, name)
         if m is not None:
@@ -1770,7 +1839,7 @@ class Emitter:
         held = self.prog.const_class(m)
         if held is not None:
             return Ex(field(ref, m.name), None, ns=("class", held))
-        return Ex(field(ref, m.name), self.prog.member_type(m))
+        return Ex(field(ref, m.name), self.prog.member_type(m), el=m.el)
 
     def const_literal(self, m: Member) -> Optional[Ex]:
         v = m.decl.value
@@ -1871,7 +1940,7 @@ class Emitter:
                 if m.kind == "enumval" and m.extra is not None:
                     return Ex(str(m.extra), "int", P_ATOM, lit=m.extra)
                 if m.kind == "var" and m.decl.static:
-                    return Ex(field(self.class_ref(m.owner), name), prog.member_type(m))
+                    return Ex(field(self.class_ref(m.owner), name), prog.member_type(m), el=m.el)
                 if m.kind == "func" and m.decl.static:
                     return self.static_callable(self.class_ref(m.owner), name)
                 self.rep("static_script_member", f"{sc.tname}.{name}", node)
@@ -1911,6 +1980,25 @@ class Emitter:
 
     def attr_read(self, obj: Ex, name, node, self_access=False) -> Ex:
         """`obj.name` for an ordinary (non-namespace) receiver."""
+        r = self.attr_read_plain(obj, name, node, self_access)
+        if r.el is None and r.t in ("Array", None):
+            r.el = self.member_elements(obj.t, name)
+        return r
+
+    def member_elements(self, ot, name):
+        """The elements' type of the array that the member `name` of the static type `ot` is declared
+        as (a script's variable or constant, or a property of an engine class)."""
+        sc = self.prog.script_of(ot)
+        if sc is not None:
+            m = self.prog.find_member(sc, name)
+            if m is not None:
+                return m.el if m.kind in ("var", "const") else None
+        native = self.prog.native_of(ot)
+        if native is not None and self.api.find_prop(native, name) is not None:
+            return self.api.find_elements(native, name)
+        return None
+
+    def attr_read_plain(self, obj: Ex, name, node, self_access=False) -> Ex:
         prog, api = self.prog, self.api
         ot = obj.t
         o = pre(obj)
@@ -2010,17 +2098,20 @@ class Emitter:
         # string indexing with [0] silently returns nil and can stall a loop.
         if obj.t in (None, "Variant", "StringName") and ix.t != "String":
             return Ex(f"idx({obj.c}, {ix.c})", None)
-        return Ex(f"{pre(obj)}[{ix.c}]", None)
+        return Ex(f"{pre(obj)}[{ix.c}]", obj.el if obj.t == "Array" else None)
 
     # ---- literals / containers
     def e_ArrayLit(self, n: P.ArrayLit) -> Ex:
         if not n.items:
             return Ex("A({n = 0})", "Array")
-        items = [self.e(i).c for i in n.items]
+        made = [self.e(i) for i in n.items]
+        items = [ex.c for ex in made]
         first = items[0]
         rest = items[1:]
         body = f"[0] = {first}" + "".join(", " + r for r in rest) + f", n = {len(items)}"
-        return Ex("A({" + body + "})", "Array")
+        kinds = {ex.t for ex in made}
+        el = next(iter(kinds)) if len(kinds) == 1 and all(ex.ns is None for ex in made) else None
+        return Ex("A({" + body + "})", "Array", el=None if el == "nil" else el)
 
     def e_DictLit(self, n: P.DictLit) -> Ex:
         if not n.items:
@@ -2043,6 +2134,7 @@ class Emitter:
         for p in n.params:
             pt = self.prog.decl_type(p.type, self.cls)
             loc = self.declare(p.name, pt, p, hard=pt is not None)
+            loc.el = self.prog.elements_of(p.type, self.cls)
             params.append(loc.lua)
         saved_out, saved_ind = self.out, self.ind
         self.out = []
@@ -2087,7 +2179,7 @@ class Emitter:
         t = a.t if a.t == b.t else (join(a.t, b.t) if (a.t and b.t) else None)
         if t == "nil":
             t = None
-        return Ex(f"(if {c} then {a.c} else {b.c})", t)
+        return Ex(f"(if {c} then {a.c} else {b.c})", t, el=a.el if a.el == b.el else None)
 
     def e_IsExpr(self, n: P.IsExpr) -> Ex:
         ex = self.e(n.expr)
@@ -2136,9 +2228,12 @@ class Emitter:
         if self.is_enum_type(tn):  # an enum's values are integers: `code as Key`
             return ex if ex.t == "int" else Ex(f"toint({ex.c})", "int")
         nt = self.prog.type_name(tn, self.cls)
+        el = self.prog.elements_of(n.type, self.cls)
         if ex.t is not None and ex.t == nt:
+            if el is not None:
+                ex.el = el
             return ex
-        return Ex(f"as_({ex.c}, {self.type_token(tn, n)})", nt)
+        return Ex(f"as_({ex.c}, {self.type_token(tn, n)})", nt, el=el)
 
     # ---- operators
     def e_Unary(self, n: P.Unary) -> Ex:
@@ -2230,6 +2325,18 @@ class Emitter:
         return None
 
     def binop(self, op, a: Ex, b: Ex, node) -> Ex:
+        r = self.binop_plain(op, a, b, node)
+        if op == "+" and a.t == "Array" and b.t == "Array":
+            r.el = a.el if a.el == b.el else None
+        elif op == "*" and r.t is None:
+            # a transform times the points of a packed array: the points it gives
+            for transform, point in (("Transform3D", "Vector3"), ("Transform2D", "Vector2")):
+                for first, second in ((a, b), (b, a)):
+                    if first.t == transform and second.t == "Array" and second.el == point:
+                        r.t, r.el = "Array", point
+        return r
+
+    def binop_plain(self, op, a: Ex, b: Ex, node) -> Ex:
         t = self.binop_type(op, a, b)
         at, bt = a.t, b.t
 
@@ -2366,15 +2473,16 @@ class Emitter:
             al = ", ".join(a.c for a in args)
             if m.kind == "func":
                 if m.decl.static:
-                    return Ex(f"{field('C', name)}({al})", prog.func_ret(m))
-                return Ex(mcall("self", name, al), prog.func_ret(m))
+                    return Ex(f"{field('C', name)}({al})", prog.func_ret(m), el=m.el)
+                return Ex(mcall("self", name, al), prog.func_ret(m), el=m.el)
             self.rep("call_of_member", name, n)
             return Ex("call(" + ", ".join([field("self", name)] + [a.c for a in args]) + ")", None)
         nm = api.find_method(cls.native_base, name)
         if nm is not None:
             args = self.args(n.args)
             self.rep("native_method", f"{cls.native_base}.{name}", n)
-            return Ex(mcall("self", name, ", ".join(a.c for a in args)), self.native_ret(cls.native_base, name, nm, n))
+            return Ex(mcall("self", name, ", ".join(a.c for a in args)), self.native_ret(cls.native_base, name, nm, n),
+                      el=api.find_elements(cls.native_base, name))
         return self.call_global(name, n)
 
     def native_ret(self, cname, name, minfo, call: P.Call):
@@ -2498,9 +2606,10 @@ class Emitter:
             return Ex(f"str({args[0].c})", "String")
         if name == "Array" or (name.startswith("Packed") and name.endswith("Array")):
             args = self.args(A)
+            el = PACKED_ELEMENTS.get(name)
             if not args:
-                return Ex("A({n = 0})", "Array")
-            return Ex(field("G", name) + f"({', '.join(a.c for a in args)})", "Array")
+                return Ex("A({n = 0})", "Array", el=el)
+            return Ex(field("G", name) + f"({', '.join(a.c for a in args)})", "Array", el=el)
         if name == "Dictionary":
             args = self.args(A)
             if not args:
@@ -2570,12 +2679,13 @@ class Emitter:
             al = ", ".join(a.c for a in args)
             if m is not None and m.kind == "func":
                 if m.decl.static:
-                    return Ex(f"{field('C', name)}({al})", prog.func_ret(m))
-                return Ex(mcall("self", name, al), prog.func_ret(m))
+                    return Ex(f"{field('C', name)}({al})", prog.func_ret(m), el=m.el)
+                return Ex(mcall("self", name, al), prog.func_ret(m), el=m.el)
             nm = api.find_method(self.cls.native_base, name)
             if nm is not None:
                 self.rep("native_method", f"{self.cls.native_base}.{name}", n)
-                return Ex(mcall("self", name, al), self.native_ret(self.cls.native_base, name, nm, n))
+                return Ex(mcall("self", name, al), self.native_ret(self.cls.native_base, name, nm, n),
+                          el=api.find_elements(self.cls.native_base, name))
             self.rep("unresolved_self_call", name, n)
             return Ex(mcall("self", name, al), None)
         obj = self.e(f.obj)
@@ -2647,7 +2757,7 @@ class Emitter:
                 return Ex(f"{obj.c}.new({al})", sc.tname)
             m = prog.find_member(sc, name)
             if m is not None and m.kind == "func":
-                return Ex(field(obj.c, name) + f"({al})", prog.func_ret(m))
+                return Ex(field(obj.c, name) + f"({al})", prog.func_ret(m), el=m.el)
             self.rep("static_script_call", f"{sc.tname}.{name}", n)
             return Ex(field(obj.c, name) + f"({al})", None)
         if kind == "native":
@@ -2670,6 +2780,54 @@ class Emitter:
         return Ex(field(obj.c, name) + f"({al})", None)
 
     def method_call(self, obj: Ex, name, args: List[Ex], n) -> Ex:
+        r = self.method_call_plain(obj, name, args, n)
+        if obj.t == "Array":
+            if obj.el is not None and name in ELEMENT_METHODS and r.t is None:
+                r.t = obj.el
+            elif name in SAME_ELEMENTS_METHODS and r.t == "Array":
+                r.el = obj.el
+        elif r.el is None and r.t in ("Array", None):
+            r.el = self.method_elements(obj.t, name)
+        return r
+
+    def method_elements(self, ot, name):
+        """The elements' type of the array that the method `name` of the static type `ot` is declared
+        to return (a script's function, or a method of an engine class)."""
+        sc = self.prog.script_of(ot)
+        if sc is not None:
+            m = self.prog.find_member(sc, name)
+            if m is not None:
+                return m.el if m.kind == "func" else None
+        native = self.prog.native_of(ot)
+        if native is not None and self.api.find_method(native, name) is not None:
+            return self.api.find_elements(native, name)
+        return None
+
+    def vector_call(self, obj: Ex, name, args: List[Ex], n) -> Optional[Ex]:
+        """A call of a method that Vector2 and Vector3 both have, on a receiver of unknown type,
+        when an argument says which of the two a vector receiver is: nothing but z tells them
+        apart at run time, and a Vector3 may have a z of 0."""
+        prog, api = self.prog, self.api
+        v2, v3 = api.builtins["Vector2"].methods, api.builtins["Vector3"].methods
+        if name not in v2 or name not in v3:
+            return None
+        kinds = {a.t for a in args if a.t in ("Vector2", "Vector3")}
+        if len(kinds) != 1:
+            return None
+        kind = next(iter(kinds))
+        recv_al = ", ".join([obj.c] + [a.c for a in args])
+        holders = {b for b, c in api.builtins.items() if name in c.methods}
+        if holders <= VECTOR_TYPES and name not in prog.funcs_by_name and name not in prog.native_method_names:
+            # nothing but a vector has this method: the receiver is one, of the argument's kind
+            self.rep("vector_method", name)
+            methods = v3 if kind == "Vector3" else v2
+            return Ex(field("V3" if kind == "Vector3" else "V2", name) + f"({recv_al})", methods[name][0])
+        if kind == "Vector3":
+            self.rep("m_dispatch", name)
+            return Ex(field("M3", name) + f"({recv_al})", self.dyn_ret(name))
+        return None
+
+    def method_call_plain(self, obj: Ex, name, args: List[Ex], n) -> Ex:
         prog, api = self.prog, self.api
         ot = obj.t
         al = ", ".join(a.c for a in args)
@@ -2740,6 +2898,11 @@ class Emitter:
             return Ex(mcall(pre(obj), name, al), self.dyn_ret(name))
         # unknown receiver
         if name in prog.m_names:
+            known = self.vector_call(obj, name, args, n)
+            if known is not None:
+                return known
+            if name in VECTOR_KIND_METHODS:
+                self.rep("vector_kind_unknown", name, n)
             self.rep("m_dispatch", name)
             return Ex(field("M", name) + f"({recv_al})", self.dyn_ret(name))
         if name not in prog.funcs_by_name:

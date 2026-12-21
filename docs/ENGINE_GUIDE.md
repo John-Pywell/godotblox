@@ -343,6 +343,9 @@ finding, text layout, string formatting) is to record what Godot does and compar
   property and signal the scripts reference statically (keys `native_method`,
   `native_prop_read`, `native_prop_write`, `singleton_member`, `used_native`, ...). Scripts also
   call natives dynamically, so search the GDScript sources for the API of your area as well.
+  Its key `vector_kind_unknown` lists the calls of a method that Vector2 and Vector3 both have
+  with different results (`cross`, `angle_to`, ...) on a receiver whose type the script does not
+  say: such a call takes a Vector3 whose `z` is 0 for a Vector2, until the source types it.
 * `python tools/dev/survey.py --port <port>` counts what the scenes and resources use: node
   types and the properties each receives, sub-resource types, animation track types and
   properties, signal connections, groups, shader parameters.

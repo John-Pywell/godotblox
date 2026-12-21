@@ -37,8 +37,31 @@ def norm_type(t: Optional[str]) -> Optional[str]:
     return t
 
 
+# What one element of each packed array type is.
+PACKED_ELEMENTS = {
+    "PackedByteArray": "int", "PackedInt32Array": "int", "PackedInt64Array": "int",
+    "PackedFloat32Array": "float", "PackedFloat64Array": "float", "PackedStringArray": "String",
+    "PackedVector2Array": "Vector2", "PackedVector3Array": "Vector3", "PackedVector4Array": "Vector4",
+    "PackedColorArray": "Color",
+}
+
+
+def element_type(t: Optional[str]) -> Optional[str]:
+    """The static type of the elements of the array type `t` of the API (`PackedVector3Array`,
+    `typedarray::Node`), or None when `t` is no array or does not say."""
+    if not t:
+        return None
+    if t in PACKED_ELEMENTS:
+        return PACKED_ELEMENTS[t]
+    if t.startswith("typedarray::"):
+        inner = t[len("typedarray::"):]
+        return norm_type(inner.rsplit(":", 1)[-1]) if inner else None
+    return None
+
+
 class NClass:
-    __slots__ = ("name", "parent", "methods", "props", "prop_index", "signals", "consts", "enums", "instantiable")
+    __slots__ = ("name", "parent", "methods", "props", "prop_index", "signals", "consts", "enums", "instantiable",
+                 "elements")
 
     def __init__(self, name):
         self.name = name
@@ -50,6 +73,7 @@ class NClass:
         self.consts: Dict[str, int] = {}      # includes enum values
         self.enums: Dict[str, Dict[str, int]] = {}
         self.instantiable = True
+        self.elements: Dict[str, str] = {}    # method or property that gives an array -> its elements' type
 
 
 class BClass:
@@ -81,7 +105,7 @@ BUILTIN_TYPES = {
 
 
 # The cache of the parsed API. Its name changes with the shape of what is stored.
-CACHE_SUFFIX = ".2.pickle"
+CACHE_SUFFIX = ".3.pickle"
 
 
 class Api:
@@ -107,8 +131,12 @@ class Api:
                 ret = (m.get("return_value") or {}).get("type")
                 nc.methods[m["name"]] = (norm_type(ret), m.get("is_static", False), m.get("is_vararg", False),
                                          len(m.get("arguments", [])), m.get("is_virtual", False))
+                if element_type(ret) is not None:
+                    nc.elements[m["name"]] = element_type(ret)
             for p in c.get("properties", []):
                 nc.props[p["name"]] = (norm_type(p["type"]), p.get("setter") or None, p.get("getter") or None)
+                if element_type(p["type"]) is not None:
+                    nc.elements[p["name"]] = element_type(p["type"])
                 if p.get("index", -1) >= 0:
                     nc.prop_index[p["name"]] = p["index"]
             for s in c.get("signals", []):
@@ -168,6 +196,19 @@ class Api:
             p = c.props.get(name)
             if p is not None:
                 return p
+        return None
+
+    def find_elements(self, cls, name) -> Optional[str]:
+        """The type of the elements of the array that the method or property `name` gives. (Some
+        properties are declared as plain arrays whose getter returns a packed one.)"""
+        for c in self.chain(cls):
+            if name in c.elements:
+                return c.elements[name]
+            if name in c.props:
+                getter = c.props[name][2]
+                return self.find_elements(cls, getter) if getter and getter != name else None
+            if name in c.methods:
+                return None
         return None
 
     def find_signal(self, cls, name) -> bool:

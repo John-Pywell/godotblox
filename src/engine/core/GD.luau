@@ -25,6 +25,7 @@ local GD = {}
 -- plain re-exports
 ---------------------------------------------------------------------------------------------
 GD.M = Dispatch
+GD.M3 = Dispatch.__three
 GD.truthy = Variant.truthy
 GD.Str = Str
 GD.V2 = Types.V2
