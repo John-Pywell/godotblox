@@ -883,6 +883,8 @@ Class.prop(Viewport, "snap_2d_vertices_to_pixel", false)
 Class.prop(Viewport, "canvas_item_default_texture_filter", 0)
 Class.prop(Viewport, "gui_disable_input", false)
 Class.prop(Viewport, "world_2d", nil)
+Class.prop(Viewport, "world_3d", nil)
+Class.prop(Viewport, "own_world_3d", false)
 Class.prop(Viewport, "audio_listener_enable_2d", false)
 Class.prop(Viewport, "physics_object_picking", false)
 -- Godot's default window size. Main.boot gives the root viewport the project's base size.
@@ -910,6 +912,30 @@ end
 
 function Viewport.find_world_2d(self)
 	return Viewport.get_world_2d(self)
+end
+
+-- The 3D world of this viewport: its own, else the one it was given, else that of the
+-- viewport it is drawn in. The root viewport makes one when it is first asked.
+function Viewport.find_world_3d(self)
+	local w = self.world_3d
+	if w then
+		return w
+	end
+	local parent = if self.own_world_3d then nil else (self._parent and Node.get_viewport(self._parent))
+	if parent then
+		return Viewport.find_world_3d(parent)
+	end
+	w = Class.instantiate(Class.byName.World3D)
+	self.world_3d = w
+	return w
+end
+
+function Viewport.get_world_3d(self)
+	return Viewport.find_world_3d(self)
+end
+
+function Viewport.get_camera_3d(self)
+	return rawget(self, "_camera3d")
 end
 
 function Viewport.get_visible_rect(self)

@@ -13,6 +13,7 @@ Suites (default: all):
 	           (written by ref/make_scenarios.py)
 	astar      tests/astar/ref/astar_ref.json
 	tween      tests/tween/ref/tween_ref.json
+node3d     tests/node3d/ref/node3d_ref.json
 
 Every driver runs in a new project in a temporary folder, which also holds Godot's user data.
 Godot never runs on a game project.
@@ -105,8 +106,13 @@ def suite_tween(exe: Path) -> None:
 		record(exe, "tween_ref", [ref / "gen_tween_ref.gd", ref / "tween_probe.gd"], "gen_tween_ref.gd"))
 
 
+def suite_node3d(exe: Path) -> None:
+	ref = TESTS / "node3d" / "ref"
+	write(ref / "node3d_ref.json", record(exe, "node3d_ref", [ref / "gen_node3d_ref.gd"], "gen_node3d_ref.gd"))
+
+
 SUITES = {"input": suite_input, "files": suite_files, "physics": suite_physics, "animation": suite_animation,
-	"astar": suite_astar, "tween": suite_tween}
+	"astar": suite_astar, "tween": suite_tween, "node3d": suite_node3d}
 
 
 def main() -> int:
