@@ -140,7 +140,9 @@ end
 -- that have one of their own, by their index), jolt (how many values may be Jolt's alone,
 -- default 0), except (the paths of values, or of entries of values that are lists, which are
 -- not compared; the test explains each), loose (tolerances of the values that have one of their
--- own, by the name they are written under), tell (print every difference). Gives the scenario.
+-- own, by the name they are written under), differing (how many values may differ, for a back
+-- end whose bodies are moved by something else than Godot's solver; default 0), tell (print
+-- every difference). Gives the scenario.
 function H.scenario(name: string, options)
 	options = options or {}
 	local tolerance = options.tolerance or TOLERANCE
@@ -218,7 +220,9 @@ function H.scenario(name: string, options)
 				print(d)
 			end
 		end
-		if d == nil or wrong <= 10 then
+		if options.differing then
+			return
+		elseif d == nil or wrong <= 10 then
 			T.ok(d == nil, `{name}: {d}`)
 		else
 			T.ok(false, `{name}: more`)
@@ -244,6 +248,14 @@ function H.scenario(name: string, options)
 		T.ok(excepted[path], `{name}: {path} is an exception for a value that is not there`)
 	end
 	T.ok(joltAlone <= (options.jolt or 0), `{name}: {joltAlone} values only as Jolt has them`)
+	if options.differing then
+		T.ok(checked > 0 and wrong <= options.differing, `{name}: {wrong} of {checked} values differ`)
+	end
+	-- What it leaves behind is not in the way of the next one.
+	for i = H.tree.root:get_child_count() - 1, 0, -1 do
+		H.tree.root:get_child(i):queue_free()
+	end
+	Main.frame(1 / 60)
 	print(`{name}: {checked} values, {wrong} wrong, {joltAlone} as Jolt alone has them`)
 	return scenario
 end

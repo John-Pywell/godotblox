@@ -35,8 +35,9 @@
 --   ...                transforms of nodes that moved (object_set_transform), then every
 --                      _physics_process, which makes queries, body_test_motion, forces
 --   step(dt)           at the end of the frame, after the transforms of what scripts moved
--- Neither is called while the tree is paused; nor are the callbacks of the back end called at
--- any other time than inside flush().
+-- Neither is called while the tree is paused, but in place of step(dt), if there is one,
+--   rest()             nothing may move until the next flush() or step(dt)
+-- The callbacks of the back end are called at no other time than inside flush().
 --
 -- SPACES
 --   space_create(): space
@@ -89,6 +90,10 @@
 --   body_set_velocity(body, linear?, angular?)       nil leaves it. Wakes the body. On a static
 --       or kinematic body it is the constant velocity it gives to what touches it.
 --   body_get_velocity(body): linear, angular
+--   body_drive(body, velocity, onArrived)   only of a back end on a platform's engine: that
+--       engine moves the kinematic body in the next step, with this velocity as far as other
+--       bodies let it. onArrived(t, velocity) says in the next flush where it is and how it
+--       moved. To go on it is called for every step
 --   body_set_sleeping(body, on)   body_is_sleeping(body): boolean
 --   body_apply_impulse(body, impulse, offset?)       offset from the body's origin, in the
 --   body_apply_force(body, force, offset?)           world's directions; nil: at its centre of

@@ -11,6 +11,8 @@
 --       [--res dir]                another folder of generated modules, searched after the port's
 --       [--autoload Name=res://x.gd]  a singleton added after the project's own
 --       [--no-autoloads]           do not create the project's autoloads
+--       [--delegated]              rigid bodies as on a platform with physics of its own (with
+--                                  Simulation.luau in its place)
 --       [--args a b ...]           the rest of the line is OS.get_cmdline_user_args()
 --
 -- The run ends early when the game calls get_tree().quit().
@@ -30,7 +32,7 @@ local STEP = 1 / 60
 local MAX_ERRORS_SHOWN = 60
 
 -- Command line -> { frames, scene, quiet, render, shot, shotsDir, every, port, strict, res,
--- autoloads, noAutoloads, userArgs }
+-- autoloads, noAutoloads, delegated, userArgs }
 function Runner.parse(args)
 	local o = { frames = 60, every = 10, res = {}, autoloads = {} }
 	local i = 1
@@ -68,6 +70,8 @@ function Runner.parse(args)
 			assert(name, "--autoload takes Name=res://path")
 			table.insert(o.autoloads, { name = name, path = path })
 			i += 1
+		elseif a == "--delegated" then
+			o.delegated = true
 		elseif a == "--no-autoloads" then
 			o.noAutoloads = true
 		elseif a == "--args" then
@@ -140,6 +144,10 @@ function Runner.run(o, boot)
 	boot = boot or {}
 	for k, v in boot do
 		options[k] = v
+	end
+	if o.delegated then
+		local Delegated = require("../engine/physics3d/Delegated")
+		require("../engine/physics3d/Backend").install(Delegated.new(require("./Simulation").new()))
 	end
 	if boot.prepare then
 		boot.prepare()

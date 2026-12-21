@@ -444,19 +444,6 @@ local function gather(body, stamp: number, bodies, pairs, joints)
 	end
 end
 
--- Whether a body has been still for long enough.
-local function drowsy(body, params, dt: number): boolean
-	if not body._canSleep then
-		return false
-	end
-	if magnitude(body._angular) < params.sleep_angular and magnitude(body._linear) < params.sleep_linear then
-		body._still += dt
-		-- (In Godot's 32-bit floats thirty times 1/60 is a little more than a half.)
-		return body._still > params.time_to_sleep - CMP_EPSILON
-	end
-	body._still = 0
-	return false
-end
 function Dynamics.step(space, dt: number)
 	local params = space._params
 	local list = Bodies.awake(space)
@@ -514,7 +501,7 @@ function Dynamics.step(space, dt: number)
 	for _, bodies in islands do
 		local still = true
 		for _, body in bodies do
-			if not drowsy(body, params, dt) then
+			if not Bodies.drowsy(body, params, dt) then
 				still = false
 			end
 		end

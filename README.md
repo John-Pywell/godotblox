@@ -19,8 +19,8 @@ with Godot itself.
 the server stores that player's files. It was extracted from the finished Roblox port of a 2D
 action game of about 650 scripts and 770 scenes. Being added for 3D and multiplayer games:
 Godot's multiplayer API over Roblox's own networking, with lobbies across servers; the 3D world
-drawn with Roblox's parts and lights; and 3D physics in pure Luau. These are tested headless, not
-yet in a running experience. `ARCHITECTURE.md` ("Known limits") lists what is missing.
+drawn with Roblox's parts and lights; and 3D physics, whose rigid bodies Roblox moves. These are
+tested headless, not yet in a running experience. `ARCHITECTURE.md` ("Known limits") lists what is missing.
 
 ## Requirements
 

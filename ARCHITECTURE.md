@@ -48,11 +48,13 @@ godotblox/
   src/engine/render/    canvas traversal, draw commands, software compositor
   src/engine/render3d/  the 3D world as a list of parts with looks
   src/engine/physics/   2D collision space
-  src/engine/physics3d/ the interface to a simulation of 3D physics, and the headless one
+  src/engine/physics3d/ the interface to a simulation of 3D physics, the headless one, and the one
+                        that leaves rigid bodies to a platform's engine
   src/engine/gen/       class data taken from Godot (constants, property defaults, signals)
-  src/headless/         Lune platform adapter, PNG reader, runner, in-memory network
-  src/roblox/           client and server of a place, interface, 3D world, input devices, profile
-                        storage, network, lobbies
+  src/headless/         Lune platform adapter, PNG reader, runner, in-memory network, an engine for
+                        Delegated.luau
+  src/roblox/           client and server of a place, interface, 3D world, physics, input devices,
+                        profile storage, network, lobbies
   templates/            Main.client.luau, Main.server.luau, Main.headless.luau to start a port from
   tools/                the Python pipeline, Studio bridge;  tools/bin = lune and luau binaries
   tests/                headless tests of the runtime (Lune)
@@ -414,9 +416,10 @@ Two layers with one interface between them, `src/engine/physics3d/Backend.luau`:
 * A **back end** has the bodies: where they are, what they touch, how they move. The headless one
   is `physics3d/Headless.luau` with the modules it requires, pure Luau after Godot Physics
   (`modules/godot_physics_3d`): `Space`, `Broadphase`, `Shapes`, `Gjk`, `Solver`, `MeshTree`
-  (queries and contacts), `Dynamics`, `Joints` and `Vehicle` (steps). A back end on a platform's
-  own physics is a module of its own with that platform's code (`src/roblox/`). The logic of two
-  back ends never shares a file.
+  (queries and contacts), `Bodies` and `Common` (what the back ends share), `Dynamics`, `Joints` and
+  `Vehicle` (steps). On a platform with an engine of its own `physics3d/Delegated.luau` is the back
+  end, which reaches that engine through a driver (below). The logic of two simulations never
+  shares a file.
 
 ### Writing a back end
 
@@ -492,6 +495,44 @@ vehicles  vehicle_set(body, vehicle?)  vehicle_update(body, dt)
   (`tests/physics3d/project/*.gd`) know no back end: another one, installed before the harness
   boots, runs through the same ones.
 
+### Rigid bodies on a platform's engine
+
+`Delegated.luau` has the platform's engine move rigid bodies (cars, props, ragdolls) and hold
+joints. Queries, motion tests, areas, the wheels of cars and what scripts are told stay in the
+Luau they are in without a platform, so they agree with Godot on every machine.
+
+* **A step.** Forces, damping and impulses of a body become the velocity it is given, less the
+  gravity that the engine adds itself. The engine runs between `step` and the next `flush`, which
+  reads places and velocities back. What a script sets in between stands. Contacts are found by
+  the headless narrow phase where the bodies are then.
+* **What is there.** `Nearby.luau` gives the engine only the shapes near a body it moves, and of a
+  mesh only groups of a few triangles; `Pieces.luau` cuts shapes into boxes, balls, cylinders,
+  hulls and triangles. All of it goes again a few seconds after nothing is near.
+* **Sleep.** A body that sleeps is held where it is, and nothing is kept around it. When an awake
+  one comes near, the engine gets it back before they meet.
+* **Characters.** A `CharacterBody3D` stays with Godot's motion tests unless the port says
+  otherwise: with `Walker.drive(node, velocity, arrived)` (`Walker.luau`) from an override of the
+  script that moves it, the engine carries the body, which is stopped by what it meets and pushes
+  nothing. `PhysicsServer3D` has nothing like it; the function `body_drive` is only in this back
+  end.
+* **The driver** is a table of functions; the comment of `Delegated.luau` is its contract.
+  `src/roblox/Physics.luau` is Roblox's: an assembly with a root part that has the mass and the
+  inertia, massless shapes welded to it, thin wedges for triangles, constraints for joints
+  (`PhysicsJoints.luau`), collision groups for pairs of layer and mask (`CollisionGroups.luau`).
+  `src/headless/Simulation.luau` plays an engine with the headless solver, for tests and
+  `run_headless.py --delegated`.
+* **Machines.** Every machine moves the bodies of its own game, as in Godot; none of it is
+  replicated by Roblox, and which machine decides is the game's own networking.
+
+To be verified in Studio, since tests only have stand-ins for Roblox's instances:
+
+* parts under a server's Camera do not reach clients, and those of a client stay with it;
+* a collision group that the server registers while the game runs reaches clients;
+* which way wedges lie, and the sign of a hinge's angle (`HINGE_SIGN` in `PhysicsJoints.luau`);
+* hulls through `CreateMeshPartAsync` collide as the hull of their points;
+* `Touched` fires between a massless welded part and an anchored one;
+* anchoring a body and letting it go again keeps no velocity but the one it is given.
+
 ## Known limits
 
 * The 3D world on Roblox has only been checked against Lune's instances, not in Studio. Not drawn:
@@ -499,7 +540,11 @@ vehicles  vehicle_set(body, vehicle?)  vehicle_update(body, dt)
   picture of a SubViewport on a model. 3D navigation is a stub. What the 3D classes tell a back end
   is listed at the top of `scene/Node3D.luau`, `scene/MeshInstance3D.luau`,
   `scene/Skeleton3D.luau`, `scene/graphics/Materials.luau` and `scene/Label3D.luau`.
-* 3D physics runs on the headless back end only, which is pure Luau. There are no soft bodies, no
+* Rigid bodies on Roblox's engine have been tested against stand-ins for its instances, not in
+  Studio. All of a game's worlds are one there: bodies of a SubViewport with a world of its own
+  would meet those of the main one. Gravity points straight down. Roblox has room for about 30
+  pairs of collision layer and mask among bodies that touch; further ones collide with everything.
+  In 3D physics there are no soft bodies, no
   custom shapes and no wind (an area's wind is data), `Shape3D.get_debug_mesh` has the lines without the sides, and
   `PhysicsServer3D.get_process_info` is always 0. `physics/3d/physics_engine` is not read. A
   query that meets a body made through `PhysicsServer3D` gives the `collider_id` that was attached

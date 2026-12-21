@@ -28,6 +28,9 @@
 -- and a concave shape
 --   cull(s, lo, hi, fn)              fn(v1, v2, v3) for each triangle whose box meets lo..hi,
 --                                    until it returns true
+--   groups(s, lo, hi, fn)            fn(group) for each of the small groups its triangles are
+--                                    in whose box meets lo..hi; a group is a number
+--   triangles(s, group, fn)          fn(v1, v2, v3) for each triangle of a group
 -- It is made when first asked for, and again after the resource has changed (`Shapes.forget`).
 
 local Class = require("../core/Class")
@@ -893,6 +896,16 @@ function Concave.cull(s, lo, hi, fn)
 	end
 end
 
+function Concave.groups(s, lo, hi, fn)
+	if s.count > 0 then
+		MeshTree.leaves(treeOf(s), lo, hi, fn)
+	end
+end
+
+function Concave.triangles(s, group: number, fn)
+	MeshTree.triangles(treeOf(s), group, fn)
+end
+
 ---------------------------------------------------------------------------------------------
 -- height map: a grid of heights one unit apart, its middle at the origin
 ---------------------------------------------------------------------------------------------
@@ -995,21 +1008,45 @@ function HeightMap.ray(s, from, to, backFaces: boolean)
 	end
 end
 
-function HeightMap.cull(s, lo, hi, fn)
+-- fn(x, z) for the cells under the box, and one more on each side, until it returns true.
+local function cellsUnder(s, lo, hi, fn)
 	local width, depth = s.width, s.depth
 	local ox, oz = (width - 1) * 0.5, (depth - 1) * 0.5
-	-- One cell more on each side than the box touches.
 	local x0, x1 = max(floor(lo.x + ox) - 1, 0), min(ceil(hi.x + ox) + 1, width - 1)
 	local z0, z1 = max(floor(lo.z + oz) - 1, 0), min(ceil(hi.z + oz) + 1, depth - 1)
 	for z = z0, z1 - 1 do
 		for x = x0, x1 - 1 do
-			local a, b = gridPoint(s, x, z), gridPoint(s, x + 1, z)
-			local c, d = gridPoint(s, x, z + 1), gridPoint(s, x + 1, z + 1)
-			if fn(a, b, c) or fn(b, d, c) then
+			if fn(x, z) then
 				return
 			end
 		end
 	end
+end
+
+local function cellTriangles(s, x: number, z: number, fn)
+	local b, c = gridPoint(s, x + 1, z), gridPoint(s, x, z + 1)
+	return fn(gridPoint(s, x, z), b, c) or fn(b, gridPoint(s, x + 1, z + 1), c)
+end
+
+function HeightMap.cull(s, lo, hi, fn)
+	cellsUnder(s, lo, hi, function(x, z)
+		return cellTriangles(s, x, z, fn)
+	end)
+end
+
+-- A group is a cell.
+function HeightMap.groups(s, lo, hi, fn)
+	cellsUnder(s, lo, hi, function(x, z)
+		fn(z * s.width + x)
+		return false
+	end)
+end
+
+function HeightMap.triangles(s, group: number, fn)
+	cellTriangles(s, group % s.width, group // s.width, function(a, b, c)
+		fn(a, b, c)
+		return false
+	end)
 end
 
 ---------------------------------------------------------------------------------------------

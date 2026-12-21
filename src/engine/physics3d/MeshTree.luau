@@ -215,4 +215,32 @@ function MeshTree.cull(tree, qlo, qhi, fn)
 	end
 end
 
+-- fn(leaf) for every leaf whose box meets the box qlo..qhi. A leaf is a few triangles that lie
+-- together, and every triangle is in one.
+function MeshTree.leaves(tree, qlo, qhi, fn)
+	local lo, hi, right, size = tree.lo, tree.hi, tree.right, tree.size
+	local pending, top = { 1 }, 1
+	while top > 0 do
+		local node = pending[top]
+		top -= 1
+		if not apart(lo[node], hi[node], qlo, qhi) then
+			if size[node] > 0 then
+				fn(node)
+			else
+				pending[top + 1], pending[top + 2] = right[node], node + 1
+				top += 2
+			end
+		end
+	end
+end
+
+-- fn(a, b, c) for every triangle of a leaf.
+function MeshTree.triangles(tree, leaf: number, fn)
+	local corners, order, at = tree.corners, tree.order, tree.first[leaf]
+	for k = at + 1, at + tree.size[leaf] do
+		local i = (order[k] - 1) * 3
+		fn(corners[i], corners[i + 1], corners[i + 2])
+	end
+end
+
 return MeshTree

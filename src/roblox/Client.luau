@@ -131,6 +131,7 @@ local function boot(script: LocalScript, options, status: ScreenGui)
 	local session = if options.multiplayer then require("./Session").client(root) else nil
 	if has3D then
 		Stage.install(require("./World").driver(root))
+		require("./Physics").install(root)
 	end
 
 	-- user:// files live in the player's profile on the server.

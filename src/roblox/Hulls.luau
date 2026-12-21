@@ -1,0 +1,54 @@
+--!nonstrict
+-- Convex solids for Physics.luau: a MeshPart whose collisions are the hull of a few points. Roblox
+-- makes one in its own time, once for all bodies with the same solid; until then, and where it
+-- cannot, the solid is its box.
+local AssetService = game:GetService("AssetService")
+
+local Hulls = {}
+
+local solids = {} -- key -> {template, waiting (list of functions)}
+
+local function build(points)
+	local mesh = AssetService:CreateEditableMesh()
+	local ids = table.create(#points)
+	for i, point in points do
+		ids[i] = mesh:AddVertex(point)
+	end
+	-- Any triangles do that use every point.
+	for i = 2, #ids - 1 do
+		mesh:AddTriangle(ids[1], ids[i], ids[i + 1])
+	end
+	local part = AssetService:CreateMeshPartAsync(Content.fromObject(mesh), {
+		CollisionFidelity = Enum.CollisionFidelity.Hull,
+	})
+	mesh:Destroy()
+	return part
+end
+
+-- A part with the solid, in studs, and the middle of its box; or nil, and `ready()` is called
+-- when there is one. `key` is the same for the same solid.
+function Hulls.get(key, points, ready: () -> ())
+	local solid = solids[key]
+	if solid == nil then
+		solid = { waiting = {} }
+		solids[key] = solid
+		task.spawn(function()
+			local ok, part = pcall(build, points)
+			local waiting = solid.waiting
+			solid.waiting = {}
+			if ok and part then
+				solid.template = part
+				for _, fn in waiting do
+					fn()
+				end
+			end
+		end)
+	end
+	if solid.template then
+		return solid.template:Clone()
+	end
+	table.insert(solid.waiting, ready)
+	return nil
+end
+
+return Hulls

@@ -1032,8 +1032,12 @@ function Physics3D.attach(tree, _root)
 		end,
 		step = function(_, dt: number)
 			Physics3D.lastStep = dt
-			if Physics3D.active and not tree.paused then
-				server.step(dt)
+			if Physics3D.active then
+				if not tree.paused then
+					server.step(dt)
+				elseif server.rest then
+					server.rest()
+				end
 			end
 			flat:step(dt)
 		end,

@@ -29,6 +29,9 @@ local function host(script: Script, options, root: Instance, tag: string)
 		options.setup()
 	end
 	local errors = Place.install(root, tag)
+	if root:FindFirstChild("Meshes") then
+		require("./Physics").install(root)
+	end
 	-- (soon: clients wait for the events it makes)
 	local session = require("./Session").server(root, { prefix = options.prefix, max_players = options.max_players })
 	-- What the server's own game writes to user:// lasts as long as the server does.

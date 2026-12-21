@@ -256,7 +256,10 @@ ARCHITECTURE.md, "3D physics", has the two layers and how to write a back end. F
 * A test is a scenario, `tests/physics3d/project/<name>.gd`, which writes values into `out`.
   `python tests/make_refs.py physics3d` plays it in Godot twice, with Godot Physics and with Jolt
   Physics, and `<name>_test.luau` runs the same script here (`harness.luau`). A value has to be
-  Godot Physics' or Jolt's; how many may be Jolt's alone is part of the test. Where simulations
+  Godot Physics' or Jolt's; how many may be Jolt's alone is part of the test. The same scenarios
+  run on `Delegated.luau`, with `Simulation.luau` as the engine (`delegated_test.luau`) and through
+  Roblox's driver on acted instances (`acted_roblox.luau`, `roblox_test.luau`), where a number of
+  values may differ (`differing`). Where simulations
   part for good, such as a body swinging on a joint, the test gives that value a tolerance of
   its own instead of loosening the others.
 

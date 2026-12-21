@@ -36,6 +36,7 @@ local solve = Solver.collide
 local normalized = Shapes.normalized
 
 local ZERO = vcreate(0, 0, 0)
+local CMP_EPSILON = 0.00001
 local STATIC, KINEMATIC, RIGID, RIGID_LINEAR = Backend.STATIC, Backend.KINEMATIC, Backend.RIGID, Backend.RIGID_LINEAR
 
 -- Area3D.SpaceOverride
@@ -844,6 +845,20 @@ function Bodies.awake(space)
 		end
 	end
 	return list
+end
+
+-- Whether a body has been still for long enough.
+function Bodies.drowsy(body, params, dt: number): boolean
+	if not body._canSleep then
+		return false
+	end
+	if magnitude(body._angular) < params.sleep_angular and magnitude(body._linear) < params.sleep_linear then
+		body._still += dt
+		-- (In Godot's 32-bit floats thirty times 1/60 is a little more than a half.)
+		return body._still > params.time_to_sleep - CMP_EPSILON
+	end
+	body._still = 0
+	return false
 end
 
 -- Tries the pairs of the areas that have moved.

@@ -2,7 +2,7 @@
 
     python tools/run_headless.py [--port DIR] [frames] [--scene res://x.tscn] [--quiet]
         [--render] [--shot out.png] [--shots dir --every N] [--strict]
-        [--res dir] [--autoload Name=res://x.gd] [--no-autoloads] [--args a b ...]
+        [--res dir] [--autoload Name=res://x.gd] [--no-autoloads] [--delegated] [--args a b ...]
 
 Starts <port>/src/Main.headless.luau when the port has one (a game with Luau of its own,
 see templates/Main.headless.luau), else the toolkit's src/headless/run.luau. The working
