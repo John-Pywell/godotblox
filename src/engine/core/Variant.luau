@@ -58,7 +58,10 @@ local function truthy(x): boolean
 		elseif mt == Rect2 then
 			return x.position ~= ZERO or x.size ~= ZERO
 		elseif mt == Color then
-			return x.r ~= 0 or x.g ~= 0 or x.b ~= 0 or x.a ~= 0
+			-- false only for the default Color(), which is opaque black
+			return x.r ~= 0 or x.g ~= 0 or x.b ~= 0 or x.a ~= 1
+		elseif mt == Transform2D then
+			return x ~= Transform2D.IDENTITY
 		elseif mt == Callable then
 			return not Callable.is_null(x)
 		elseif mt == Signal then

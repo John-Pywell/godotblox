@@ -27,6 +27,8 @@ local EXPECTED = {
 	"Vector3(1, 0.5, -2)",
 	"vb2",
 	"truetruetruetrue",
+	"truefalsetruetruetrue",
+	"0.0 0.3 123.456789012346 0.00001",
 }
 
 local got = H.script("space").new():run()

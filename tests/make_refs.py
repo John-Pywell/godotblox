@@ -12,6 +12,7 @@ Suites (default: all):
 	animation  tests/animation/ref/anim_ref.json, from ref/scenarios.json
 	           (written by ref/make_scenarios.py)
 	astar      tests/astar/ref/astar_ref.json
+	math       tests/math/ref/math_ref.json: the 3D value types
 
 Every driver runs in a new project in a temporary folder, which also holds Godot's user data.
 Godot never runs on a game project.
@@ -98,8 +99,13 @@ def suite_astar(exe: Path) -> None:
 	write(ref / "astar_ref.json", record(exe, "astar_ref", [ref / "gen_astar_ref.gd"], "gen_astar_ref.gd"))
 
 
+def suite_math(exe: Path) -> None:
+	ref = TESTS / "math" / "ref"
+	write(ref / "math_ref.json", record(exe, "math_ref", [ref / "gen_math_ref.gd"], "gen_math_ref.gd"))
+
+
 SUITES = {"input": suite_input, "files": suite_files, "physics": suite_physics, "animation": suite_animation,
-	"astar": suite_astar}
+	"astar": suite_astar, "math": suite_math}
 
 
 def main() -> int:

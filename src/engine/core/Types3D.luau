@@ -411,12 +411,22 @@ end
 V3.snappedf = V3.snapped
 V3.snappedi = V3.snapped
 
+-- Godot's CLAMP(a, lo, hi): lo wins when lo > hi, and NaN stays NaN
+local function clampOne(a: number, lo: number, hi: number): number
+	if a < lo then
+		return lo
+	elseif a > hi then
+		return hi
+	end
+	return a
+end
+
 function V3.clamp(v, lo, hi)
-	return vcreate(min(max(v.x, lo.x), hi.x), min(max(v.y, lo.y), hi.y), min(max(v.z, lo.z), hi.z))
+	return vcreate(clampOne(v.x, lo.x, hi.x), clampOne(v.y, lo.y, hi.y), clampOne(v.z, lo.z, hi.z))
 end
 
 function V3.clampf(v, lo: number, hi: number)
-	return vcreate(min(max(v.x, lo), hi), min(max(v.y, lo), hi), min(max(v.z, lo), hi))
+	return vcreate(clampOne(v.x, lo, hi), clampOne(v.y, lo, hi), clampOne(v.z, lo, hi))
 end
 V3.clampi = V3.clampf
 
@@ -481,7 +491,8 @@ function V3.octahedron_decode(oct)
 	return normalized(vcreate(nx, ny, nz))
 end
 
-function V3.get_any_perpendicular(v)
+-- Godot's Vector3::get_any_perpendicular (C++ only, not a script method)
+local function anyPerpendicular(v)
 	if v3ZeroApprox(v) then
 		return ZERO
 	end
@@ -870,7 +881,7 @@ function Basis.get_rotation_quaternion(m)
 	if determinant(o) < 0 then
 		o = Basis.scaled(o, vcreate(-1, -1, -1))
 	end
-	return rawQuaternion(o)
+	return Basis.get_quaternion(o)
 end
 
 function Basis.get_euler(m, order: number?)
@@ -1095,7 +1106,7 @@ function Quaternion.from_arc(from, to)
 		if d >= 0 then
 			return IDENTITY_QUAT
 		end
-		local axis = V3.get_any_perpendicular(n0)
+		local axis = anyPerpendicular(n0)
 		return newQuat(axis.x, axis.y, axis.z, 0)
 	end
 	local c = cross(n0, n1)

@@ -199,12 +199,22 @@ function V2.snapped(v, step)
 	return vcreate(snap1(v.x, step.x), snap1(v.y, step.y), 0)
 end
 
+-- Godot's CLAMP(a, lo, hi): lo wins when lo > hi, and NaN stays NaN
+local function clampOne(a: number, lo: number, hi: number): number
+	if a < lo then
+		return lo
+	elseif a > hi then
+		return hi
+	end
+	return a
+end
+
 function V2.clamp(v, lo, hi)
-	return vcreate(min(max(v.x, lo.x), hi.x), min(max(v.y, lo.y), hi.y), 0)
+	return vcreate(clampOne(v.x, lo.x, hi.x), clampOne(v.y, lo.y, hi.y), 0)
 end
 
 function V2.clampf(v, lo: number, hi: number)
-	return vcreate(min(max(v.x, lo), hi), min(max(v.y, lo), hi), 0)
+	return vcreate(clampOne(v.x, lo, hi), clampOne(v.y, lo, hi), 0)
 end
 
 function V2.min(a, b)
@@ -312,6 +322,7 @@ local STR_DECIMALS = 14
 local SINGLE_DECIMALS = 6
 local MAX_DECIMALS = 32
 local INTEGRAL_LIMIT = 2 ^ 63 -- whole numbers below this print as integers
+local DIGITS_LIMIT = 1e17 -- doubles from here on have more integer digits than Godot prints
 function Types.numstr(x: number, asFloat: boolean?, single: boolean?): string
 	if x ~= x then
 		return "nan"
@@ -322,14 +333,23 @@ function Types.numstr(x: number, asFloat: boolean?, single: boolean?): string
 	if x == -math.huge then
 		return "-inf"
 	end
-	if x == floor(x) and abs(x) < INTEGRAL_LIMIT then
+	local a = abs(x)
+	if a >= DIGITS_LIMIT and not single and (asFloat or x ~= floor(x) or a >= INTEGRAL_LIMIT) then
+		-- Godot writes 17 significant digits and fills the rest of the integer part with zeros
+		local mantissa, exponent = string.match(string.format("%.16e", x), "^(-?[%d%.]+)e([-+]%d+)$")
+		local digits = string.gsub(mantissa, "%.", "")
+		local width = tonumber(exponent) + 1 + (if x < 0 then 1 else 0)
+		return digits .. string.rep("0", width - #digits) .. ".0"
+	end
+	if x == floor(x) and a < INTEGRAL_LIMIT then
+		if x == 0 then
+			x = 0 -- Godot prints -0.0 as 0.0, and an int is never -0
+		end
 		if asFloat then
 			return string.format("%.0f.0", x)
 		end
-		-- an int is never -0, though Luau arithmetic on whole numbers can give one
-		return string.format("%.0f", x + 0.0 == 0 and 0 or x)
+		return string.format("%.0f", x)
 	end
-	local a = abs(x)
 	local decimals
 	if single then
 		decimals = SINGLE_DECIMALS
@@ -548,7 +568,7 @@ end
 function Color.clamp(c, lo, hi)
 	lo = lo or newColor(0, 0, 0, 0)
 	hi = hi or newColor(1, 1, 1, 1)
-	return newColor(min(max(c.r, lo.r), hi.r), min(max(c.g, lo.g), hi.g), min(max(c.b, lo.b), hi.b), min(max(c.a, lo.a), hi.a))
+	return newColor(clampOne(c.r, lo.r, hi.r), clampOne(c.g, lo.g, hi.g), clampOne(c.b, lo.b, hi.b), clampOne(c.a, lo.a, hi.a))
 end
 
 function Color.is_equal_approx(a, b): boolean
