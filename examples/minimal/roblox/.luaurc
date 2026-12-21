@@ -1,0 +1,9 @@
+{
+	"languageMode": "nonstrict",
+	"aliases": {
+		"engine": "../../../src/engine",
+		"roblox": "../../../src/roblox",
+		"headless": "../../../src/headless",
+		"game": "./src"
+	}
+}

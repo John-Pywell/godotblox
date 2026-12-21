@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Record the reference data of the tests by running their GDScript drivers in Godot.
+
+	python tests/make_refs.py [--godot <console executable>] [suite ...]
+
+Suites (default: all):
+	input      tests/input/ref: key names and event texts, the builtin input map, the input map of
+	           the fixture project (tests/input/project), a scripted input sequence, and the
+	           fixture's project.godot converted by tools/tscn2lua.py
+	files      tests/files/ref/json_ref.json
+	physics    tests/physics/ref/physics_ref.json, from ref/scenarios.json
+	animation  tests/animation/ref/anim_ref.json, from ref/scenarios.json
+	           (written by ref/make_scenarios.py)
+	astar      tests/astar/ref/astar_ref.json
+
+Every driver runs in a new project in a temporary folder, which also holds Godot's user data.
+Godot never runs on a game project.
+"""
+from __future__ import annotations
+
+import argparse
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+TESTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(TESTS.parent / "tools"))
+
+import godot_api  # noqa: E402
+import tscn2lua  # noqa: E402
+
+QUIET = "\n[debug]\n\nfile_logging/enable_file_logging=false\nfile_logging/enable_file_logging.pc=false\n"
+BARE = 'config_version=5\n\n[application]\n\nconfig/name="{name}"\n'
+
+
+def record(exe: Path, name: str, files: list[Path], script: str, args: list[str] | None = None,
+		flags: list[str] | None = None, project_file: Path | None = None) -> str:
+	"""Run `script` in a new project that holds `files` and return the JSON text it wrote. The
+	script gets `args` and then the output path as its command line arguments."""
+	with tempfile.TemporaryDirectory(prefix="godotblox_ref_") as tmp:
+		project = Path(tmp) / "project"
+		project.mkdir()
+		settings = project_file.read_text(encoding="utf-8") if project_file else BARE.format(name=name)
+		(project / "project.godot").write_text(settings + QUIET, encoding="utf-8", newline="\n")
+		for file in files:
+			shutil.copy(file, project / file.name)
+		out = Path(tmp) / "out.json"
+		done = godot_api.run_godot(exe, project, [*(flags or []), "-s", script, "--", *(args or []), str(out)])
+		if done.returncode != 0 or not out.is_file():
+			sys.stderr.write(done.stdout + done.stderr)
+			raise SystemExit(f"Godot failed on {script} (exit {done.returncode})")
+		return out.read_text(encoding="utf-8").replace("\r\n", "\n")
+
+
+def write(path: Path, text: str) -> None:
+	path.parent.mkdir(exist_ok=True)
+	path.write_text(text, encoding="utf-8", newline="\n")
+	print(f"wrote {path.relative_to(TESTS.parent).as_posix()} ({len(text)} bytes)")
+
+
+def suite_input(exe: Path) -> None:
+	fixture = TESTS / "input" / "project"
+	ref = TESTS / "input" / "ref"
+	scripts = [fixture / n for n in ("driver.gd", "dump_map.gd", "enc.gd", "keys.gd", "seq.gd")]
+	settings = fixture / "project.godot"
+	write(ref / "keys_ref.json", record(exe, "input", scripts, "keys.gd", project_file=settings))
+	write(ref / "inputmap_builtins_ref.json", record(exe, "input_builtins", scripts, "dump_map.gd"))
+	write(ref / "inputmap_project_ref.json", record(exe, "input", scripts, "dump_map.gd", project_file=settings))
+	write(ref / "sequence_ref.json",
+		record(exe, "input", scripts, "seq.gd", flags=["--fixed-fps", "60"], project_file=settings))
+	source, _stats, enc = tscn2lua.convert_text("project.godot", settings.read_text(encoding="utf-8"))
+	for warning in enc.warnings:
+		print("warning:", warning)
+	write(ref / "project.luau", source)
+
+
+def suite_files(exe: Path) -> None:
+	ref = TESTS / "files" / "ref"
+	write(ref / "json_ref.json", record(exe, "json_ref", [ref / "json.gd", ref / "enc.gd"], "json.gd"))
+
+
+def suite_physics(exe: Path) -> None:
+	ref = TESTS / "physics" / "ref"
+	write(ref / "physics_ref.json",
+		record(exe, "physics_ref", [ref / "gen_physics_ref.gd"], "gen_physics_ref.gd", [str(ref / "scenarios.json")]))
+
+
+def suite_animation(exe: Path) -> None:
+	ref = TESTS / "animation" / "ref"
+	scripts = [ref / n for n in ("gen_anim_ref.gd", "anim_driver.gd", "anim_receiver.gd")]
+	write(ref / "anim_ref.json", record(exe, "animation_ref", scripts, "gen_anim_ref.gd",
+		[str(ref / "scenarios.json")], flags=["--fixed-fps", "60"]))
+
+
+def suite_astar(exe: Path) -> None:
+	ref = TESTS / "astar" / "ref"
+	write(ref / "astar_ref.json", record(exe, "astar_ref", [ref / "gen_astar_ref.gd"], "gen_astar_ref.gd"))
+
+
+SUITES = {"input": suite_input, "files": suite_files, "physics": suite_physics, "animation": suite_animation,
+	"astar": suite_astar}
+
+
+def main() -> int:
+	ap = argparse.ArgumentParser(description="Record the reference data of the tests in Godot.")
+	ap.add_argument("suites", nargs="*", choices=[*SUITES, []], help="suites to record (default: all)")
+	ap.add_argument("--godot", help="Godot console executable (default: $GODOTBLOX_GODOT or a usual install folder)")
+	args = ap.parse_args()
+	exe = godot_api.find_godot(args.godot)
+	if exe is None:
+		raise SystemExit(f"Godot {godot_api.GODOT_VERSION} not found. Set GODOTBLOX_GODOT to its console executable.")
+	for name in args.suites or SUITES:
+		SUITES[name](exe)
+	return 0
+
+
+if __name__ == "__main__":
+	sys.exit(main())

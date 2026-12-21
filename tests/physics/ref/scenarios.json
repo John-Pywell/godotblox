@@ -1,0 +1,205 @@
+{
+"scenarios": [
+{
+	"name": "float_rect_wall",
+	"frames": 50,
+	"nodes": [
+		{"name": "Wall", "type": "StaticBody2D", "pos": [200, 100], "shapes": [{"kind": "rect", "size": [40, 200]}]},
+		{"name": "Block", "type": "StaticBody2D", "pos": [150, 260], "rot": 0.3, "shapes": [{"kind": "rect", "size": [100, 30]}]},
+		{"name": "Char", "type": "CharacterBody2D", "pos": [60, 120], "props": {"motion_mode": 1}, "shapes": [{"kind": "rect", "size": [20, 30]}]},
+		{"name": "Char2", "type": "CharacterBody2D", "pos": [60, 200], "props": {"motion_mode": 1}, "shapes": [{"kind": "rect", "size": [20, 20], "rot": 0.4}]}
+	],
+	"steps": [
+		{"from": 1, "to": 50, "node": "Char", "op": "slide", "vel": [300, 120]},
+		{"from": 1, "to": 50, "node": "Char2", "op": "slide", "vel": [150, 260]}
+	]
+},
+{
+	"name": "float_shapes",
+	"frames": 60,
+	"nodes": [
+		{"name": "Ball", "type": "StaticBody2D", "pos": [120, 40], "shapes": [{"kind": "circle", "r": 30}]},
+		{"name": "Pill", "type": "StaticBody2D", "pos": [240, 150], "rot": 0.5, "shapes": [{"kind": "capsule", "r": 15, "h": 80}]},
+		{"name": "Gem", "type": "StaticBody2D", "pos": [100, 200], "shapes": [{"kind": "convex", "points": [[-30, -20], [40, -25], [35, 30], [-20, 25]]}]},
+		{"name": "Ell", "type": "StaticBody2D", "pos": [330, -40], "shapes": [{"kind": "polygon", "points": [[0, 0], [60, 0], [60, 20], [20, 20], [20, 120], [0, 120]]}]},
+		{"name": "Seg", "type": "StaticBody2D", "pos": [0, 300], "shapes": [{"kind": "segment", "a": [-50, 0], "b": [300, 40]}]},
+		{"name": "A", "type": "CharacterBody2D", "pos": [0, 0], "props": {"motion_mode": 1}, "shapes": [{"kind": "circle", "r": 12}]},
+		{"name": "B", "type": "CharacterBody2D", "pos": [0, 120], "props": {"motion_mode": 1}, "shapes": [{"kind": "circle", "r": 10}]},
+		{"name": "C", "type": "CharacterBody2D", "pos": [150, 150], "props": {"motion_mode": 1}, "shapes": [{"kind": "capsule", "r": 8, "h": 30}]},
+		{"name": "D", "type": "CharacterBody2D", "pos": [250, 20], "props": {"motion_mode": 1}, "shapes": [{"kind": "rect", "size": [16, 16]}]},
+		{"name": "E", "type": "CharacterBody2D", "pos": [60, 250], "props": {"motion_mode": 1}, "shapes": [{"kind": "convex", "points": [[-10, -10], [10, -8], [6, 10], [-8, 8]]}]}
+	],
+	"steps": [
+		{"from": 1, "to": 60, "node": "A", "op": "slide", "vel": [250, 90]},
+		{"from": 1, "to": 60, "node": "B", "op": "slide", "vel": [200, 150]},
+		{"from": 1, "to": 60, "node": "C", "op": "slide", "vel": [200, 10]},
+		{"from": 1, "to": 60, "node": "D", "op": "slide", "vel": [260, -30]},
+		{"from": 1, "to": 60, "node": "E", "op": "slide", "vel": [40, 280]}
+	]
+},
+{
+	"name": "grounded",
+	"frames": 150,
+	"nodes": [
+		{"name": "Floor", "type": "StaticBody2D", "pos": [400, 320], "shapes": [{"kind": "rect", "size": [900, 40]}]},
+		{"name": "Ramp", "type": "StaticBody2D", "pos": [380, 300], "shapes": [{"kind": "polygon", "points": [[0, 0], [150, -80], [150, 0]]}]},
+		{"name": "Top", "type": "StaticBody2D", "pos": [605, 260], "shapes": [{"kind": "rect", "size": [150, 80]}]},
+		{"name": "Wall", "type": "StaticBody2D", "pos": [760, 150], "shapes": [{"kind": "rect", "size": [40, 300]}]},
+		{"name": "Ceil", "type": "StaticBody2D", "pos": [200, 160], "shapes": [{"kind": "rect", "size": [120, 20]}]},
+		{"name": "P", "type": "CharacterBody2D", "pos": [60, 260], "shapes": [{"kind": "rect", "size": [20, 30]}]},
+		{"name": "Q", "type": "CharacterBody2D", "pos": [300, 200], "props": {"floor_constant_speed": true, "floor_snap_length": 8}, "shapes": [{"kind": "capsule", "r": 10, "h": 32}]}
+	],
+	"steps": [
+		{"from": 1, "to": 150, "node": "P", "op": "slide", "gravity": 980, "xvel": 220},
+		{"from": 30, "node": "P", "op": "setvel", "vel": [220, -420]},
+		{"from": 1, "to": 150, "node": "Q", "op": "slide", "gravity": 980, "xvel": 160}
+	]
+},
+{
+	"name": "collide",
+	"frames": 3,
+	"nodes": [
+		{"name": "Wall", "type": "StaticBody2D", "pos": [200, 0], "rot": 0.2, "shapes": [{"kind": "rect", "size": [40, 200]}]},
+		{"name": "Ball", "type": "StaticBody2D", "pos": [0, 200], "shapes": [{"kind": "circle", "r": 25}]},
+		{"name": "Gem", "type": "StaticBody2D", "pos": [-200, 0], "shapes": [{"kind": "convex", "points": [[-30, -20], [40, -25], [35, 30], [-20, 25]]}]},
+		{"name": "K", "type": "CharacterBody2D", "pos": [0, 0], "shapes": [{"kind": "rect", "size": [20, 20]}]},
+		{"name": "R", "type": "CharacterBody2D", "pos": [0, -100], "shapes": [{"kind": "circle", "r": 10}]}
+	],
+	"steps": [
+		{"from": 1, "node": "K", "op": "collide", "at": [100, 0], "motion": [200, 30], "test": true},
+		{"from": 1, "node": "K", "op": "collide", "at": [100, -90], "motion": [150, 0], "test": true},
+		{"from": 1, "node": "K", "op": "collide", "at": [0, 100], "motion": [10, 120], "test": true},
+		{"from": 1, "node": "K", "op": "collide", "at": [-100, 10], "motion": [-150, -10], "test": true},
+		{"from": 1, "node": "K", "op": "collide", "at": [178, 10], "motion": [5, 0], "test": true},
+		{"from": 1, "node": "K", "op": "collide", "at": [0, 0], "motion": [50, 0], "test": true},
+		{"from": 1, "node": "R", "op": "collide", "at": [-40, 160], "motion": [80, 10], "test": true},
+		{"from": 1, "node": "R", "op": "collide", "at": [100, 50], "motion": [200, 0], "test": false},
+		{"from": 2, "node": "R", "op": "collide", "motion": [-3, 1], "test": false},
+		{"from": 3, "node": "R", "op": "collide", "motion": [5, 40], "test": false}
+	]
+},
+{
+	"name": "queries",
+	"frames": 3,
+	"nodes": [
+		{"name": "Box", "type": "StaticBody2D", "pos": [200, 0], "rot": 0.6, "shapes": [{"kind": "rect", "size": [60, 40]}]},
+		{"name": "Ball", "type": "StaticBody2D", "pos": [0, 150], "layer": 2, "shapes": [{"kind": "circle", "r": 30}]},
+		{"name": "Pill", "type": "StaticBody2D", "pos": [-150, 0], "rot": 1.0, "shapes": [{"kind": "capsule", "r": 12, "h": 60}]},
+		{"name": "Gem", "type": "StaticBody2D", "pos": [0, -150], "shapes": [{"kind": "convex", "points": [[-30, -20], [40, -25], [35, 30], [-20, 25]]}]},
+		{"name": "Cave", "type": "StaticBody2D", "pos": [200, 200], "shapes": [{"kind": "polygon", "mode": 1, "points": [[0, 0], [80, 0], [80, 60], [40, 20], [0, 60]]}]},
+		{"name": "Seg", "type": "StaticBody2D", "pos": [-200, 200], "shapes": [{"kind": "segment", "a": [0, -40], "b": [60, 40]}]},
+		{"name": "Zone", "type": "Area2D", "pos": [100, 100], "shapes": [{"kind": "rect", "size": [40, 40]}]},
+		{"name": "Two", "type": "StaticBody2D", "pos": [-100, -100], "shapes": [{"kind": "rect", "size": [20, 20]}, {"kind": "circle", "r": 15, "pos": [30, 0]}]},
+		{"name": "Probe", "type": "RayCast2D", "pos": [0, 0], "props": {"target_position": [300, 30]}},
+		{"name": "Probe2", "type": "RayCast2D", "pos": [-100, 10], "props": {"target_position": [0, -200], "collide_with_areas": true}}
+	],
+	"steps": [
+		{"from": 2, "op": "ray", "label": "r_box", "from_pt": [0, 0], "to_pt": [400, 20]},
+		{"from": 2, "op": "ray", "label": "r_ball_mask1", "from_pt": [0, 0], "to_pt": [0, 300]},
+		{"from": 2, "op": "ray", "label": "r_ball_mask2", "from_pt": [0, 0], "to_pt": [0, 300], "mask": 2},
+		{"from": 2, "op": "ray", "label": "r_pill", "from_pt": [0, 10], "to_pt": [-300, -10]},
+		{"from": 2, "op": "ray", "label": "r_gem", "from_pt": [10, 0], "to_pt": [-10, -300]},
+		{"from": 2, "op": "ray", "label": "r_cave_in", "from_pt": [240, 150], "to_pt": [240, 300]},
+		{"from": 2, "op": "ray", "label": "r_cave_side", "from_pt": [100, 230], "to_pt": [400, 230]},
+		{"from": 2, "op": "ray", "label": "r_seg", "from_pt": [-300, 200], "to_pt": [-100, 200]},
+		{"from": 2, "op": "ray", "label": "r_zone_noareas", "from_pt": [50, 100], "to_pt": [150, 100]},
+		{"from": 2, "op": "ray", "label": "r_zone_areas", "from_pt": [50, 100], "to_pt": [150, 100], "areas": true},
+		{"from": 2, "op": "ray", "label": "r_inside_no", "from_pt": [200, 0], "to_pt": [400, 0]},
+		{"from": 2, "op": "ray", "label": "r_inside_yes", "from_pt": [200, 0], "to_pt": [400, 0], "inside": true},
+		{"from": 2, "op": "ray", "label": "r_excl", "from_pt": [0, 0], "to_pt": [400, 20], "exclude": ["Box"]},
+		{"from": 2, "op": "ray", "label": "r_two", "from_pt": [-100, -200], "to_pt": [-70, 0]},
+		{"from": 2, "op": "ray", "label": "r_miss", "from_pt": [500, 500], "to_pt": [600, 600]},
+		{"from": 2, "op": "point", "label": "p_box", "at": [200, 0]},
+		{"from": 2, "op": "point", "label": "p_zone", "at": [110, 110], "areas": true},
+		{"from": 2, "op": "point", "label": "p_none", "at": [50, 50]},
+		{"from": 2, "op": "point", "label": "p_two", "at": [-72, 0]},
+		{"from": 2, "op": "shape", "label": "s_big", "shape": {"kind": "circle", "r": 120}, "at": [50, 50], "areas": true},
+		{"from": 2, "op": "shape", "label": "s_rect", "shape": {"kind": "rect", "size": [100, 40]}, "at": [-120, -90], "rot": 0.3},
+		{"from": 2, "op": "cast", "label": "c_right", "shape": {"kind": "circle", "r": 10}, "at": [0, 0], "motion": [300, 0]},
+		{"from": 2, "op": "cast", "label": "c_down", "shape": {"kind": "rect", "size": [20, 20]}, "at": [0, 0], "motion": [0, 200], "mask": 2},
+		{"from": 2, "op": "cast", "label": "c_free", "shape": {"kind": "rect", "size": [20, 20]}, "at": [400, 400], "motion": [50, 50]},
+		{"from": 2, "op": "rest", "label": "rest_box", "shape": {"kind": "circle", "r": 10}, "at": [168, -10]},
+		{"from": 2, "op": "rest", "label": "rest_none", "shape": {"kind": "circle", "r": 10}, "at": [400, -10]},
+		{"from": 1, "to": 3, "node": "Probe", "op": "raycast"},
+		{"from": 1, "to": 3, "node": "Probe2", "op": "raycast"},
+		{"from": 3, "node": "Probe", "op": "raycast", "force": true}
+	]
+},
+{
+	"name": "areas",
+	"frames": 70,
+	"nodes": [
+		{"name": "AreaA", "type": "Area2D", "pos": [200, 0], "shapes": [{"kind": "rect", "size": [100, 100]}]},
+		{"name": "Mover", "type": "CharacterBody2D", "pos": [0, 0], "props": {"motion_mode": 1}, "shapes": [{"kind": "circle", "r": 10}]},
+		{"name": "AreaB", "type": "Area2D", "pos": [-200, 200], "shapes": [{"kind": "circle", "r": 20}, {"kind": "rect", "size": [10, 10], "pos": [30, 0]}]},
+		{"name": "Rock", "type": "StaticBody2D", "pos": [0, 200], "shapes": [{"kind": "rect", "size": [40, 40]}]},
+		{"name": "AreaC", "type": "Area2D", "pos": [150, 200], "shapes": [{"kind": "rect", "size": [30, 30]}]},
+		{"name": "Rock2", "type": "StaticBody2D", "pos": [400, 0], "shapes": [{"kind": "rect", "size": [10, 10]}]},
+		{"name": "Pusher", "type": "AnimatableBody2D", "pos": [200, -200], "shapes": [{"kind": "rect", "size": [10, 10]}]}
+	],
+	"steps": [
+		{"from": 1, "to": 20, "node": "Mover", "op": "slide", "vel": [600, 0]},
+		{"from": 21, "to": 54, "node": "Mover", "op": "slide", "vel": [0, 0]},
+		{"from": 1, "to": 50, "node": "AreaB", "op": "move", "d": [10, 0]},
+		{"from": 25, "node": "Rock2", "op": "setpos", "pos": [210, 30]},
+		{"from": 30, "node": "AreaA", "op": "deferred", "prop": "monitoring", "value": false},
+		{"from": 35, "node": "AreaA", "op": "deferred", "prop": "monitoring", "value": true},
+		{"from": 40, "node": "AreaA", "op": "move", "d": [1, 0]},
+		{"from": 42, "to": 50, "node": "Pusher", "op": "move", "d": [0, 20]},
+		{"from": 52, "node": "AreaC", "op": "deferred", "prop": "monitorable", "value": false},
+		{"from": 55, "node": "Mover", "op": "free"},
+		{"from": 60, "node": "AreaC", "op": "set", "prop": "collision_layer", "value": 2}
+	]
+},
+{
+	"name": "oneway",
+	"frames": 40,
+	"nodes": [
+		{"name": "Plat", "type": "StaticBody2D", "pos": [0, 100], "shapes": [{"kind": "rect", "size": [200, 20], "oneway": true}]},
+		{"name": "Up", "type": "CharacterBody2D", "pos": [0, 160], "props": {"motion_mode": 1}, "shapes": [{"kind": "circle", "r": 10}]},
+		{"name": "Down", "type": "CharacterBody2D", "pos": [40, 40], "props": {"motion_mode": 1}, "shapes": [{"kind": "circle", "r": 10}]},
+		{"name": "Side", "type": "CharacterBody2D", "pos": [-150, 100], "props": {"motion_mode": 1}, "shapes": [{"kind": "rect", "size": [16, 16]}]}
+	],
+	"steps": [
+		{"from": 1, "to": 40, "node": "Up", "op": "slide", "vel": [0, -300]},
+		{"from": 1, "to": 40, "node": "Down", "op": "slide", "vel": [0, 300]},
+		{"from": 1, "to": 40, "node": "Side", "op": "slide", "vel": [300, 0]}
+	]
+},
+{
+	"name": "kinematic_lag",
+	"frames": 12,
+	"nodes": [
+		{"name": "Mover", "type": "CharacterBody2D", "pos": [100, 0], "shapes": [{"kind": "rect", "size": [20, 20]}]},
+		{"name": "Slider", "type": "CharacterBody2D", "pos": [100, 100], "props": {"motion_mode": 1}, "shapes": [{"kind": "rect", "size": [20, 20]}]},
+		{"name": "Wall", "type": "StaticBody2D", "pos": [100, 200], "shapes": [{"kind": "rect", "size": [20, 20]}]},
+		{"name": "Zone", "type": "Area2D", "pos": [150, 0], "shapes": [{"kind": "rect", "size": [10, 10]}]}
+	],
+	"steps": [
+		{"from": 1, "to": 12, "node": "Mover", "op": "move", "d": [5, 0]},
+		{"from": 1, "to": 12, "node": "Slider", "op": "slide", "vel": [300, 0]},
+		{"from": 1, "to": 12, "node": "Wall", "op": "move", "d": [5, 0]},
+		{"from": 1, "to": 12, "op": "ray", "label": "mover", "from_pt": [0, 0], "to_pt": [400, 0]},
+		{"from": 1, "to": 12, "op": "ray", "label": "slider", "from_pt": [0, 100], "to_pt": [400, 100]},
+		{"from": 1, "to": 12, "op": "ray", "label": "wall", "from_pt": [0, 200], "to_pt": [400, 200]}
+	]
+},
+{
+	"name": "rigid",
+	"frames": 120,
+	"nodes": [
+		{"name": "Floor", "type": "StaticBody2D", "pos": [0, 300], "shapes": [{"kind": "rect", "size": [800, 40]}]},
+		{"name": "WallR", "type": "StaticBody2D", "pos": [300, 200], "shapes": [{"kind": "rect", "size": [20, 200]}]},
+		{"name": "Ball", "type": "RigidBody2D", "pos": [0, 0], "material": {"bounce": 0.5}, "shapes": [{"kind": "circle", "r": 10}]},
+		{"name": "Box", "type": "RigidBody2D", "pos": [-100, 100], "rot": 0.3, "shapes": [{"kind": "rect", "size": [20, 20]}]},
+		{"name": "Chip", "type": "RigidBody2D", "pos": [100, 250], "props": {"gravity_scale": 0, "linear_damp": 2.5, "angular_damp": 999, "continuous_cd": 1}, "shapes": [{"kind": "rect", "size": [6, 4]}]}
+	],
+	"steps": [
+		{"from": 1, "node": "Chip", "op": "deferred_impulse", "impulse": [900, -50]},
+		{"from": 1, "to": 120, "node": "Ball", "op": "pos"},
+		{"from": 1, "to": 120, "node": "Box", "op": "pos"},
+		{"from": 1, "to": 120, "node": "Chip", "op": "pos"}
+	]
+}
+]
+}

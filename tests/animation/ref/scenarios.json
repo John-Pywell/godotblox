@@ -1,0 +1,12249 @@
+[
+ {
+  "name": "linear_basic",
+  "anims": {
+   "a": {
+    "length": 1.0,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "V2": [
+         0,
+         0
+        ]
+       },
+       {
+        "V2": [
+         100,
+         50
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       2.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:modulate",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "C": [
+         1,
+         1,
+         1,
+         1
+        ]
+       },
+       {
+        "C": [
+         0.2,
+         0.4,
+         0.6,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 0
+       },
+       {
+        "i": 7
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:visible",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       false,
+       true
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:z_index",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": -3
+       },
+       {
+        "i": 4
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.25,
+       0.5,
+       1.0
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "k0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k25"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k50"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k100"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "cubic_nearest_trans",
+  "anims": {
+   "a": {
+    "length": 1.0,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 2,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.2,
+       0.5,
+       1.0
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       10.0,
+       -5.0,
+       20.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:y",
+      "interp": 0,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.3,
+       0.6
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       1.0,
+       2.0,
+       3.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 2,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.4,
+       0.8,
+       1.0
+      ],
+      "trans": [
+       0.5,
+       -2.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       1.5,
+       -1.0,
+       0.5
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:scale",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.25,
+       0.5,
+       0.75,
+       1.0
+      ],
+      "trans": [
+       -0.5,
+       0.3,
+       4.0,
+       0.0,
+       1.0
+      ],
+      "values": [
+       {
+        "V2": [
+         1,
+         1
+        ]
+       },
+       {
+        "V2": [
+         2,
+         0.5
+        ]
+       },
+       {
+        "V2": [
+         3,
+         3
+        ]
+       },
+       {
+        "V2": [
+         0.5,
+         1
+        ]
+       },
+       {
+        "V2": [
+         1,
+         1
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:modulate",
+      "interp": 2,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.3,
+       1.0
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "C": [
+         1,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "C": [
+         0,
+         1,
+         0,
+         0.5
+        ]
+       },
+       {
+        "C": [
+         0,
+         0,
+         1,
+         1
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:region_rect",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "R2": [
+         0,
+         0,
+         10,
+         10
+        ]
+       },
+       {
+        "R2": [
+         5,
+         6,
+         20,
+         40
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "angle_interp",
+  "anims": {
+   "a": {
+    "length": 1.0,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 3,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5,
+       1.0
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.1,
+       6.0,
+       3.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 4,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5,
+       1.0
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.2,
+       5.9,
+       1.0
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "discrete_method",
+  "anims": {
+   "a": {
+    "length": 0.5,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 1,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.1,
+       0.25,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 1
+       },
+       {
+        "i": 2
+       },
+       {
+        "i": 3
+       },
+       {
+        "i": 4
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.1,
+       0.25,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "m0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "m10"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "m25"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "m50"
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0.05,
+       0.45
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       3.0,
+       7.0
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "loop_linear",
+  "anims": {
+   "a": {
+    "length": 0.5,
+    "loop_mode": 1,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.4
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       10.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": false,
+      "times": [
+       0.1,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       1.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:y",
+      "interp": 2,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0.1,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       1.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 1,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.25
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 1
+       },
+       {
+        "i": 6
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.25,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "L0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "L25"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "L50"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "loop_pingpong",
+  "anims": {
+   "a": {
+    "length": 0.5,
+    "loop_mode": 2,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.4
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       10.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": false,
+      "times": [
+       0.1,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       1.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:y",
+      "interp": 2,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0.1,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       1.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 1,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.25
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 1
+       },
+       {
+        "i": 6
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.25,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "L0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "L25"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "L50"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "loop_linear_backwards",
+  "anims": {
+   "a": {
+    "length": 0.5,
+    "loop_mode": 1,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.4
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       10.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": false,
+      "times": [
+       0.1,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       1.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:y",
+      "interp": 2,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0.1,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       1.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 1,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.25
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 1
+       },
+       {
+        "i": 6
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.25,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "L0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "L25"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "L50"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play_backwards",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "loop_pingpong_speed3",
+  "anims": {
+   "a": {
+    "length": 0.5,
+    "loop_mode": 2,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.4
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       10.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": false,
+      "times": [
+       0.1,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       1.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:y",
+      "interp": 2,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0.1,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       1.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 1,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.25
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 1
+       },
+       {
+        "i": 6
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.25,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "L0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "L25"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "L50"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "set",
+    "speed_scale",
+    3.0
+   ],
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "loop_seek_beyond",
+  "anims": {
+   "a": {
+    "length": 0.5,
+    "loop_mode": 1,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.4
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       10.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": false,
+      "times": [
+       0.1,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       1.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:y",
+      "interp": 2,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0.1,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       1.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 1,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.25
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 1
+       },
+       {
+        "i": 6
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.25,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "L0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "L25"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "L50"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "seek",
+    1.7,
+    true
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "seek",
+    -0.2
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "speed2",
+  "anims": {
+   "a": {
+    "length": 1.0,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "V2": [
+         0,
+         0
+        ]
+       },
+       {
+        "V2": [
+         100,
+         50
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       2.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:modulate",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "C": [
+         1,
+         1,
+         1,
+         1
+        ]
+       },
+       {
+        "C": [
+         0.2,
+         0.4,
+         0.6,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 0
+       },
+       {
+        "i": 7
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:visible",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       false,
+       true
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:z_index",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": -3
+       },
+       {
+        "i": 4
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.25,
+       0.5,
+       1.0
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "k0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k25"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k50"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k100"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "set",
+    "speed_scale",
+    2.0
+   ],
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "speed_negative_mid",
+  "anims": {
+   "a": {
+    "length": 1.0,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "V2": [
+         0,
+         0
+        ]
+       },
+       {
+        "V2": [
+         100,
+         50
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       2.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:modulate",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "C": [
+         1,
+         1,
+         1,
+         1
+        ]
+       },
+       {
+        "C": [
+         0.2,
+         0.4,
+         0.6,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 0
+       },
+       {
+        "i": 7
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:visible",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       false,
+       true
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:z_index",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": -3
+       },
+       {
+        "i": 4
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.25,
+       0.5,
+       1.0
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "k0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k25"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k50"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k100"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "set",
+    "speed_scale",
+    -1.5
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "play_backwards",
+  "anims": {
+   "a": {
+    "length": 1.0,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "V2": [
+         0,
+         0
+        ]
+       },
+       {
+        "V2": [
+         100,
+         50
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       2.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:modulate",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "C": [
+         1,
+         1,
+         1,
+         1
+        ]
+       },
+       {
+        "C": [
+         0.2,
+         0.4,
+         0.6,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 0
+       },
+       {
+        "i": 7
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:visible",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       false,
+       true
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:z_index",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": -3
+       },
+       {
+        "i": 4
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.25,
+       0.5,
+       1.0
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "k0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k25"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k50"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k100"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play_backwards",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "custom_speed",
+  "anims": {
+   "a": {
+    "length": 1.0,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "V2": [
+         0,
+         0
+        ]
+       },
+       {
+        "V2": [
+         100,
+         50
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       2.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:modulate",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "C": [
+         1,
+         1,
+         1,
+         1
+        ]
+       },
+       {
+        "C": [
+         0.2,
+         0.4,
+         0.6,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 0
+       },
+       {
+        "i": 7
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:visible",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       false,
+       true
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:z_index",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": -3
+       },
+       {
+        "i": 4
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.25,
+       0.5,
+       1.0
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "k0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k25"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k50"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k100"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a",
+    -1,
+    2.5
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "play",
+    "a",
+    -1,
+    -1.0,
+    true
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "seek_variants",
+  "anims": {
+   "a": {
+    "length": 1.0,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "V2": [
+         0,
+         0
+        ]
+       },
+       {
+        "V2": [
+         100,
+         50
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       2.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:modulate",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "C": [
+         1,
+         1,
+         1,
+         1
+        ]
+       },
+       {
+        "C": [
+         0.2,
+         0.4,
+         0.6,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 0
+       },
+       {
+        "i": 7
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:visible",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       false,
+       true
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:z_index",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": -3
+       },
+       {
+        "i": 4
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.25,
+       0.5,
+       1.0
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "k0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k25"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k50"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k100"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "seek",
+    0.8
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "seek",
+    0.2,
+    true
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "seek",
+    0.5,
+    true,
+    true
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "seek",
+    1.0,
+    true
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "seek",
+    0.25,
+    true
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "seek_not_playing",
+  "anims": {
+   "a": {
+    "length": 1.0,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "V2": [
+         0,
+         0
+        ]
+       },
+       {
+        "V2": [
+         100,
+         50
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       2.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:modulate",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "C": [
+         1,
+         1,
+         1,
+         1
+        ]
+       },
+       {
+        "C": [
+         0.2,
+         0.4,
+         0.6,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 0
+       },
+       {
+        "i": 7
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:visible",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       false,
+       true
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:z_index",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": -3
+       },
+       {
+        "i": 4
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.25,
+       0.5,
+       1.0
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "k0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k25"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k50"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k100"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "b": {
+    "length": 0.2,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       10.0,
+       30.0
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.1,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "s0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s10"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s20"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "seek",
+    0.5,
+    true
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "set",
+    "assigned_animation",
+    "a"
+   ],
+   [
+    "seek",
+    0.5,
+    true
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "seek",
+    0.1,
+    true
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "queue",
+  "anims": {
+   "a": {
+    "length": 0.2,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       10.0,
+       30.0
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.1,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "s0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s10"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s20"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "b": {
+    "length": 0.3,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:y",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       -5.0,
+       25.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 1,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.15
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 2
+       },
+       {
+        "i": 5
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0.0,
+       0.15,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "o0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "o15"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "o30"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "c": {
+    "length": 0.2,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       10.0,
+       30.0
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.1,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "s0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s10"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s20"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "queue",
+    "b"
+   ],
+   [
+    "queue",
+    "c"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "queue",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "next",
+  "anims": {
+   "a": {
+    "length": 0.2,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       10.0,
+       30.0
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.1,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "s0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s10"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s20"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "b": {
+    "length": 0.3,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:y",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       -5.0,
+       25.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 1,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.15
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 2
+       },
+       {
+        "i": 5
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0.0,
+       0.15,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "o0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "o15"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "o30"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "next",
+    "a",
+    "b"
+   ],
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "finished_handler_plays",
+  "anims": {
+   "a": {
+    "length": 0.2,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       10.0,
+       30.0
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.1,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "s0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s10"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s20"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "b": {
+    "length": 0.3,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:y",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       -5.0,
+       25.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 1,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.15
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 2
+       },
+       {
+        "i": 5
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0.0,
+       0.15,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "o0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "o15"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "o30"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {
+   "a": "b"
+  },
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "finished_handler_replays_self",
+  "anims": {
+   "a": {
+    "length": 0.2,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       10.0,
+       30.0
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.1,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "s0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s10"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s20"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {
+   "a": "a"
+  },
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "method_play_deferred",
+  "anims": {
+   "a": {
+    "length": 0.3,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.1,
+       0.1
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "a0"
+        ]
+       },
+       {
+        "method": "play_anim",
+        "args": [
+         "pa",
+         "b"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "a10"
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       3.0
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0.1,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "a10b"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "a20"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "b": {
+    "length": 0.2,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "b0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "b10"
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:y",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       2.0
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "method_play_immediate",
+  "anims": {
+   "a": {
+    "length": 0.3,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.1,
+       0.1
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "a0"
+        ]
+       },
+       {
+        "method": "play_anim",
+        "args": [
+         "pa",
+         "b"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "a10"
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       3.0
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0.1,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "a10b"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "a20"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "b": {
+    "length": 0.2,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "b0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "b10"
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:y",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       2.0
+      ]
+     }
+    ]
+   }
+  },
+  "player": {
+   "callback_mode_method": 1
+  },
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "method_stop_deferred",
+  "anims": {
+   "a": {
+    "length": 0.4,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0.1,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "stop_anim",
+        "args": [
+         "st"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "after"
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.4
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       4.0
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0.1
+      ],
+      "trans": [
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "other_track"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "method_stop_immediate",
+  "anims": {
+   "a": {
+    "length": 0.4,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0.1,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "stop_anim",
+        "args": [
+         "st"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "after"
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.4
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       4.0
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0.1
+      ],
+      "trans": [
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "other_track"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {
+   "callback_mode_method": 1
+  },
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "method_pause_deferred",
+  "anims": {
+   "a": {
+    "length": 0.4,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0.1,
+       0.25
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "pause_anim",
+        "args": [
+         "pz"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "after"
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.4
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       4.0
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "method_replay_self_immediate",
+  "anims": {
+   "a": {
+    "length": 0.3,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0.1,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "play_anim",
+        "args": [
+         "same",
+         "a"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "end"
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       3.0
+      ]
+     }
+    ]
+   }
+  },
+  "player": {
+   "callback_mode_method": 1
+  },
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "replay_pause_stop",
+  "anims": {
+   "a": {
+    "length": 1.0,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "V2": [
+         0,
+         0
+        ]
+       },
+       {
+        "V2": [
+         100,
+         50
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       2.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:modulate",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "C": [
+         1,
+         1,
+         1,
+         1
+        ]
+       },
+       {
+        "C": [
+         0.2,
+         0.4,
+         0.6,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 0
+       },
+       {
+        "i": 7
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:visible",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       false,
+       true
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:z_index",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": -3
+       },
+       {
+        "i": 4
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.25,
+       0.5,
+       1.0
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "k0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k25"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k50"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k100"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "b": {
+    "length": 0.2,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       10.0,
+       30.0
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.1,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "s0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s10"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s20"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "stop"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "pause"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "play"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "stop",
+    true
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "play",
+    "b"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "pause"
+   ],
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "sub_paths",
+  "anims": {
+   "a": {
+    "length": 0.5,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:y",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       9.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:modulate:a",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       1.0,
+       0.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:scale:x",
+      "interp": 1,
+      "update": 1,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.25
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       1.0,
+       3.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:modulate:g",
+      "interp": 0,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       1.0
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "reset_present",
+  "anims": {
+   "RESET": {
+    "length": 0.001,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:modulate",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0
+      ],
+      "trans": [
+       1.0
+      ],
+      "values": [
+       {
+        "C": [
+         1,
+         1,
+         1,
+         1
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0
+      ],
+      "trans": [
+       1.0
+      ],
+      "values": [
+       50.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0
+      ],
+      "trans": [
+       1.0
+      ],
+      "values": [
+       {
+        "i": 3
+       }
+      ]
+     }
+    ]
+   },
+   "a": {
+    "length": 0.5,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:modulate",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0.1,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "C": [
+         1,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "C": [
+         0,
+         0,
+         1,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       10.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 0
+       },
+       {
+        "i": 5
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "stop"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "play",
+    "RESET"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "physics_mode",
+  "anims": {
+   "a": {
+    "length": 0.2,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       10.0,
+       30.0
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.1,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "s0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s10"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s20"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "b": {
+    "length": 0.3,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:y",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       -5.0,
+       25.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 1,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.15
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 2
+       },
+       {
+        "i": 5
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0.0,
+       0.15,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "o0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "o15"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "o30"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {
+   "callback_mode_process": 0
+  },
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "queue",
+    "b"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "manual_mode",
+  "anims": {
+   "a": {
+    "length": 1.0,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "V2": [
+         0,
+         0
+        ]
+       },
+       {
+        "V2": [
+         100,
+         50
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       2.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:modulate",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "C": [
+         1,
+         1,
+         1,
+         1
+        ]
+       },
+       {
+        "C": [
+         0.2,
+         0.4,
+         0.6,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 0
+       },
+       {
+        "i": 7
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:visible",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       false,
+       true
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:z_index",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": -3
+       },
+       {
+        "i": 4
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.25,
+       0.5,
+       1.0
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "k0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k25"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k50"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k100"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {
+   "callback_mode_process": 2
+  },
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "advance",
+    0.1
+   ],
+   [
+    "frame"
+   ],
+   [
+    "advance",
+    0.0
+   ],
+   [
+    "advance",
+    0.35
+   ],
+   [
+    "advance",
+    0.4
+   ],
+   [
+    "frame"
+   ],
+   [
+    "advance",
+    -0.3
+   ],
+   [
+    "frame"
+   ],
+   [
+    "advance",
+    0.6
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "advance_while_idle",
+  "anims": {
+   "a": {
+    "length": 1.0,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "V2": [
+         0,
+         0
+        ]
+       },
+       {
+        "V2": [
+         100,
+         50
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       2.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:modulate",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "C": [
+         1,
+         1,
+         1,
+         1
+        ]
+       },
+       {
+        "C": [
+         0.2,
+         0.4,
+         0.6,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 0
+       },
+       {
+        "i": 7
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:visible",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       false,
+       true
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:z_index",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": -3
+       },
+       {
+        "i": 4
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.25,
+       0.5,
+       1.0
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "k0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k25"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k50"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k100"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "advance",
+    0.3
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "advance",
+    1.0
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "autoplay",
+  "anims": {
+   "a": {
+    "length": 0.2,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       10.0,
+       30.0
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.1,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "s0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s10"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s20"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {
+   "autoplay": "a"
+  },
+  "on_finished": {},
+  "steps": [
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "autoplay_physics_immediate",
+  "anims": {
+   "a": {
+    "length": 0.2,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       10.0,
+       30.0
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.1,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "s0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s10"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s20"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {
+   "autoplay": "a",
+   "callback_mode_process": 0,
+   "callback_mode_method": 1
+  },
+  "on_finished": {},
+  "steps": [
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "current_assigned_setters",
+  "anims": {
+   "a": {
+    "length": 1.0,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "V2": [
+         0,
+         0
+        ]
+       },
+       {
+        "V2": [
+         100,
+         50
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       2.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:modulate",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "C": [
+         1,
+         1,
+         1,
+         1
+        ]
+       },
+       {
+        "C": [
+         0.2,
+         0.4,
+         0.6,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 0
+       },
+       {
+        "i": 7
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:visible",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       false,
+       true
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:z_index",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": -3
+       },
+       {
+        "i": 4
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.25,
+       0.5,
+       1.0
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "k0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k25"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k50"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k100"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "b": {
+    "length": 0.2,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       10.0,
+       30.0
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.1,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "s0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s10"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s20"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "set",
+    "current_animation",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "set",
+    "assigned_animation",
+    "b"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "stop"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "set",
+    "assigned_animation",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "set",
+    "current_animation",
+    "b"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "set",
+    "current_animation",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "set",
+    "current_animation",
+    ""
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "discrete_force_continuous",
+  "anims": {
+   "a": {
+    "length": 0.5,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 1,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.2,
+       0.4
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 1
+       },
+       {
+        "i": 4
+       },
+       {
+        "i": 2
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 1,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.25
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       1.0,
+       2.0
+      ]
+     }
+    ]
+   }
+  },
+  "player": {
+   "callback_mode_discrete": 2
+  },
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "discrete_dominant_mixed",
+  "anims": {
+   "a": {
+    "length": 0.5,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       5.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 1,
+      "loop_wrap": true,
+      "times": [
+       0.1,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       100.0,
+       200.0
+      ]
+     }
+    ]
+   }
+  },
+  "player": {
+   "callback_mode_discrete": 0
+  },
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "discrete_recessive_mixed",
+  "anims": {
+   "a": {
+    "length": 0.5,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       5.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 1,
+      "loop_wrap": true,
+      "times": [
+       0.1,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       100.0,
+       200.0
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "section",
+  "anims": {
+   "a": {
+    "length": 1.0,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "V2": [
+         0,
+         0
+        ]
+       },
+       {
+        "V2": [
+         100,
+         50
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       2.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:modulate",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "C": [
+         1,
+         1,
+         1,
+         1
+        ]
+       },
+       {
+        "C": [
+         0.2,
+         0.4,
+         0.6,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 0
+       },
+       {
+        "i": 7
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:visible",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       false,
+       true
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:z_index",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": -3
+       },
+       {
+        "i": 4
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.25,
+       0.5,
+       1.0
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "k0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k25"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k50"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k100"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play_section",
+    "a",
+    0.2,
+    0.6
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "inactive",
+  "anims": {
+   "a": {
+    "length": 1.0,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "V2": [
+         0,
+         0
+        ]
+       },
+       {
+        "V2": [
+         100,
+         50
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       2.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:modulate",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "C": [
+         1,
+         1,
+         1,
+         1
+        ]
+       },
+       {
+        "C": [
+         0.2,
+         0.4,
+         0.6,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 0
+       },
+       {
+        "i": 7
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:visible",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       false,
+       true
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:z_index",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": -3
+       },
+       {
+        "i": 4
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.25,
+       0.5,
+       1.0
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "k0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k25"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k50"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k100"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "set",
+    "active",
+    false
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "seek",
+    0.5,
+    true
+   ],
+   [
+    "frame"
+   ],
+   [
+    "set",
+    "active",
+    true
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "queue_clear_and_play_while_queued",
+  "anims": {
+   "a": {
+    "length": 0.2,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       10.0,
+       30.0
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.1,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "s0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s10"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s20"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "b": {
+    "length": 0.3,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:y",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       -5.0,
+       25.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 1,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.15
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 2
+       },
+       {
+        "i": 5
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0.0,
+       0.15,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "o0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "o15"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "o30"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "c": {
+    "length": 1.0,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "V2": [
+         0,
+         0
+        ]
+       },
+       {
+        "V2": [
+         100,
+         50
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       2.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:modulate",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "C": [
+         1,
+         1,
+         1,
+         1
+        ]
+       },
+       {
+        "C": [
+         0.2,
+         0.4,
+         0.6,
+         0
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 0
+       },
+       {
+        "i": 7
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:visible",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       false,
+       true
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:z_index",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       1
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": -3
+       },
+       {
+        "i": 4
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.25,
+       0.5,
+       1.0
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "k0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k25"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k50"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "k100"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "queue",
+    "b"
+   ],
+   [
+    "clear_queue"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "play",
+    "a"
+   ],
+   [
+    "queue",
+    "b"
+   ],
+   [
+    "play",
+    "c"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "setv_method_args",
+  "anims": {
+   "a": {
+    "length": 0.3,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0.0,
+       0.1,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "setv",
+        "args": [
+         1.5
+        ]
+       },
+       {
+        "method": "setv",
+        "args": [
+         -2.0
+        ]
+       },
+       {
+        "method": "setv",
+        "args": [
+         7.25
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "finished_handler_stops",
+  "anims": {
+   "a": {
+    "length": 0.2,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       10.0,
+       30.0
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.1,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "s0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s10"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s20"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {
+   "a": "!stop"
+  },
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "finished_handler_stop_keep",
+  "anims": {
+   "a": {
+    "length": 0.2,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       10.0,
+       30.0
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.1,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "s0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s10"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s20"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {
+   "a": "!stop_keep"
+  },
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "method_seek_deferred",
+  "anims": {
+   "a": {
+    "length": 0.5,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0.1,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "seek_anim",
+        "args": [
+         "sk",
+         0.35
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "m30"
+        ]
+       }
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       5.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 1,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.2,
+       0.4
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 1
+       },
+       {
+        "i": 2
+       },
+       {
+        "i": 3
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0.4
+      ],
+      "trans": [
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "m40"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "loop_from_end_custom_speed",
+  "anims": {
+   "a": {
+    "length": 0.5,
+    "loop_mode": 1,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.4
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       0.0,
+       10.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:rotation",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": false,
+      "times": [
+       0.1,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       1.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "T:position:y",
+      "interp": 2,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0.1,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       1.0,
+       2.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 1,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.25
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 1
+       },
+       {
+        "i": 6
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.25,
+       0.5
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "L0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "L25"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "L50"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "play",
+    "a",
+    -1,
+    -2.0,
+    true
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "play",
+    "a",
+    -1,
+    1.0,
+    false
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ },
+ {
+  "name": "queue_while_stopped_then_queue_more",
+  "anims": {
+   "a": {
+    "length": 0.2,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:x",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       10.0,
+       30.0
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0,
+       0.1,
+       0.2
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "s0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s10"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "s20"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "b": {
+    "length": 0.3,
+    "loop_mode": 0,
+    "tracks": [
+     {
+      "type": "value",
+      "path": "T:position:y",
+      "interp": 1,
+      "update": 0,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       -5.0,
+       25.0
+      ]
+     },
+     {
+      "type": "value",
+      "path": "S:frame",
+      "interp": 1,
+      "update": 1,
+      "loop_wrap": true,
+      "times": [
+       0,
+       0.15
+      ],
+      "trans": [
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "i": 2
+       },
+       {
+        "i": 5
+       }
+      ]
+     },
+     {
+      "type": "method",
+      "path": "R",
+      "times": [
+       0.0,
+       0.15,
+       0.3
+      ],
+      "trans": [
+       1.0,
+       1.0,
+       1.0
+      ],
+      "values": [
+       {
+        "method": "mark",
+        "args": [
+         "o0"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "o15"
+        ]
+       },
+       {
+        "method": "mark",
+        "args": [
+         "o30"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "player": {},
+  "on_finished": {},
+  "steps": [
+   [
+    "queue",
+    "a"
+   ],
+   [
+    "queue",
+    "b"
+   ],
+   [
+    "queue",
+    "a"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ],
+   [
+    "frame"
+   ]
+  ]
+ }
+]

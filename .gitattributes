@@ -1,0 +1,8 @@
+# Text is stored with LF line endings and checked out unchanged.
+* text=auto eol=lf
+
+*.png binary
+*.ogg binary
+*.wav binary
+*.ttf binary
+*.otf binary

@@ -1,0 +1,174 @@
+--!nonstrict
+-- Headless runner: boots a game under Lune and runs frames without a window. The working
+-- directory is the game's port directory (or pass --port).
+--
+--   lune run <godotblox>/src/headless/run.luau -- [frames] [--scene res://X.tscn] [--quiet]
+--       [--port dir]               the port directory (default: the working directory)
+--       [--render]                 software-render every frame (prints renderer statistics)
+--       [--shot out.png]           render and save the last frame (implies --render)
+--       [--shots dir --every N]    save a frame every N frames as dir/frame_00010.png
+--       [--strict]                 exit with status 1 when a script raised an error
+--       [--res dir]                another folder of generated modules, searched after the port's
+--       [--autoload Name=res://x.gd]  a singleton added after the project's own
+--       [--no-autoloads]           do not create the project's autoloads
+--       [--args a b ...]           the rest of the line is OS.get_cmdline_user_args()
+--
+-- The run ends early when the game calls get_tree().quit().
+--
+-- A game with Luau of its own (hooks, singleton adjustments) starts from its port directory's
+-- src/Main.headless.luau instead, which loads that code and then calls Runner.main.
+local process = require("@lune/process")
+local Headless = require("./Platform")
+local Signal = require("../engine/core/Signal")
+
+local Runner = {}
+
+-- Command line -> { frames, scene, quiet, render, shot, shotsDir, every, port, strict, res,
+-- autoloads, noAutoloads, userArgs }
+function Runner.parse(args)
+	local o = { frames = 60, every = 10, res = {}, autoloads = {} }
+	local i = 1
+	while i <= #args do
+		local a = args[i]
+		if a == "--scene" then
+			o.scene = args[i + 1]
+			i += 1
+		elseif a == "--port" then
+			o.port = args[i + 1]
+			i += 1
+		elseif a == "--quiet" then
+			o.quiet = true
+		elseif a == "--strict" then
+			o.strict = true
+		elseif a == "--render" then
+			o.render = true
+		elseif a == "--shot" then
+			o.shot = args[i + 1]
+			o.render = true
+			i += 1
+		elseif a == "--shots" then
+			o.shotsDir = args[i + 1]
+			o.render = true
+			i += 1
+		elseif a == "--every" then
+			o.every = tonumber(args[i + 1]) or 10
+			i += 1
+		elseif a == "--res" then
+			local dir = string.gsub(args[i + 1], "\\", "/")
+			table.insert(o.res, if string.sub(dir, -1) == "/" then dir else dir .. "/")
+			i += 1
+		elseif a == "--autoload" then
+			local name, path = string.match(args[i + 1], "^([%w_]+)=(.+)$")
+			assert(name, "--autoload takes Name=res://path")
+			table.insert(o.autoloads, { name = name, path = path })
+			i += 1
+		elseif a == "--no-autoloads" then
+			o.noAutoloads = true
+		elseif a == "--args" then
+			o.userArgs = table.move(args, i + 1, #args, 1, {})
+			break
+		elseif tonumber(a) then
+			o.frames = tonumber(a)
+		end
+		i += 1
+	end
+	return o
+end
+
+-- Boots the port and runs o.frames frames. `boot` is merged into the options of Main.boot
+-- (beforeTree, skipAutoloads, ...). Returns the tree and the number of script errors.
+function Runner.run(o, boot)
+	Headless.install(o.port or process.cwd)
+	Headless.setQuiet(o.quiet == true)
+	for _, dir in o.res or {} do
+		table.insert(Headless.extraResDirs, dir)
+	end
+	require("../engine/core/Platform").userArgs = o.userArgs
+	if o.render then
+		Headless.enableRender()
+	end
+
+	local errors = {}
+	local errorCount = 0
+	Signal.setErrorHandler(function(msg, trace)
+		errorCount += 1
+		local key = tostring(msg)
+		local e = errors[key]
+		if e then
+			e.count += 1
+			return
+		end
+		errors[key] = { count = 1, trace = trace, order = errorCount }
+		if errorCount <= 60 then
+			print("SCRIPT ERROR: " .. key)
+			if trace and trace ~= "" then
+				local n = 0
+				for line in string.gmatch(tostring(trace), "[^\n]+") do
+					n += 1
+					if n <= 8 then
+						print("    " .. line)
+					end
+				end
+			end
+		end
+	end)
+
+	local options = { mainScene = o.scene }
+	local skip = {}
+	for _, name in Headless.portConfig.skip_autoloads or {} do
+		skip[name] = true
+	end
+	options.skipAutoloads = skip
+	options.extraAutoloads = o.autoloads
+	if o.noAutoloads then
+		options.autoloads = false
+	end
+	for k, v in boot or {} do
+		options[k] = v
+	end
+
+	local Main = require("../engine/Main")
+	local t0 = os.clock()
+	local tree = Main.boot(options)
+	print(string.format("boot: %.2fs, %d modules (%.1f MB, %.2fs load), %d nodes", os.clock() - t0, Headless.stats.modules, Headless.stats.bytes / 1e6, Headless.stats.seconds, tree:get_node_count()))
+	local t1 = os.clock()
+	local Renderer = require("../engine/render/Renderer")
+	local ran = 0
+	for f = 1, o.frames do
+		Main.frame(1 / 60)
+		ran = f
+		if tree:has_quit() then
+			break
+		end
+		if o.shotsDir and f % o.every == 0 then
+			Headless.savePng(Renderer.framebuffer(), string.format("%s/frame_%05d.png", o.shotsDir, f))
+		end
+	end
+	if o.render then
+		local st = Renderer.stats
+		local n, bytes = Renderer.cacheInfo()
+		print(string.format("render: %d items, %d blits, %d xblits, %d fills, %d canvases (%d lit); cache %d images, %.1f MB", st.items, st.blits, st.xblits, st.fills, st.canvases, st.lit, n, bytes / 1e6))
+	end
+	if o.shot then
+		Headless.savePng(Renderer.framebuffer(), o.shot)
+		print("saved " .. o.shot)
+	end
+	local dt = os.clock() - t1
+	local distinct = 0
+	for _ in errors do
+		distinct += 1
+	end
+	print(string.format("%d frames in %.2fs (%.2f ms/frame), %d nodes, %d distinct errors (%d total)", ran, dt, dt / math.max(ran, 1) * 1000, tree:get_node_count(), distinct, errorCount))
+	return tree, errorCount
+end
+
+-- Runs with the options of the command line; `boot` as in Runner.run.
+function Runner.main(boot)
+	local o = Runner.parse(process.args)
+	local _, errorCount = Runner.run(o, boot)
+	if o.strict and errorCount > 0 then
+		process.exit(1)
+	end
+end
+
+return Runner

@@ -1,0 +1,203 @@
+--!nonstrict
+-- Engine boot: registers every native class, loads project settings, creates the SceneTree,
+-- the autoload singletons and the main scene (in Godot's order), and exposes the per-frame
+-- entry points used by the platform drivers.
+--
+--   local Main = require("@engine/Main")
+--   local tree = Main.boot({ mainScene = nil })   -- platform must be configured first
+--   Main.frame(dt)                                -- once per rendered frame
+
+local Class = require("./core/Class")
+local Signal = require("./core/Signal")
+local Platform = require("./core/Platform")
+local GD = require("./core/GD")
+local ObjectModule = require("./scene/Object")
+local Node = require("./scene/Node")
+local SceneTree = require("./scene/SceneTree")
+local ResourceLoader = require("./scene/ResourceLoader")
+local Singletons = require("./scene/Singletons")
+local Natives = require("./scene/Natives")
+local Renderer = require("./render/Renderer")
+local Classes = require("./scene/Classes")
+
+local G = GD.G
+
+local Main = {}
+Main.tree = nil
+Main.project = nil
+Main.GD = GD
+
+local function instantiateAutoload(name: string, path: string)
+	local res = ResourceLoader.load(path)
+	if res == nil then
+		Signal.reportError("autoload " .. name .. ": cannot load " .. path, "")
+		return nil
+	end
+	local node
+	if Class.isInstance(res, ResourceLoader.PackedScene) then
+		node = res:instantiate()
+	elseif type(res) == "table" and rawget(res, "__script") then
+		if not Class.inherits(res, Node) then
+			Signal.reportError("autoload " .. name .. ": script does not extend Node", "")
+			return nil
+		end
+		node = Class.instantiate(res)
+	end
+	if node then
+		node.name = name
+	end
+	return node
+end
+
+-- opts: { mainScene = "res://...tscn" (default: project setting), autoloads = false to skip,
+--         skipAutoloads = { name = true },
+--         extraAutoloads = { { name = "Probe", path = "res://probe.gd" } } singletons created
+--                      after the project's own (tests, tools),
+--         beforeTree = function(root, G) called when the autoloads and the main scene exist but
+--                      nothing has entered the tree (no _ready has run): the place for a game
+--                      to adjust its singletons }
+function Main.boot(opts)
+	opts = opts or {}
+	Classes.load()
+	Natives.install()
+	Singletons.install()
+	local index = Platform.loadModule("res://_index")
+	if type(index) == "table" then
+		GD.setIndex(index)
+	end
+	local files = Platform.loadModule("res://_files")
+	if type(files) == "table" then
+		Platform.files = files
+	end
+	local project = ResourceLoader.loadData("res://project.godot")
+	Main.project = project
+	if project then
+		Singletons.ProjectSettings._load(project)
+	end
+	Classes.setup(project)
+
+	local tree = Class.instantiate(SceneTree)
+	Main.tree = tree
+	Singletons.Engine._tree = tree
+	tree._loader = ResourceLoader.load
+	Node._theTree = tree
+	local root = Class.instantiate(Class.byName.Window)
+	root.name = "root"
+	tree.root = root
+	-- The root viewport has the project's base size, which the platform scales to the screen.
+	local display = project and project.sections.display or {}
+	local size = vector.create(display["window/size/viewport_width"] or 1152, display["window/size/viewport_height"] or 648, 0)
+	root._size = size
+	root.content_scale_size = size
+	Singletons.DisplayServer._windowSize = size
+	Classes.attach(tree, root)
+
+	-- autoloads: every singleton is created first, then all are added to the root
+	local created = {}
+	if project and opts.autoloads ~= false then
+		local section = project.sections.autoload or {}
+		for _, name in project.autoload_order or {} do
+			local value = section[name]
+			local skip = opts.skipAutoloads and opts.skipAutoloads[name]
+			if type(value) == "string" and not skip then
+				local isSingleton = string.sub(value, 1, 1) == "*"
+				local path = isSingleton and string.sub(value, 2) or value
+				local node = instantiateAutoload(name, path)
+				if node then
+					if isSingleton then
+						rawset(G, name, node)
+					end
+					created[#created + 1] = node
+				end
+			end
+		end
+	end
+	for _, extra in opts.extraAutoloads or {} do
+		local node = instantiateAutoload(extra.name, extra.path)
+		if node then
+			rawset(G, extra.name, node)
+			created[#created + 1] = node
+		end
+	end
+	for _, node in created do
+		root:add_child(node)
+	end
+
+	local mainPath = opts.mainScene
+	if mainPath == nil and project then
+		mainPath = project.sections.application and project.sections.application["run/main_scene"]
+	end
+	if mainPath and mainPath ~= "" then
+		local packed = ResourceLoader.load(mainPath)
+		if packed == nil then
+			Signal.reportError("cannot load main scene " .. tostring(mainPath), "")
+		else
+			local scene = packed:instantiate()
+			if scene then
+				root:add_child(scene)
+				tree.current_scene = scene
+			end
+		end
+	end
+	if opts.beforeTree then
+		opts.beforeTree(root, G)
+	end
+	tree:_set_root(root)
+	Signal.flushDeferred()
+	return tree
+end
+
+-- Interleaved logic / render pipelining: odd frames run physics (at 30 Hz) and process, even
+-- frames render (scan + flush). Off by default. A game turns it on for the parts that can
+-- afford 30 Hz logic by setting a function (tree) -> boolean that is asked every frame;
+-- paused trees, loading screens and headless runs always get every frame in full.
+Main.interleave = false
+local interleavePhase = 0
+local interleaveDt = 0
+
+-- Advance the game by `dt` real seconds and render.
+function Main.frame(dt: number, beforeRender)
+	local tree = Main.tree
+	if (tree._attaching or 0) > 0 then Main.logicTime = 0 return end
+	Singletons.Engine._fps = dt > 0 and math.floor(1 / dt + 0.5) or 60
+	tree._timeScale = Singletons.Engine.time_scale
+	local main = tree.current_scene
+	local gfx = Platform.render
+	local interleave = Main.interleave
+	local active = interleave and not Platform.headless and not tree.paused
+		and not (gfx and gfx.isLoading and gfx.isLoading())
+		and (interleave == true or interleave(tree) == true)
+	if active then
+		interleavePhase += 1
+		if interleavePhase % 2 == 1 then
+			local stepDt = dt + interleaveDt
+			interleaveDt = 0
+			Classes.beginFrame(tree, stepDt)
+			local t = os.clock()
+			local oldFps = SceneTree.PHYSICS_FPS
+			SceneTree.PHYSICS_FPS = 30
+			tree:_iterate(stepDt)
+			SceneTree.PHYSICS_FPS = oldFps
+			Main.logicTime = os.clock() - t
+			if beforeRender then beforeRender(G, main) end
+			Renderer.scanOnly(stepDt)
+			return
+		else
+			interleaveDt += dt
+			Main.logicTime = 0
+			Renderer.flushOnly()
+			return
+		end
+	end
+	Renderer.discardDeferred()
+	interleaveDt = 0
+	Classes.beginFrame(tree, dt)
+	local t = os.clock()
+	tree:_iterate(dt)
+	Main.logicTime = os.clock()-t
+	-- Platform HUD elements need the result of this frame's input.
+	if beforeRender then beforeRender(G, tree.current_scene) end
+	Classes.endFrame(tree, dt)
+end
+
+return Main

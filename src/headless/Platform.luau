@@ -1,0 +1,188 @@
+--!nonstrict
+-- lune backend: loads generated modules from disk, no rendering / audio, in-memory storage.
+local fs = require("@lune/fs")
+local luau = require("@lune/luau")
+local process = require("@lune/process")
+local serde = require("@lune/serde")
+local Platform = require("../engine/core/Platform")
+
+local Headless = {}
+Headless.extraResDirs = {} -- more directories searched for generated modules (tests); end with "/"
+
+-- `base .. "/" .. path`, or `path` itself when it is absolute; always ends with "/".
+local function join(base: string, path: string): string
+	path = string.gsub(path, "\\", "/")
+	if not (string.sub(path, 1, 1) == "/" or string.match(path, "^%a:/")) then
+		path = base .. "/" .. path
+	end
+	if string.sub(path, -1) ~= "/" then
+		path ..= "/"
+	end
+	return path
+end
+
+-- The configuration of the port directory `root` (its godotblox.json), or {} without one.
+function Headless.config(root: string)
+	local file = root .. "/godotblox.json"
+	if fs.isFile(file) then
+		return serde.decode("json", fs.readFile(file))
+	end
+	return {}
+end
+
+-- root = path of a port directory (the folder that holds godotblox.json and generated/).
+-- A directory without godotblox.json works too, with every folder at its default place.
+function Headless.install(root: string)
+	root = string.gsub(root, "\\", "/")
+	if string.sub(root, -1) == "/" then
+		root = string.sub(root, 1, -2)
+	end
+	local config = Headless.config(root)
+	Headless.root = root
+	Headless.portConfig = config
+	Platform.name = "lune"
+	Platform.headless = true
+	local generated = join(root, config.generated or "generated")
+	local resDir = generated .. "res/"
+	local overrideDir = join(root, config.overrides or "overrides")
+	local stats = { modules = 0, bytes = 0, seconds = 0 }
+	Headless.stats = stats
+
+	-- Lune filesystem calls may yield, which Luau forbids inside __index.
+	-- Prime source bytes before a synchronous multi-frame gameplay simulation.
+	local sources
+	function Headless.prime()
+		sources = {}
+		local function collect(rootDir,dir)
+			for _,name in fs.readDir(rootDir .. dir) do
+				local rel = dir .. name
+				if string.sub(rel,-5) == ".luau" then
+					local key = string.sub(rel,1,-6)
+					local code = fs.readFile(rootDir .. rel)
+					sources[key] = code
+				elseif fs.isDir(rootDir .. rel) then
+					collect(rootDir,rel .. "/")
+				end
+			end
+		end
+		collect(resDir,"")
+		if fs.isDir(overrideDir) then collect(overrideDir,"") end
+	end
+	function Platform.loadModule(resPath: string)
+		if string.sub(resPath, 1, 6) ~= "res://" then
+			return nil
+		end
+		local rel = string.sub(resPath, 7)
+		local file = overrideDir .. rel .. ".luau"
+		local cached = sources and sources[rel]
+		if not cached and not fs.isFile(file) then
+			file = resDir .. rel .. ".luau"
+			if not fs.isFile(file) then
+				file = nil
+				for _, dir in Headless.extraResDirs do
+					if fs.isFile(dir .. rel .. ".luau") then
+						file = dir .. rel .. ".luau"
+						break
+					end
+				end
+				if file == nil then
+					return nil
+				end
+			end
+		end
+		local t0 = os.clock()
+		local src = cached or fs.readFile(file)
+		local bytecode = luau.compile(src, { optimizationLevel = 1, debugLevel = 1 })
+		local chunk = luau.load(bytecode, { debugName = rel })
+		local result = chunk()
+		stats.modules += 1
+		stats.bytes += #src
+		stats.seconds += os.clock() - t0
+		return result
+	end
+
+	Platform.clock = os.clock
+	Platform.unixTime = function()
+		return os.time()
+	end
+	local quiet = false
+	Headless.setQuiet = function(q)
+		quiet = q
+	end
+	Platform.log = function(msg)
+		if not quiet then
+			print(msg)
+		end
+	end
+	Platform.warn = function(msg)
+		print("WARNING: " .. tostring(msg))
+	end
+	-- generated asset manifests: generated/assets/<name>.luau
+	local assetDir = generated .. "assets/"
+	local assetCache = {}
+	function Platform.loadAsset(name: string)
+		local cached = assetCache[name]
+		if cached ~= nil then
+			return cached or nil
+		end
+		local file = assetDir .. name .. ".luau"
+		local result = false
+		if fs.isFile(file) then
+			local bytecode = luau.compile(fs.readFile(file), { optimizationLevel = 1, debugLevel = 1 })
+			result = luau.load(bytecode, { debugName = "assets/" .. name })() or false
+		end
+		assetCache[name] = result
+		return result or nil
+	end
+
+	-- pixels of a project image: the overlay's copy if it has one, else the Godot project's
+	local projectDir = join(root, config.project or "..")
+	local overlayDir = join(root, config.overlay or "overlay")
+	Headless.projectDir = projectDir
+	function Platform.loadPixels(resPath: string)
+		local file
+		if string.sub(resPath, 1, 6) == "res://" then
+			file = overlayDir .. string.sub(resPath, 7)
+			if not fs.isFile(file) then
+				file = projectDir .. string.sub(resPath, 7)
+			end
+		elseif string.sub(resPath, 1, 9) == "assets://" then
+			file = assetDir .. string.sub(resPath, 10)
+		else
+			file = resPath
+		end
+		if not fs.isFile(file) then
+			return nil
+		end
+		local Png = require("./Png")
+		local ok, pix, w, h = pcall(Png.decode, fs.readFile(file))
+		if not ok then
+			Platform.warn("cannot decode " .. resPath .. ": " .. tostring(pix))
+			return nil
+		end
+		return pix, w, h
+	end
+
+	local files = {}
+	Headless.files = files
+	Platform.storageLoad = function()
+		return files
+	end
+	Platform.storageSave = function(_all, _changed) end
+	_G.__process = process
+end
+
+-- Software rendering (off by default: headless logic runs do not need it).
+function Headless.enableRender()
+	local SoftGfx = require("../engine/render/SoftGfx")
+	Platform.render = SoftGfx
+	return SoftGfx
+end
+
+-- Write an image of the software renderer as a PNG file.
+function Headless.savePng(img, path: string)
+	local Png = require("./Png")
+	fs.writeFile(path, Png.encode(img.buf, img.w, img.h))
+end
+
+return Headless

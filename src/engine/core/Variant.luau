@@ -1,0 +1,806 @@
+--!nonstrict
+--!native
+-- Dynamic-typing helpers the transpiler emits calls to (truthiness, str(), `%` formatting,
+-- polymorphic `+`, `in`, iteration, component assignment on value types, ...).
+
+local Class = require("./Class")
+local Types = require("./Types")
+local Array = require("./Array")
+local Dictionary = require("./Dictionary")
+local Signal = require("./Signal")
+
+local Callable = Signal.Callable
+local V2, Color, Rect2, Transform2D = Types.V2, Types.Color, Types.Rect2, Types.Transform2D
+local numstr = Types.numstr
+
+local Variant = {}
+Variant.Array = Array
+Variant.Dictionary = Dictionary
+
+local floor = math.floor
+
+---------------------------------------------------------------------------------------------
+-- Truthiness (GDScript: 0, 0.0, "", empty containers, zero vectors, null and freed objects
+-- are all falsy).
+---------------------------------------------------------------------------------------------
+local ZERO = V2.ZERO
+
+local function truthy(x): boolean
+	if x == nil or x == false then
+		return false
+	elseif x == true then
+		return true
+	end
+	local t = type(x)
+	if t == "number" then
+		return x ~= 0
+	elseif t == "string" then
+		return x ~= ""
+	elseif t == "table" then
+		local mt = getmetatable(x)
+		if mt == Array then
+			return rawget(x, "n") > 0
+		elseif mt == Dictionary then
+			return #x > 0
+		elseif mt == Rect2 then
+			return x.position ~= ZERO or x.size ~= ZERO
+		elseif mt == Color then
+			return x.r ~= 0 or x.g ~= 0 or x.b ~= 0 or x.a ~= 0
+		elseif mt == Callable then
+			return not Callable.is_null(x)
+		elseif mt == Signal then
+			return x.owner ~= nil and x.name ~= ""
+		end
+		return rawget(x, "_freed") ~= true
+	elseif t == "vector" then
+		return x ~= ZERO
+	end
+	return true
+end
+Variant.truthy = truthy
+
+function Variant.equals(a, b): boolean
+	return a == b
+end
+
+local TYPE_ORDER = { ["nil"] = 0, boolean = 1, number = 2, string = 3, vector = 4, table = 5, ["function"] = 6 }
+
+local function less(a, b): boolean
+	local ta, tb = type(a), type(b)
+	if ta ~= tb then
+		if ta == "boolean" and tb == "number" then
+			return (a and 1 or 0) < b
+		elseif ta == "number" and tb == "boolean" then
+			return a < (b and 1 or 0)
+		end
+		return (TYPE_ORDER[ta] or 9) < (TYPE_ORDER[tb] or 9)
+	end
+	if ta == "number" or ta == "string" then
+		return a < b
+	elseif ta == "vector" then
+		if a.x == b.x then
+			return a.y < b.y
+		end
+		return a.x < b.x
+	elseif ta == "boolean" then
+		return (not a) and b
+	elseif ta == "table" then
+		local mt = getmetatable(a)
+		if mt == Array and getmetatable(b) == Array then
+			local n = math.min(a.n, b.n)
+			for i = 0, n - 1 do
+				local x, y = rawget(a, i), rawget(b, i)
+				if less(x, y) then
+					return true
+				elseif less(y, x) then
+					return false
+				end
+			end
+			return a.n < b.n
+		end
+		local ia, ib = rawget(a, "_id"), rawget(b, "_id")
+		if ia and ib then
+			return ia < ib
+		end
+	end
+	return false
+end
+Variant.less = less
+
+---------------------------------------------------------------------------------------------
+-- String conversion
+---------------------------------------------------------------------------------------------
+local str
+
+local function repr(x): string
+	if type(x) == "string" then
+		return '"' .. x .. '"'
+	end
+	return str(x)
+end
+Variant.repr = repr
+
+function str(x): string
+	local t = type(x)
+	if t == "string" then
+		return x
+	elseif t == "number" then
+		return numstr(x)
+	elseif t == "nil" then
+		return "<null>"
+	elseif t == "boolean" then
+		return x and "true" or "false"
+	elseif t == "vector" then
+		return V2.tostring(x)
+	elseif t == "function" then
+		return "<lambda>"
+	end
+	return tostring(x)
+end
+Variant.str1 = str
+
+-- str(a, b, c): concatenation of all arguments
+function Variant.str(...): string
+	local n = select("#", ...)
+	if n == 1 then
+		return str((...))
+	end
+	local parts = table.create(n)
+	for i = 1, n do
+		parts[i] = str((select(i, ...)))
+	end
+	return table.concat(parts)
+end
+
+-- str() for a value statically known to be a float: always shows a decimal point.
+function Variant.strf(x: number): string
+	return numstr(x, true)
+end
+
+---------------------------------------------------------------------------------------------
+-- `format % args`
+---------------------------------------------------------------------------------------------
+local function pad(s: string, width: number?, left: boolean, zero: boolean): string
+	if not width or #s >= width then
+		return s
+	end
+	if left then
+		return s .. string.rep(" ", width - #s)
+	end
+	if zero then
+		local sign = ""
+		local c = string.sub(s, 1, 1)
+		if c == "-" or c == "+" then
+			sign = c
+			s = string.sub(s, 2)
+			width -= 1
+		end
+		return sign .. string.rep("0", width - #s) .. s
+	end
+	return string.rep(" ", width - #s) .. s
+end
+
+local function fmt(format: string, args): string
+	local list
+	local n
+	if getmetatable(args) == Array then
+		list = Array.to_list(args)
+		n = args.n
+	else
+		list = { args }
+		n = 1
+	end
+	local argi = 0
+	local function nextArg()
+		argi += 1
+		if argi > n then
+			error("not enough arguments for format string", 3)
+		end
+		return list[argi]
+	end
+	local out = {}
+	local i = 1
+	local len = #format
+	while i <= len do
+		local c = string.sub(format, i, i)
+		if c ~= "%" then
+			local j = string.find(format, "%", i, true) or (len + 1)
+			table.insert(out, string.sub(format, i, j - 1))
+			i = j
+		else
+			i += 1
+			local plus, left, zero = false, false, false
+			local width, precision = nil, nil
+			-- flags
+			while true do
+				c = string.sub(format, i, i)
+				if c == "+" then
+					plus = true
+				elseif c == "-" then
+					left = true
+				elseif c == "0" and width == nil then
+					zero = true
+				else
+					break
+				end
+				i += 1
+			end
+			-- width
+			if c == "*" then
+				width = nextArg()
+				i += 1
+			else
+				local j = i
+				while string.find(string.sub(format, j, j), "%d") do
+					j += 1
+				end
+				if j > i then
+					width = tonumber(string.sub(format, i, j - 1))
+					i = j
+				end
+			end
+			c = string.sub(format, i, i)
+			if c == "." then
+				i += 1
+				c = string.sub(format, i, i)
+				if c == "*" then
+					precision = nextArg()
+					i += 1
+				else
+					local j = i
+					while string.find(string.sub(format, j, j), "%d") do
+						j += 1
+					end
+					precision = tonumber(string.sub(format, i, j - 1)) or 0
+					i = j
+				end
+				c = string.sub(format, i, i)
+			end
+			i += 1
+			if c == "%" then
+				table.insert(out, "%")
+			elseif c == "s" then
+				table.insert(out, pad(str(nextArg()), width, left, false))
+			elseif c == "d" then
+				local v = nextArg()
+				if type(v) == "boolean" then
+					v = v and 1 or 0
+				end
+				v = Types.trunc(v)
+				local s = string.format("%d", v)
+				if plus and v >= 0 then
+					s = "+" .. s
+				end
+				table.insert(out, pad(s, width, left, zero))
+			elseif c == "f" then
+				local v = nextArg()
+				local s = string.format("%." .. tostring(precision or 6) .. "f", v)
+				if plus and v >= 0 then
+					s = "+" .. s
+				end
+				table.insert(out, pad(s, width, left, zero))
+			elseif c == "x" or c == "X" or c == "o" then
+				local v = floor(nextArg())
+				table.insert(out, pad(string.format("%" .. c, v), width, left, zero))
+			elseif c == "c" then
+				local v = nextArg()
+				if type(v) == "number" then
+					v = utf8.char(v)
+				end
+				table.insert(out, pad(v, width, left, false))
+			elseif c == "v" then
+				table.insert(out, pad(str(nextArg()), width, left, false))
+			else
+				error("unsupported format character '" .. tostring(c) .. "'", 2)
+			end
+		end
+	end
+	return table.concat(out)
+end
+Variant.fmt = fmt
+
+---------------------------------------------------------------------------------------------
+-- Polymorphic operators
+---------------------------------------------------------------------------------------------
+function Variant.add(a, b)
+	if type(a) == "string" then
+		if type(b) == "string" then
+			return a .. b
+		end
+		return a .. str(b)
+	elseif type(b) == "string" then
+		return str(a) .. b
+	end
+	return a + b
+end
+
+local fmod = math.fmod
+function Variant.mod(a, b)
+	if type(a) == "string" then
+		return fmt(a, b)
+	end
+	return fmod(a, b)
+end
+
+-- `needle in haystack`
+function Variant.contains(needle, haystack): boolean
+	local t = type(haystack)
+	if t == "table" then
+		local mt = getmetatable(haystack)
+		if mt == Array then
+			return Array.has(haystack, needle)
+		elseif mt == Dictionary then
+			return Dictionary.methods.has(haystack, needle)
+		end
+		-- Object: property / member lookup
+		local members = haystack.__members
+		if members and members[needle] then
+			return true
+		end
+		local getters = haystack.__getters
+		if getters and getters[needle] ~= nil then
+			return true
+		end
+		local setters = haystack.__setters
+		if setters and setters[needle] ~= nil then
+			return true
+		end
+		if type(needle) == "string" and string.byte(needle) ~= 95 then
+			local v = haystack[needle]
+			if v ~= nil and type(v) ~= "function" then
+				return true
+			end
+		end
+		return false
+	elseif t == "string" then
+		if needle == "" then
+			return false
+		end
+		return string.find(haystack, needle, 1, true) ~= nil
+	elseif t == "nil" then
+		return false
+	end
+	error("'in' is not supported on " .. t, 2)
+end
+
+-- Iterator source for `for x in <expr>` when the type is not statically known.
+function Variant.iter(x)
+	local t = type(x)
+	if t == "table" then
+		return x -- Array / Dictionary define __iter
+	elseif t == "number" then
+		local i = -1
+		return function()
+			i += 1
+			if i < x then
+				return i, i
+			end
+			return nil
+		end
+	elseif t == "string" then
+		local i = 0
+		local codes = {}
+		for _, cp in utf8.codes(x) do
+			table.insert(codes, utf8.char(cp))
+		end
+		return function()
+			i += 1
+			local c = codes[i]
+			if c then
+				return i, c
+			end
+			return nil
+		end
+	elseif t == "vector" then
+		local i = 0
+		return function()
+			i += 1
+			if i == 1 then
+				return 1, x.x
+			elseif i == 2 then
+				return 2, x.y
+			end
+			return nil
+		end
+	end
+	error("cannot iterate over " .. t, 2)
+end
+
+-- range() as an Array (used when not directly in a for statement, or with a dynamic step)
+function Variant.range(a, b, c)
+	local start, stop, step = 0, a, 1
+	if b ~= nil then
+		start, stop = a, b
+	end
+	if c ~= nil then
+		step = c
+	end
+	local out = {}
+	local n = 0
+	if step > 0 then
+		local i = start
+		while i < stop do
+			out[n] = i
+			n += 1
+			i += step
+		end
+	elseif step < 0 then
+		local i = start
+		while i > stop do
+			out[n] = i
+			n += 1
+			i += step
+		end
+	end
+	out.n = n
+	return Array.wrap(out)
+end
+
+---------------------------------------------------------------------------------------------
+-- Value-type component access
+---------------------------------------------------------------------------------------------
+local vcreate = vector.create
+
+-- `base.field = value` where base may be an immutable value type: returns the new base.
+function Variant.setf(base, field, value)
+	local t = type(base)
+	if t == "vector" then
+		if field == "x" then
+			return vcreate(value, base.y, 0)
+		elseif field == "y" then
+			return vcreate(base.x, value, 0)
+		end
+		error("Vector2 has no component " .. tostring(field), 2)
+	elseif t == "table" then
+		local mt = getmetatable(base)
+		if mt == Color or mt == Rect2 or mt == Transform2D then
+			return mt.with(base, field, value)
+		end
+		Variant.setp(base, field, value)
+		return base
+	end
+	error("cannot set '" .. tostring(field) .. "' on " .. t, 2)
+end
+
+-- `base[index] = value` for vectors (rare): returns the new base
+function Variant.seti(base, index, value)
+	if type(base) == "vector" then
+		if index == 0 then
+			return vcreate(value, base.y, 0)
+		end
+		return vcreate(base.x, value, 0)
+	end
+	base[index] = value
+	return base
+end
+
+-- Read of a possibly-virtual component (Color.r8 / h / s / v).
+function Variant.getf(base, field)
+	if getmetatable(base) == Color then
+		local v = rawget(base, field)
+		if v ~= nil then
+			return v
+		end
+		return Color.component(base, field)
+	end
+	return Variant.getp(base, field)
+end
+
+-- Generic indexed read for receivers that might be strings or vectors.
+function Variant.idx(base, index)
+	local t = type(base)
+	if t == "string" then
+		local len = utf8.len(base) or 0
+		if index < 0 then
+			index = len + index
+		end
+		if index < 0 or index >= len then
+			return ""
+		end
+		local a = utf8.offset(base, index + 1)
+		local b = utf8.offset(base, index + 2)
+		if not a then
+			return ""
+		end
+		return string.sub(base, a, b and (b - 1) or #base)
+	elseif t == "vector" then
+		if index == 0 or index == -2 then
+			return base.x
+		elseif index == 1 or index == -1 then
+			return base.y
+		elseif index == 2 then
+			return base.z
+		end
+		return base.x
+	end
+	return base[index]
+end
+
+---------------------------------------------------------------------------------------------
+-- Property access with setters / virtual getters
+---------------------------------------------------------------------------------------------
+function Variant.setp(obj, name, value)
+	local setters = obj.__setters
+	if setters then
+		local f = setters[name]
+		if f then
+			f(obj, value)
+			return
+		end
+	end
+	obj[name] = value
+end
+
+function Variant.getp(obj, name)
+	local t = type(obj)
+	if t == "table" then
+		local getters = obj.__getters
+		if getters then
+			local f = getters[name]
+			if f then
+				return f(obj)
+			end
+		end
+		return obj[name]
+	elseif t == "vector" then
+		return obj[name]
+	elseif t == "nil" then
+		error("attempt to read property '" .. tostring(name) .. "' on a null value", 2)
+	end
+	error("cannot read property '" .. tostring(name) .. "' on " .. t, 2)
+end
+
+-- Member read that lazily creates declared signals (native signals are not instantiated
+-- until first used).
+function Variant.sig(obj, name)
+	local v = obj[name]
+	if v ~= nil then
+		return v
+	end
+	local signals = obj.__signals
+	if signals and signals[name] then
+		v = Signal.new(obj, name)
+		rawset(obj, name, v)
+		return v
+	end
+	return nil
+end
+
+---------------------------------------------------------------------------------------------
+-- Callables
+---------------------------------------------------------------------------------------------
+-- Bound method reference (`obj.method` used as a value)
+function Variant.callable(obj, method)
+	return Callable.new(obj, method)
+end
+
+Variant.call = Callable.invoke
+
+---------------------------------------------------------------------------------------------
+-- Types
+---------------------------------------------------------------------------------------------
+Variant.TYPE_NIL = 0
+Variant.TYPE_BOOL = 1
+Variant.TYPE_INT = 2
+Variant.TYPE_FLOAT = 3
+Variant.TYPE_STRING = 4
+Variant.TYPE_VECTOR2 = 5
+Variant.TYPE_VECTOR2I = 6
+Variant.TYPE_RECT2 = 7
+Variant.TYPE_RECT2I = 8
+Variant.TYPE_VECTOR3 = 9
+Variant.TYPE_VECTOR3I = 10
+Variant.TYPE_TRANSFORM2D = 11
+Variant.TYPE_COLOR = 20
+Variant.TYPE_STRING_NAME = 21
+Variant.TYPE_NODE_PATH = 22
+Variant.TYPE_RID = 23
+Variant.TYPE_OBJECT = 24
+Variant.TYPE_CALLABLE = 25
+Variant.TYPE_SIGNAL = 26
+Variant.TYPE_DICTIONARY = 27
+Variant.TYPE_ARRAY = 28
+Variant.TYPE_PACKED_BYTE_ARRAY = 29
+Variant.TYPE_PACKED_INT32_ARRAY = 30
+Variant.TYPE_PACKED_INT64_ARRAY = 31
+Variant.TYPE_PACKED_FLOAT32_ARRAY = 32
+Variant.TYPE_PACKED_FLOAT64_ARRAY = 33
+Variant.TYPE_PACKED_STRING_ARRAY = 34
+Variant.TYPE_PACKED_VECTOR2_ARRAY = 35
+Variant.TYPE_MAX = 39
+
+function Variant.typeof(x): number
+	local t = type(x)
+	if t == "nil" then
+		return 0
+	elseif t == "boolean" then
+		return 1
+	elseif t == "number" then
+		-- ints and floats are indistinguishable at runtime; integral values report as int
+		if x == floor(x) and x == x and math.abs(x) ~= math.huge then
+			return 2
+		end
+		return 3
+	elseif t == "string" then
+		return 4
+	elseif t == "vector" then
+		return 5
+	elseif t == "function" then
+		return 25
+	elseif t == "table" then
+		local mt = getmetatable(x)
+		if mt == Array then
+			return 28
+		elseif mt == Dictionary then
+			return 27
+		elseif mt == Color then
+			return 20
+		elseif mt == Rect2 then
+			return 7
+		elseif mt == Transform2D then
+			return 11
+		elseif mt == Callable then
+			return 25
+		elseif mt == Signal then
+			return 26
+		end
+		return 24
+	end
+	return 24
+end
+
+-- Builtin type tokens (G.String, G.int, ...) carry `__builtin`; classes are class tables.
+function Variant.is(x, T): boolean
+	if T == nil then
+		return false
+	end
+	local b = rawget(T, "__builtin")
+	if b then
+		local t = type(x)
+		if b == "String" or b == "StringName" or b == "NodePath" then
+			return t == "string"
+		elseif b == "int" then
+			return t == "number" and x == floor(x) and x ~= math.huge and x ~= -math.huge
+		elseif b == "float" then
+			return t == "number"
+		elseif b == "bool" then
+			return t == "boolean"
+		elseif b == "Vector2" or b == "Vector2i" then
+			return t == "vector"
+		elseif b == "Array" or string.sub(b, 1, 6) == "Packed" then
+			return getmetatable(x) == Array
+		elseif b == "Dictionary" then
+			return getmetatable(x) == Dictionary
+		elseif b == "Color" then
+			return getmetatable(x) == Color
+		elseif b == "Rect2" or b == "Rect2i" then
+			return getmetatable(x) == Rect2
+		elseif b == "Transform2D" then
+			return getmetatable(x) == Transform2D
+		elseif b == "Callable" then
+			return t == "function" or getmetatable(x) == Callable
+		elseif b == "Signal" then
+			return getmetatable(x) == Signal
+		end
+		return false
+	end
+	if type(x) ~= "table" or rawget(x, "_freed") then
+		return false
+	end
+	return Class.isInstance(x, T)
+end
+
+function Variant.as(x, T)
+	if x ~= nil and Variant.is(x, T) then
+		return x
+	end
+	local b = T and rawget(T, "__builtin")
+	if b then
+		-- value conversions (`x as int`, `x as String` ...)
+		if b == "int" then
+			return Types.trunc(tonumber(x) or 0)
+		elseif b == "float" then
+			return tonumber(x) or 0
+		elseif b == "String" then
+			return str(x)
+		elseif b == "bool" then
+			return truthy(x)
+		end
+	end
+	return nil
+end
+
+function Variant.is_instance_valid(x): boolean
+	return type(x) == "table" and rawget(x, "_freed") ~= true and rawget(x, "_id") ~= nil
+end
+
+---------------------------------------------------------------------------------------------
+-- Misc
+---------------------------------------------------------------------------------------------
+local function strhash(s: string): number
+	local h = 5381
+	for i = 1, #s do
+		h = (h * 33 + string.byte(s, i)) % 4294967296
+	end
+	return h
+end
+
+local function numhash(x: number): number
+	if x ~= x then
+		return 0x7fc00000
+	elseif x == math.huge then
+		return 0x7f800000
+	elseif x == -math.huge then
+		return 0xff800000
+	end
+	return floor(x * 1000003) % 4294967296
+end
+
+function Variant.hash(x): number
+	local t = type(x)
+	if t == "string" then
+		return strhash(x)
+	elseif t == "number" then
+		return numhash(x)
+	elseif t == "boolean" then
+		return x and 1 or 0
+	elseif t == "vector" then
+		return (numhash(x.x * 73) + numhash(x.y * 19)) % 4294967296
+	elseif t == "table" then
+		local mt = getmetatable(x)
+		if mt == Array then
+			return Array.hash(x)
+		elseif mt == Dictionary then
+			return Dictionary.methods.hash(x)
+		end
+		return rawget(x, "_id") or strhash(tostring(x))
+	end
+	return 0
+end
+
+function Variant.duplicate(x, deep: boolean?)
+	if type(x) == "table" then
+		local mt = getmetatable(x)
+		if mt == Array then
+			return Array.duplicate(x, deep)
+		elseif mt == Dictionary then
+			return Dictionary.methods.duplicate(x, deep)
+		end
+	end
+	return x
+end
+
+-- Randomness (shared generator; Godot seeds randomly at startup as well)
+local random = math.random
+
+function Variant.randf(): number
+	return random()
+end
+
+function Variant.randi(): number
+	return random(0, 2147483647) * 2 + random(0, 1)
+end
+
+function Variant.randi_range(a: number, b: number): number
+	if a > b then
+		a, b = b, a
+	end
+	return random(a, b)
+end
+
+function Variant.randf_range(a: number, b: number): number
+	return a + random() * (b - a)
+end
+
+function Variant.randfn(mean: number?, deviation: number?): number
+	local u1 = math.max(random(), 1e-12)
+	local u2 = random()
+	local z = math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * u2)
+	return (mean or 0) + z * (deviation or 1)
+end
+
+Array._inject(Variant)
+Dictionary._inject(Variant)
+Signal._inject(Variant)
+
+return Variant

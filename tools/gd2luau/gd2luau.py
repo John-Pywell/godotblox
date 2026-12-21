@@ -1,0 +1,2338 @@
+"""GDScript -> Luau transpiler.
+
+    python gd2luau.py [--port DIR] [--out DIR] [--only TEXT] [--api extension_api.json]
+
+Transpiles every `.gd` script of the port's Godot project (see ../project.py for what belongs
+to it). Output, in `<port>/generated/res` unless --out names another folder: one
+`<res path>.gd.luau` module per script (a `function(GD) ... return C end` factory),
+`_index.luau` (class_name -> path, autoloads) and `_report.json` (API usage, unresolved names,
+places that need review).  See ../../ARCHITECTURE.md for the runtime conventions.
+
+A port can change a script before it is parsed: a replacement file in its overlay folder, or
+the `patch_script(path, source) -> source` function of its hooks module.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import time
+from typing import Any, Dict, List, Optional
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import gdparser as P  # noqa: E402
+import godot_api  # noqa: E402
+import project  # noqa: E402
+from fsutil import write_text, write_if_changed  # noqa: E402
+from api import Api, norm_type, BUILTIN_TYPES, GDSCRIPT_FUNCS  # noqa: E402
+
+# ------------------------------------------------------------------------------------------
+# constants
+# ------------------------------------------------------------------------------------------
+LUA_KEYWORDS = {
+    "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "if", "in", "local", "nil", "not",
+    "or", "repeat", "return", "then", "true", "until", "while", "continue",
+}
+HELPERS = [
+    # (local name, GD field)
+    ("G", "G"), ("M", "M"), ("T", "truthy"), ("S", "Str"), ("V2", "V2"), ("A", "A"), ("D", "D"),
+    ("Color", "Color"), ("Rect2", "Rect2"), ("Transform2D", "Transform2D"),
+    ("add", "add"), ("mod", "mod"), ("has", "contains"), ("iter", "iter"), ("setp", "setp"), ("getp", "getp"),
+    ("sig", "sig"), ("setf", "setf"), ("getf", "getf"), ("seti", "seti"), ("idx", "idx"), ("toint", "toint"),
+    ("idiv", "idiv"), ("str", "str"), ("strf", "strf"), ("fmt", "fmt"), ("co", "co"), ("await", "await"),
+    ("callable", "callable"), ("isa", "is"), ("as_", "as"), ("len", "len"), ("call", "call"), ("mcall", "mcall"),
+]
+RESERVED_LOCALS = LUA_KEYWORDS | {h[0] for h in HELPERS} | {
+    "GD", "C", "self", "vector", "math", "string", "table", "bit32", "type", "typeof", "error", "select", "tostring",
+    "tonumber", "pairs", "ipairs", "next", "print", "rawget", "rawset", "setmetatable", "getmetatable", "unpack",
+    "coroutine", "os", "utf8", "buffer", "debug", "require", "game", "script", "workspace", "task", "pcall", "xpcall",
+    "assert", "_G", "_", "shared", "tick", "time", "wait", "delay", "spawn", "warn", "newproxy", "gcinfo",
+}
+
+P_OR, P_AND, P_CMP, P_CONCAT, P_ADD, P_MUL, P_UNARY, P_POW, P_ATOM, P_PREFIX = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+
+NUM = ("int", "float", "num")
+UNSET = "<unset>"
+
+VALUE_COMPONENTS = {
+    "Vector2": {"x": "float", "y": "float"},
+    "Color": {"r": "float", "g": "float", "b": "float", "a": "float", "r8": "int", "g8": "int", "b8": "int",
+              "a8": "int", "h": "float", "s": "float", "v": "float"},
+    "Rect2": {"position": "Vector2", "size": "Vector2", "end": "Vector2"},
+    "Transform2D": {"x": "Vector2", "y": "Vector2", "origin": "Vector2"},
+}
+COLOR_VIRTUAL = {"r8", "g8", "b8", "a8", "h", "s", "v"}
+UNKNOWN_COMPONENTS = {"x", "y", "r", "g", "b", "a", "origin", "r8", "g8", "b8", "a8", "h", "s", "v"}
+
+# builtin functions mapped straight to Luau when every argument is statically a number
+MATH_POLY = {  # polymorphic in Godot (accept vectors) -> only direct when args are numbers
+    "abs": "math.abs", "floor": "math.floor", "ceil": "math.ceil", "round": "math.round", "sign": "math.sign",
+    "min": "math.min", "max": "math.max",
+}
+MATH_DIRECT = {  # numeric-only signatures
+    "sqrt": "math.sqrt", "sin": "math.sin", "cos": "math.cos", "tan": "math.tan", "asin": "math.asin",
+    "acos": "math.acos", "atan": "math.atan", "atan2": "math.atan2", "exp": "math.exp", "pow": "math.pow",
+    "fmod": "math.fmod", "absf": "math.abs", "absi": "math.abs", "floorf": "math.floor", "ceilf": "math.ceil",
+    "roundf": "math.round", "floori": "math.floor", "ceili": "math.ceil", "roundi": "math.round",
+    "minf": "math.min", "maxf": "math.max", "mini": "math.min", "maxi": "math.max", "signf": "math.sign",
+    "signi": "math.sign", "deg_to_rad": "math.rad", "rad_to_deg": "math.deg", "sinh": "math.sinh",
+    "cosh": "math.cosh", "tanh": "math.tanh",
+}
+INT_FUNCS = {"floori", "ceili", "roundi", "absi", "mini", "maxi", "signi", "clampi", "wrapi", "posmod", "randi",
+             "randi_range", "len", "ord", "hash", "typeof", "int", "nearest_po2", "snappedi"}
+
+
+def join(a, b):
+    if a == UNSET:
+        return b
+    if b == UNSET:
+        return a
+    if a == b:
+        return a
+    if a == "nil":
+        return b
+    if b == "nil":
+        return a
+    if a in NUM and b in NUM:
+        return "num"
+    return None
+
+
+def lua_str(s: str) -> str:
+    out = ['"']
+    for ch in s:
+        o = ord(ch)
+        if ch == '"':
+            out.append('\\"')
+        elif ch == "\\":
+            out.append("\\\\")
+        elif ch == "\n":
+            out.append("\\n")
+        elif ch == "\r":
+            out.append("\\r")
+        elif ch == "\t":
+            out.append("\\t")
+        elif o < 32 or o == 127:
+            out.append("\\%03d" % o)
+        else:
+            out.append(ch)
+    out.append('"')
+    return "".join(out)
+
+
+def is_ident(s: str) -> bool:
+    return bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", s)) and s not in LUA_KEYWORDS
+
+
+def field(obj: str, name: str) -> str:
+    return f"{obj}.{name}" if is_ident(name) else f"{obj}[{lua_str(name)}]"
+
+
+class Ex:
+    __slots__ = ("c", "t", "p", "ns", "lit")
+
+    def __init__(self, c, t=None, p=P_PREFIX, ns=None, lit=None):
+        self.c = c      # code
+        self.t = t      # static type
+        self.p = p      # precedence
+        self.ns = ns    # namespace descriptor for class / type / singleton references
+        self.lit = lit  # python value of a literal (numbers / strings) when known
+
+
+def mcall(obj: str, name: str, al: str) -> str:
+    """Method call `obj:name(args)`; names that are Luau keywords go through GD.mcall."""
+    if is_ident(name):
+        return f"{obj}:{name}({al})"
+    if obj == "self":
+        return f"self[{lua_str(name)}](self{', ' + al if al else ''})"
+    return f"mcall({obj}, {lua_str(name)}{', ' + al if al else ''})"
+
+
+def wrap(ex: Ex, minp: int) -> str:
+    return ex.c if ex.p >= minp else "(" + ex.c + ")"
+
+
+def pre(ex: Ex) -> str:
+    return ex.c if ex.p == P_PREFIX else "(" + ex.c + ")"
+
+
+# ------------------------------------------------------------------------------------------
+# program model
+# ------------------------------------------------------------------------------------------
+class Member:
+    __slots__ = ("kind", "name", "decl", "owner", "type", "extra", "ret", "coroutine")
+
+    def __init__(self, kind, name, decl, owner, type=None, extra=None):
+        self.kind = kind    # var const enum enumval signal func
+        self.name = name
+        self.decl = decl
+        self.owner = owner
+        self.type = type    # hard type
+        self.extra = extra
+        self.ret = None
+        self.coroutine = False
+
+
+class ScriptClass:
+    def __init__(self, path, ast: P.ClassDecl):
+        self.path = path            # res://...
+        self.ast = ast
+        self.name = ast.name
+        self.extends = ast.extends
+        self.parent: Optional[ScriptClass] = None
+        self.native_base = "RefCounted"
+        self.members: Dict[str, Member] = {}
+        self.children: List[ScriptClass] = []
+
+    @property
+    def tname(self):
+        return self.name or self.path
+
+
+class Local:
+    __slots__ = ("name", "lua", "type", "decl", "hard")
+
+    def __init__(self, name, lua, type, decl, hard):
+        self.name, self.lua, self.type, self.decl, self.hard = name, lua, type, decl, hard
+
+
+class Program:
+    def __init__(self, root, api: Api):
+        self.root = root
+        self.api = api
+        self.by_path: Dict[str, ScriptClass] = {}
+        self.class_names: Dict[str, ScriptClass] = {}
+        self.autoloads: Dict[str, Optional[str]] = {}       # name -> script res path (or None)
+        self.autoload_order: List[tuple] = []
+        self.soft: Dict[int, Any] = {}
+        self.acc: Dict[int, Any] = {}
+        self.vars_by_name: Dict[str, List[Member]] = {}
+        self.funcs_by_name: Dict[str, List[Member]] = {}
+        self.script_signals: set = set()
+        self.native_signal_names: set = set()
+        self.native_prop_names: set = set()
+        self.native_method_names: set = set()
+        self.prop_type_by_name: Dict[str, Any] = {}
+        self.setp_names: set = set()
+        self.getp_names: set = set()
+        self.m_names: set = set()
+        self.report: Dict[str, Any] = {}
+        self.overrides: Dict[str, str] = {}
+        self.decisions: Dict[str, str] = {}
+        self.final = False
+
+    # -------------------------------------------------------------------------- loading
+    def add_script(self, res_path: str, src: str):
+        ast = P.parse(src, res_path)
+        sc = ScriptClass(res_path, ast)
+        self.by_path[res_path] = sc
+        if sc.name:
+            self.class_names[sc.name] = sc
+        return sc
+
+    def link(self):
+        api = self.api
+        for sc in self.by_path.values():
+            ext = sc.extends
+            if ext is None:
+                sc.native_base = "RefCounted"
+            elif ext.startswith("res://"):
+                sc.parent = self.by_path.get(ext)
+                if sc.parent is None:
+                    raise SystemExit(f"{sc.path}: extends unknown script {ext}")
+            elif ext in self.class_names:
+                sc.parent = self.class_names[ext]
+            elif api.is_class(ext):
+                sc.native_base = ext
+            else:
+                raise SystemExit(f"{sc.path}: extends unknown class {ext}")
+        for sc in self.by_path.values():
+            c, seen = sc, set()
+            while c.parent is not None:
+                if id(c) in seen:
+                    raise SystemExit(f"{sc.path}: cyclic inheritance")
+                seen.add(id(c))
+                c = c.parent
+            sc.native_base = c.native_base
+            if sc.parent:
+                sc.parent.children.append(sc)
+        for sc in self.by_path.values():
+            self.collect_members(sc)
+        for sc in self.by_path.values():
+            for m in sc.members.values():
+                if m.kind == "var":
+                    self.vars_by_name.setdefault(m.name, []).append(m)
+                elif m.kind == "func":
+                    self.funcs_by_name.setdefault(m.name, []).append(m)
+                elif m.kind == "signal":
+                    self.script_signals.add(m.name)
+        # method names needing dynamic dispatch (receivers that may be strings / vectors / callables)
+        for b in ("String", "StringName", "Vector2", "Vector2i", "Callable", "NodePath"):
+            self.m_names.update(api.builtins[b].methods.keys())
+
+    def collect_members(self, sc: ScriptClass):
+        for d in sc.ast.members:
+            if isinstance(d, P.VarDecl):
+                m = Member("var", d.name, d, sc, self.decl_type(d.type))
+                sc.members[d.name] = m
+            elif isinstance(d, P.ConstDecl):
+                m = Member("const", d.name, d, sc, self.decl_type(d.type))
+                sc.members[d.name] = m
+            elif isinstance(d, P.SignalDecl):
+                sc.members[d.name] = Member("signal", d.name, d, sc)
+            elif isinstance(d, P.FuncDecl):
+                m = Member("func", d.name, d, sc)
+                m.ret = self.decl_type(d.rettype)
+                m.coroutine = d.is_coroutine
+                sc.members[d.name] = m
+            elif isinstance(d, P.EnumDecl):
+                values = {}
+                nxt = 0
+                ok = True
+                for name, expr in d.items:
+                    if expr is None:
+                        v = nxt
+                    elif isinstance(expr, P.Num) and not expr.is_float:
+                        v = int(expr.text, 0)
+                    else:
+                        ok = False
+                        v = None
+                    values[name] = v
+                    if v is not None and isinstance(v, int):
+                        nxt = v + 1
+                if d.name:
+                    sc.members[d.name] = Member("enum", d.name, d, sc, "Dictionary", values if ok else None)
+                else:
+                    for k, v in values.items():
+                        sc.members[k] = Member("enumval", k, d, sc, None if not ok else "int", v)
+
+    def decl_type(self, t: Optional[P.TypeRef]):
+        if t is None:
+            return None
+        return norm_type(t.name)
+
+    def setup_native_sets(self, used_classes: set, engine_api: Optional[dict]):
+        api = self.api
+        expanded = set()
+        for name in used_classes:
+            for c in api.chain(name):
+                expanded.add(c.name)
+        self.used_native = expanded
+        by_name: Dict[str, set] = {}
+        for cname in sorted(expanded):
+            c = api.classes[cname]
+            for pn, (pt, _s, _g) in c.props.items():
+                self.native_prop_names.add(pn)
+                by_name.setdefault(pn, set()).add(pt)
+            for sn in c.signals:
+                self.native_signal_names.add(sn)
+            for mn in c.methods:
+                self.native_method_names.add(mn)
+        for pn, ts in by_name.items():
+            if len(ts) == 1 and pn not in self.vars_by_name:
+                self.prop_type_by_name[pn] = next(iter(ts))
+        if engine_api:
+            self.setp_names = set(engine_api["setters"])
+            self.getp_names = set(engine_api["getters"])
+        else:
+            self.setp_names = set(self.native_prop_names)
+            # A component write (transform.origin.y) first reads the virtual property.
+            self.getp_names = set()
+            engine = os.path.join(os.path.dirname(__file__), "..", "..", "src", "engine")
+            for directory, _, files in os.walk(engine):
+                for filename in files:
+                    if filename.endswith(".luau"):
+                        with open(os.path.join(directory, filename), encoding="utf-8") as f:
+                            self.getp_names.update(re.findall(r'Class\.vprop\(\w+,\s*"([\w]+)"', f.read()))
+
+    # -------------------------------------------------------------------------- lookups
+    def find_member(self, sc: Optional[ScriptClass], name) -> Optional[Member]:
+        while sc is not None:
+            m = sc.members.get(name)
+            if m is not None:
+                return m
+            sc = sc.parent
+        return None
+
+    def script_of(self, t) -> Optional[ScriptClass]:
+        if not t:
+            return None
+        return self.class_names.get(t) or self.by_path.get(t)
+
+    def native_of(self, t) -> Optional[str]:
+        sc = self.script_of(t)
+        if sc:
+            return sc.native_base
+        if t and self.api.is_class(t):
+            return t
+        return None
+
+    def is_object_type(self, t) -> bool:
+        return bool(t) and (self.script_of(t) is not None or self.api.is_class(t))
+
+    # -------------------------------------------------------------------------- soft types
+    def note(self, decl, t):
+        k = id(decl)
+        self.acc[k] = join(self.acc.get(k, UNSET), t)
+
+    def note_by_name(self, name, t):
+        for m in self.vars_by_name.get(name, ()):
+            if m.type is None:
+                self.note(m.decl, t)
+
+    def soft_type(self, decl):
+        t = self.soft.get(id(decl), UNSET)
+        if t == UNSET or t == "nil":
+            return None
+        return t
+
+    def member_type(self, m: Member):
+        if m.type is not None:
+            return m.type
+        if m.kind in ("var", "const"):
+            return self.soft_type(m.decl)
+        return None
+
+    def func_ret(self, m: Member):
+        if m.ret is not None or m.decl.rettype is not None:
+            return m.ret
+        if m.coroutine:
+            return None
+        return self.soft_type(m.decl)
+
+    def rep(self, category, key, where=None):
+        if not self.final:
+            return
+        d = self.report.setdefault(category, {})
+        lst = d.setdefault(key, [])
+        if where and len(lst) < 12:
+            lst.append(where)
+
+
+# ------------------------------------------------------------------------------------------
+# emitter
+# ------------------------------------------------------------------------------------------
+class Emitter:
+    def __init__(self, prog: Program, cls: ScriptClass):
+        self.prog = prog
+        self.api = prog.api
+        self.cls = cls
+        self.out: List[str] = []
+        self.ind = 0
+        self.scopes: List[Dict[str, Local]] = []
+        self.func_stack: List[Any] = []
+        self.tmp = 0
+        self.in_class_level = False
+
+    # ---------------------------------------------------------------------- utilities
+    def line(self, s=""):
+        self.out.append("\t" * self.ind + s if s else "")
+
+    def where(self, node) -> str:
+        return f"{self.cls.path}:{getattr(node, 'line', 0)}"
+
+    def rep(self, cat, key, node=None):
+        self.prog.rep(cat, key, self.where(node) if node is not None else None)
+
+    def new_tmp(self) -> str:
+        self.tmp += 1
+        return f"_t{self.tmp}"
+
+    def push_scope(self):
+        self.scopes.append({})
+
+    def pop_scope(self):
+        self.scopes.pop()
+
+    def declare(self, name, type=None, decl=None, hard=False) -> Local:
+        lua = name + "_" if name in RESERVED_LOCALS else name
+        loc = Local(name, lua, type, decl, hard)
+        self.scopes[-1][name] = loc
+        return loc
+
+    def lookup_local(self, name) -> Optional[Local]:
+        for s in reversed(self.scopes):
+            loc = s.get(name)
+            if loc is not None:
+                return loc
+        return None
+
+    def local_type(self, loc: Local):
+        if loc.hard:
+            return loc.type
+        if loc.decl is not None:
+            return self.prog.soft_type(loc.decl)
+        return None
+
+    # ---------------------------------------------------------------------- class
+    def emit_class(self) -> str:
+        cls, prog = self.cls, self.prog
+        ast = cls.ast
+        L = self.line
+        L("--!nonstrict")
+        L(f"-- {cls.path}  (generated by tools/gd2luau; do not edit)")
+        L("return function(GD)")
+        names = ", ".join(h[0] for h in HELPERS)
+        fields = ", ".join("GD." + h[1] for h in HELPERS)
+        L(f"local {names} = {fields}")
+        ext = cls.extends if cls.extends else "RefCounted"
+        L(f"local C = GD.class({lua_str(cls.path)}, {lua_str(cls.name) if cls.name else 'nil'}, {lua_str(ext)})")
+
+        var_decls = [d for d in ast.members if isinstance(d, P.VarDecl)]
+        if var_decls:
+            L("GD.members(C, {" + ", ".join(lua_str(d.name) for d in var_decls) + "})")
+        exports = [d for d in var_decls if d.export]
+        if exports:
+            items = []
+            for d in exports:
+                tn = d.type.name if d.type else ""
+                flag = 0
+                if d.type:
+                    base = d.type.name
+                    if base == "Array" and d.type.args:
+                        if self.is_node_type(d.type.args[0].name):
+                            flag = 2
+                    elif self.is_node_type(base):
+                        flag = 1
+                items.append("{" + lua_str(d.name) + ", " + lua_str(tn) + (f", {flag}" if flag else "") + "}")
+            L("GD.exports(C, {" + ", ".join(items) + "})")
+        sigs = [d for d in ast.members if isinstance(d, P.SignalDecl)]
+        if sigs:
+            L("GD.signals(C, {" + ", ".join(lua_str(d.name) for d in sigs) + "})")
+
+        # constants, enums, immutable defaults (class level: no `self`)
+        self.in_class_level = True
+        self.push_scope()
+        init_items = []     # (decl) needing per-instance initialisation
+        onready_items = []
+        for d in ast.members:
+            if isinstance(d, P.ConstDecl):
+                ex = self.e(d.value)
+                m = cls.members[d.name]
+                if m.type is None:
+                    prog.note(d, ex.t)
+                L(f"{field('C', d.name)} = {ex.c}")
+            elif isinstance(d, P.EnumDecl):
+                pairs = []
+                nxt, nxt_code = 0, None
+                for name, expr in d.items:
+                    if expr is not None:
+                        ex = self.e(expr)
+                        code = ex.c
+                        val = ex.lit if isinstance(ex.lit, int) and not isinstance(ex.lit, bool) else None
+                    elif nxt is not None:
+                        code, val = str(nxt), nxt
+                    else:
+                        code, val = f"{nxt_code} + 1", None
+                    pairs.append((name, code))
+                    if val is not None:
+                        nxt, nxt_code = val + 1, None
+                    else:
+                        nxt, nxt_code = None, f"({code})"
+                if d.name:
+                    flat = ", ".join(f"{lua_str(k)}, {v}" for k, v in pairs)
+                    L(f"{field('C', d.name)} = D({len(pairs)}, {{{flat}}})")
+                else:
+                    for k, v in pairs:
+                        L(f"{field('C', k)} = {v}")
+            elif isinstance(d, P.VarDecl):
+                m = cls.members[d.name]
+                if d.onready:
+                    onready_items.append(d)
+                    continue
+                if d.value is None:
+                    if m.type is None:
+                        prog.note(d, "nil")
+                        continue
+                    dflt, mutable = self.type_default(d.type)
+                    if dflt is None:
+                        continue
+                    if mutable:
+                        init_items.append(d)
+                    else:
+                        L(f"{field('C', d.name)} = {dflt}")
+                    continue
+                if self.is_const_pure(d.value):
+                    ex = self.e(d.value)
+                    if m.type is None:
+                        prog.note(d, ex.t)
+                    if not isinstance(d.value, P.Null):
+                        L(f"{field('C', d.name)} = {self.coerce(ex, m.type)}")
+                else:
+                    init_items.append(d)
+        self.pop_scope()
+        self.in_class_level = False
+
+        for label, items in (("__init", init_items), ("__onready", onready_items)):
+            if not items:
+                continue
+            L(f"function C.{label}(self)")
+            self.ind += 1
+            self.push_scope()
+            self.func_stack.append(None)
+            for d in items:
+                m = cls.members[d.name]
+                if d.value is None:
+                    if m.type is None:
+                        prog.note(d, "nil")
+                        continue
+                    dflt, _mutable = self.type_default(d.type)
+                    if dflt is not None:
+                        L(f"{field('self', d.name)} = {dflt}")
+                    continue
+                ex = self.e(d.value)
+                if m.type is None:
+                    prog.note(d, ex.t)
+                L(f"{field('self', d.name)} = {self.coerce(ex, m.type)}")
+            self.func_stack.pop()
+            self.pop_scope()
+            self.ind -= 1
+            L("end")
+
+        for d in ast.members:
+            if isinstance(d, P.FuncDecl):
+                self.emit_func(d)
+        L("return C")
+        L("end")
+        return "\n".join(self.out) + "\n"
+
+    def is_node_type(self, tname) -> bool:
+        prog = self.prog
+        sc = prog.script_of(tname)
+        native = sc.native_base if sc else tname
+        return prog.api.is_class(native) and prog.api.inherits(native, "Node")
+
+    def type_default(self, t: P.TypeRef):
+        """(code, is_mutable) for the implicit default of a typed variable without initialiser."""
+        n = t.name
+        if n in ("int", "float"):
+            return "0", False
+        if n == "bool":
+            return "false", False
+        if n in ("String", "StringName", "NodePath"):
+            return '""', False
+        if n in ("Vector2", "Vector2i"):
+            return "V2.ZERO", False
+        if n == "Color":
+            return "Color.new(0, 0, 0, 1)", False
+        if n in ("Rect2", "Rect2i"):
+            return "Rect2.new()", False
+        if n == "Transform2D":
+            return "Transform2D.IDENTITY", False
+        if n == "Array" or (n.startswith("Packed") and n.endswith("Array")):
+            return "A({n = 0})", True
+        if n == "Dictionary":
+            return "D(0, {})", True
+        if self.is_enum_type(n):
+            return "0", False  # Godot defaults an enum-typed variable to 0
+        return None, False
+
+    def is_enum_type(self, n: str) -> bool:
+        """Whether a type name denotes an enum: own/inherited script enum, native or global enum, or Class.Enum."""
+        if "." in n:
+            owner, en = n.rsplit(".", 1)
+            sc = self.prog.script_of(owner)
+            if sc is not None:
+                m = self.prog.find_member(sc, en)
+                return m is not None and m.kind == "enum"
+            if self.api.is_class(owner):
+                return self.api.find_enum(owner, en) is not None
+            return False
+        m = self.prog.find_member(self.cls, n)
+        if m is not None:
+            return m.kind == "enum"
+        if self.cls is not None and self.api.find_enum(self.cls.native_base, n) is not None:
+            return True
+        return n in self.api.global_enums
+
+    def is_const_pure(self, n) -> bool:
+        """Expression usable as an immutable class-level default (no self, no mutable containers)."""
+        if isinstance(n, (P.Num, P.Str, P.Bool, P.Null)):
+            return True
+        if isinstance(n, P.Unary) and n.op in ("-", "not", "~"):
+            return self.is_const_pure(n.operand)
+        if isinstance(n, P.Binary) and n.op in ("+", "-", "*", "/", "%", "<<", ">>", "|", "&", "^", "**"):
+            return self.is_const_pure(n.left) and self.is_const_pure(n.right)
+        if isinstance(n, P.Call) and isinstance(n.func, P.Name) and n.func.id in (
+                "Vector2", "Vector2i", "Color", "Rect2", "Rect2i", "Color8", "deg_to_rad", "rad_to_deg", "sqrt",
+                "int", "float", "pow"):
+            return all(self.is_const_pure(a) for a in n.args)
+        if isinstance(n, P.Attr) and isinstance(n.obj, P.Name) and n.obj.id in ("Vector2", "Vector2i", "Color"):
+            return True
+        if isinstance(n, P.Attr) and isinstance(n.obj, P.Name):
+            # NativeClass.CONSTANT / ScriptClass.CONST enum values
+            if self.api.is_class(n.obj.id) and self.api.find_const(n.obj.id, n.name) is not None:
+                return True
+        if isinstance(n, P.Name):
+            if n.id in ("PI", "TAU", "INF", "NAN") or n.id in self.api.global_consts:
+                return True
+            m = self.prog.find_member(self.cls, n.id)
+            if m is not None and m.kind in ("const", "enumval"):
+                return m.kind == "enumval" or self.is_const_pure(m.decl.value)
+            if m is None and self.api.find_const(self.cls.native_base, n.id) is not None:
+                return True
+        return False
+
+    def coerce(self, ex: Ex, hard_type) -> str:
+        """Value conversion on assignment to a statically typed target."""
+        if hard_type == "int" and ex.t != "int":
+            if isinstance(ex.lit, (int, float)) and not isinstance(ex.lit, bool):
+                return str(int(ex.lit))
+            return f"toint({ex.c})"
+        return ex.c
+
+    # ---------------------------------------------------------------------- functions
+    def emit_func(self, f: P.FuncDecl):
+        cls, prog = self.cls, self.prog
+        m = cls.members[f.name]
+        self.push_scope()
+        self.tmp = 0
+        params = ["self"]
+        pre_lines = []
+        for p in f.params:
+            pt = prog.decl_type(p.type)
+            loc = self.declare(p.name, pt, p, hard=pt is not None)
+            params.append(loc.lua)
+        if is_ident(f.name):
+            self.line(f"function C.{f.name}({', '.join(params)})")
+        else:
+            self.line(f"C[{lua_str(f.name)}] = function({', '.join(params)})")
+        self.ind += 1
+        self.func_stack.append(f)
+        self.emit_param_prologue(f.params)
+        if f.is_coroutine:
+            self.line("return co(function()")
+            self.ind += 1
+        self.block(f.body, new_scope=False)
+        if f.is_coroutine:
+            self.ind -= 1
+            self.line("end)")
+        self.func_stack.pop()
+        self.ind -= 1
+        self.line("end")
+        self.pop_scope()
+        _ = pre_lines, m
+
+    def emit_param_prologue(self, params):
+        prog = self.prog
+        for p in params:
+            loc = self.lookup_local(p.name)
+            if p.default is not None:
+                ex = self.e(p.default)
+                if loc.type is None and p.infer:
+                    loc.type, loc.hard = ex.t, ex.t is not None
+                self.line(f"if {loc.lua} == nil then {loc.lua} = {self.coerce(ex, loc.type if loc.hard else None)} end")
+            if loc.hard and loc.type == "int":
+                self.line(f"{loc.lua} = toint({loc.lua})")
+        _ = prog
+
+    # ---------------------------------------------------------------------- statements
+    def block(self, stmts, new_scope=True):
+        if new_scope:
+            self.push_scope()
+        n = len(stmts)
+        for i, s in enumerate(stmts):
+            self.stmt(s, last=(i == n - 1))
+        if new_scope:
+            self.pop_scope()
+
+    def stmt(self, s, last=True):
+        L = self.line
+        prog = self.prog
+        if isinstance(s, P.ExprStmt):
+            e = s.expr
+            if isinstance(e, P.Str):
+                return  # docstring
+            if isinstance(e, (P.Num, P.Bool, P.Null, P.Name, P.SelfExpr)):
+                return
+            ex = self.e(e)
+            if self.is_call_code(e, ex):
+                c = ex.c
+                if c.startswith("("):
+                    c = ";" + c
+                L(c)
+            else:
+                L(f"local _ = {ex.c}")
+        elif isinstance(s, P.VarStmt):
+            hard_t = prog.decl_type(s.type)
+            if s.value is not None:
+                ex = self.e(s.value)
+                if hard_t is None and s.infer:
+                    hard_t = ex.t
+                code = self.coerce(ex, hard_t)
+                loc = self.declare(s.name, hard_t, s, hard=hard_t is not None)
+                if not loc.hard:
+                    prog.note(s, ex.t)
+                L(f"local {loc.lua} = {code}")
+            else:
+                loc = self.declare(s.name, hard_t, s, hard=hard_t is not None)
+                dflt = None
+                if s.type is not None:
+                    dflt, _m = self.type_default(s.type)
+                else:
+                    prog.note(s, "nil")
+                L(f"local {loc.lua}" + (f" = {dflt}" if dflt else ""))
+        elif isinstance(s, P.Assign):
+            self.assign(s)
+        elif isinstance(s, P.If):
+            first = True
+            for cond, body in s.branches:
+                c = self.cond(cond)
+                L(("if " if first else "elseif ") + c + " then")
+                first = False
+                self.ind += 1
+                self.block(body)
+                self.ind -= 1
+            if s.orelse is not None:
+                L("else")
+                self.ind += 1
+                self.block(s.orelse)
+                self.ind -= 1
+            L("end")
+        elif isinstance(s, P.While):
+            L(f"while {self.cond(s.cond)} do")
+            self.ind += 1
+            self.block(s.body)
+            self.ind -= 1
+            L("end")
+        elif isinstance(s, P.For):
+            self.for_stmt(s)
+        elif isinstance(s, P.Match):
+            self.match_stmt(s)
+        elif isinstance(s, P.Return):
+            f = self.func_stack[-1] if self.func_stack else None
+            code = "return"
+            if s.value is not None:
+                ex = self.e(s.value)
+                rett = None
+                if isinstance(f, P.FuncDecl):
+                    m = self.cls.members.get(f.name)
+                    if m is not None and m.decl is f:
+                        rett = m.ret
+                        if m.ret is None and f.rettype is None and not f.is_coroutine:
+                            self.note_return(f, ex.t)
+                code = "return " + self.coerce(ex, rett)
+            else:
+                if isinstance(f, P.FuncDecl) and f.rettype is None and not f.is_coroutine:
+                    self.note_return(f, "nil")
+            L(code if last else f"do {code} end")
+        elif isinstance(s, P.Break):
+            L("break" if last else "do break end")
+        elif isinstance(s, P.Continue):
+            L("continue" if last else "do continue end")
+        elif isinstance(s, (P.Pass, P.Assert)):
+            pass
+        else:
+            raise SystemExit(f"{self.where(s)}: unsupported statement {type(s).__name__}")
+
+    def note_return(self, f, t):
+        prog = self.prog
+        prog.note(f, t)
+        # propagate to overridden definitions in ancestors so that base-typed calls stay sound
+        c = self.cls.parent
+        while c is not None:
+            m = c.members.get(f.name)
+            if m is not None and m.kind == "func":
+                prog.note(m.decl, t)
+            c = c.parent
+
+    def is_call_code(self, node, ex: Ex) -> bool:
+        if isinstance(node, (P.Call, P.Await)):
+            return ex.p == P_PREFIX and ex.c.endswith(")")
+        return False
+
+    def cond(self, node) -> str:
+        return self.truthy(self.e(node), P_OR)
+
+    def truthy(self, ex: Ex, minp=P_OR) -> str:
+        t = ex.t
+        if t == "bool":
+            return wrap(ex, minp)
+        # Inferred scalars can still be null, including before first assignment.
+        # T handles nil and only evaluates side-effecting expressions once.
+        return f"T({ex.c})"
+
+    def for_stmt(self, s: P.For):
+        L = self.line
+        it = s.iter
+        self.push_scope()
+        var_t = self.prog.decl_type(s.var_type)
+        header = None
+        if isinstance(it, P.Call) and isinstance(it.func, P.Name) and it.func.id == "range" and \
+                self.lookup_local("range") is None and 1 <= len(it.args) <= 3:
+            args = [self.e(a) for a in it.args]
+            loc = self.declare(s.var, "int", s, hard=True)
+            if len(args) == 1:
+                header = f"for {loc.lua} = 0, {self.minus1(args[0])} do"
+            elif len(args) == 2:
+                header = f"for {loc.lua} = {args[0].c}, {self.minus1(args[1])} do"
+            else:
+                step = args[2]
+                if isinstance(step.lit, (int, float)) and step.lit != 0:
+                    if step.lit > 0:
+                        header = f"for {loc.lua} = {args[0].c}, {self.minus1(args[1])}, {step.c} do"
+                    else:
+                        header = f"for {loc.lua} = {args[0].c}, {wrap(args[1], P_ADD)} + 1, {step.c} do"
+                else:
+                    header = f"for _, {loc.lua} in GD.range({args[0].c}, {args[1].c}, {step.c}) do"
+        else:
+            ex = self.e(it)
+            if ex.t in ("int", "float", "num"):
+                loc = self.declare(s.var, "int", s, hard=True)
+                header = f"for {loc.lua} = 0, {self.minus1(ex)} do"
+            else:
+                loc = self.declare(s.var, var_t, s, hard=var_t is not None)
+                if ex.t in ("Array", "Dictionary"):
+                    header = f"for _, {loc.lua} in {ex.c} do"
+                else:
+                    header = f"for _, {loc.lua} in iter({ex.c}) do"
+        L(header)
+        self.ind += 1
+        self.block(s.body)
+        self.ind -= 1
+        L("end")
+        self.pop_scope()
+
+    def minus1(self, ex: Ex) -> str:
+        if isinstance(ex.lit, int) and not isinstance(ex.lit, bool):
+            return str(ex.lit - 1)
+        return f"{wrap(ex, P_ADD)} - 1"
+
+    def match_stmt(self, s: P.Match):
+        L = self.line
+        ex = self.e(s.expr)
+        L("do")
+        self.ind += 1
+        subject = self.new_tmp()
+        L(f"local {subject} = {ex.c}")
+        first = True
+        has_default = False
+        for br in s.branches:
+            conds = []
+            binds = []
+            always = False
+            for pat in br.patterns:
+                if isinstance(pat, P.PatWildcard):
+                    always = True
+                elif isinstance(pat, P.PatBind):
+                    always = True
+                    binds.append(pat.name)
+                elif isinstance(pat, P.PatExpr):
+                    pex = self.e(pat.expr)
+                    conds.append(f"{subject} == {wrap(pex, P_CMP + 1)}")
+                else:
+                    raise SystemExit(f"{self.where(pat)}: unsupported match pattern {type(pat).__name__}")
+            self.push_scope()
+            guard = None
+            for b in binds:
+                self.declare(b, None, None)
+            if always and br.guard is None:
+                if first:
+                    L("do")
+                else:
+                    L("else")
+                has_default = True
+            else:
+                c = " or ".join(conds) if not always else "true"
+                if br.guard is not None:
+                    if binds:
+                        raise SystemExit(f"{self.where(br)}: match guard with bindings is not supported")
+                    guard = self.cond(br.guard)
+                    c = f"({c}) and {guard}" if c != "true" else guard
+                L(("if " if first else "elseif ") + c + " then")
+            self.ind += 1
+            for b in binds:
+                L(f"local {self.lookup_local(b).lua} = {subject}")
+            self.block(br.body, new_scope=False)
+            self.ind -= 1
+            self.pop_scope()
+            first = False
+            if has_default:
+                break
+        if not first:
+            L("end")
+        self.ind -= 1
+        L("end")
+
+    # ---------------------------------------------------------------------- assignment
+    def assign(self, s: P.Assign):
+        prog = self.prog
+        tmp_start = self.tmp
+        mark = len(self.out)
+        lv = self.resolve_lv(s.target, plain=(s.op == "="))
+        if s.op == "=":
+            value = self.e(s.value)
+        else:
+            cur = self.lv_read(lv)
+            rhs = self.e(s.value)
+            op = s.op[:-1]
+            # fast path: plain Luau compound assignment on raw storage with numeric / vector operands
+            if lv["kind"] in ("local", "raw") and op in ("+", "-", "*") and \
+                    cur.t in ("int", "float", "num", "Vector2") and rhs.t in ("int", "float", "num", "Vector2") and \
+                    not (lv.get("hard") == "int" and (cur.t != "int" or rhs.t != "int")):
+                self.note_lv(lv, self.binop_type(op, cur, rhs))
+                self.line(f"{lv['code']} {op}= {rhs.c}")
+                return
+            if lv["kind"] in ("local", "raw") and op == "+" and cur.t == "String":
+                self.note_lv(lv, "String")
+                self.line(f"{lv['code']} ..= {wrap(rhs, P_CONCAT)}")
+                return
+            value = self.binop(op, cur, rhs, s)
+        self.lv_write(lv, value, s)
+        if self.tmp != tmp_start:
+            # temporaries were introduced: keep them scoped
+            body = self.out[mark:]
+            del self.out[mark:]
+            self.line("do")
+            self.out.extend("\t" + ln for ln in body)
+            self.line("end")
+
+    def resolve_lv(self, node, plain=False) -> dict:
+        """Resolve an assignment target into a descriptor that can be read and written repeatedly.
+        `plain`: target of a simple `=` (sub-expressions are evaluated once, no temporaries needed)."""
+        if isinstance(node, P.Name):
+            name = node.id
+            loc = self.lookup_local(name)
+            if loc is not None:
+                return {"kind": "local", "code": loc.lua, "loc": loc, "type": self.local_type(loc),
+                        "hard": loc.type if loc.hard else None}
+            return self.self_member_lv(name, node)
+        if isinstance(node, P.Attr):
+            if isinstance(node.obj, P.SelfExpr):
+                return self.self_member_lv(node.name, node)
+            objex, objlv = self.resolve_obj(node.obj, plain)
+            return {"kind": "attr", "obj": objex, "objlv": objlv, "name": node.name, "node": node}
+        if isinstance(node, P.Index):
+            objex, objlv = self.resolve_obj(node.obj, plain)
+            ix = self.e(node.index)
+            if not plain and not self.is_simple(node.index):
+                ix = self.stable(ix)
+            return {"kind": "index", "obj": objex, "objlv": objlv, "index": ix, "node": node}
+        raise SystemExit(f"{self.where(node)}: cannot assign to {type(node).__name__}")
+
+    def resolve_obj(self, o, plain):
+        """Receiver of an attribute / index assignment: (expression, lvalue descriptor or None)."""
+        prog, cls = self.prog, self.cls
+        if isinstance(o, P.SelfExpr):
+            return Ex("self", cls.tname), None
+        if isinstance(o, P.Name):
+            if self.lookup_local(o.id) is None:
+                m = prog.find_member(cls, o.id)
+                if (m is None or m.kind != "var") and \
+                        (m is not None or self.api.find_prop(cls.native_base, o.id) is None):
+                    return self.e(o), None  # constant / global / namespace: never written back
+            lv = self.resolve_lv(o)
+            return self.lv_read(lv), lv
+        if isinstance(o, (P.Attr, P.Index)):
+            if isinstance(o, P.Attr) and not isinstance(o.obj, P.SelfExpr):
+                # namespace members (Class.CONST, Enum.X) are plain expressions
+                if self.ns_probe(o.obj):
+                    return self.e(o), None
+            lv = self.resolve_lv(o)
+            return self.lv_read(lv), lv
+        ex = self.e(o)
+        if plain:
+            return ex, None
+        return self.stable(ex), None
+
+    def ns_probe(self, o) -> bool:
+        """True when `o` is a bare name denoting a namespace (class, builtin type, singleton, enum)."""
+        if not isinstance(o, P.Name) or self.lookup_local(o.id) is not None:
+            return False
+        m = self.prog.find_member(self.cls, o.id)
+        if m is not None:
+            return m.kind == "enum"
+        name = o.id
+        if name in self.prog.autoloads:
+            return False
+        return name in self.prog.class_names or name in BUILTIN_TYPES or self.api.is_class(name)
+
+    def is_global_name(self, node) -> bool:
+        if not isinstance(node, P.Name):
+            return False
+        if self.lookup_local(node.id) is not None:
+            return False
+        if self.prog.find_member(self.cls, node.id) is not None:
+            return False
+        return node.id in self.prog.autoloads
+
+    def is_simple(self, node) -> bool:
+        if isinstance(node, (P.Num, P.Str, P.Bool, P.Null, P.SelfExpr)):
+            return True
+        if isinstance(node, P.Name):
+            return True
+        if isinstance(node, P.Attr):
+            return self.is_simple(node.obj)
+        if isinstance(node, P.Unary) and node.op == "-":
+            return self.is_simple(node.operand)
+        if isinstance(node, P.Binary) and node.op in ("+", "-", "*"):
+            return self.is_simple(node.left) and self.is_simple(node.right)
+        return False
+
+    def stable(self, ex: Ex) -> Ex:
+        """Bind an expression with possible side effects to a temporary."""
+        t = self.new_tmp()
+        self.line(f"local {t} = {ex.c}")
+        return Ex(t, ex.t)
+
+    def self_member_lv(self, name, node) -> dict:
+        prog, cls = self.prog, self.cls
+        m = prog.find_member(cls, name)
+        if m is not None:
+            if m.kind == "var":
+                return {"kind": "raw", "code": field("self", name), "member": m, "type": prog.member_type(m),
+                        "hard": m.type}
+            if m.kind == "const":
+                self.rep("assign_to_const", name, node)
+                return {"kind": "raw", "code": field("C", name), "member": None, "type": None, "hard": None}
+            raise SystemExit(f"{self.where(node)}: cannot assign to {m.kind} {name}")
+        p = self.api.find_prop(cls.native_base, name)
+        if p is not None:
+            self.rep("native_prop_write", f"{cls.native_base}.{name}", node)
+            return {"kind": "nprop", "obj": Ex("self", cls.tname), "name": name, "type": p[0], "hard": p[0]}
+        self.rep("unresolved_assign", name, node)
+        return {"kind": "raw", "code": field("self", name), "member": None, "type": None, "hard": None}
+
+    def lv_read(self, lv) -> Ex:
+        k = lv["kind"]
+        if k in ("local", "raw"):
+            return Ex(lv["code"], lv["type"])
+        if k == "nprop":
+            return self.attr_read(lv["obj"], lv["name"], None, self_access=True)
+        if k == "attr":
+            return self.attr_read(lv["obj"], lv["name"], lv["node"])
+        if k == "index":
+            return self.index_read(lv["obj"], lv["index"])
+        raise AssertionError(k)
+
+    def note_lv(self, lv, t):
+        prog = self.prog
+        k = lv["kind"]
+        if k == "local":
+            loc = lv["loc"]
+            if not loc.hard and loc.decl is not None:
+                prog.note(loc.decl, t)
+        elif k == "raw":
+            m = lv.get("member")
+            if m is not None and m.type is None:
+                prog.note(m.decl, t)
+
+    def lv_write(self, lv, value: Ex, node):
+        prog = self.prog
+        k = lv["kind"]
+        L = self.line
+        if k in ("local", "raw"):
+            self.note_lv(lv, value.t)
+            L(f"{lv['code']} = {self.coerce(value, lv.get('hard'))}")
+            return
+        if k == "nprop":
+            name = lv["name"]
+            v = self.coerce(value, lv.get("hard"))
+            if name in prog.setp_names:
+                L(f"setp(self, {lua_str(name)}, {v})")
+            else:
+                L(f"{field('self', name)} = {v}")
+            return
+        if k == "attr":
+            obj: Ex = lv["obj"]
+            name = lv["name"]
+            ot = obj.t
+            comp = None
+            if ot in VALUE_COMPONENTS:
+                if name in VALUE_COMPONENTS[ot]:
+                    comp = ot
+                else:
+                    self.rep("bad_component_write", f"{ot}.{name}", node)
+                    comp = ot
+            elif ot is None and name in UNKNOWN_COMPONENTS:
+                comp = "?"
+            if comp is not None:
+                if comp == "Vector2" and name == "x":
+                    new = Ex(f"vector.create({value.c}, {pre(obj)}.y, 0)", "Vector2")
+                elif comp == "Vector2" and name == "y":
+                    new = Ex(f"vector.create({pre(obj)}.x, {value.c}, 0)", "Vector2")
+                else:
+                    new = Ex(f"setf({obj.c}, {lua_str(name)}, {value.c})", ot)
+                objlv = lv["objlv"]
+                if objlv is not None:
+                    self.lv_write(objlv, new, node)
+                else:
+                    if comp == "?":
+                        L(new.c)
+                    else:
+                        self.rep("component_write_lost", f"{ot}.{name}", node)
+                        L(f"local _ = {new.c}")
+                return
+            # ordinary property write
+            if ot in ("Dictionary",):
+                L(f"{field(pre(obj), name)} = {value.c}")
+                return
+            sc = prog.script_of(ot)
+            hard = None
+            if sc is not None:
+                m = prog.find_member(sc, name)
+                if m is not None and m.kind == "var":
+                    if m.type is None:
+                        prog.note(m.decl, value.t)
+                    L(f"{field(pre(obj), name)} = {self.coerce(value, m.type)}")
+                    return
+            native = prog.native_of(ot)
+            if native is not None:
+                p = self.api.find_prop(native, name)
+                if p is not None:
+                    hard = p[0]
+                    self.rep("native_prop_write", f"{native}.{name}", node)
+            if hard is None and (native is None or self.api.find_prop(native, name) is None):
+                prog.note_by_name(name, value.t)
+                if name not in prog.vars_by_name and name not in prog.native_prop_names:
+                    self.rep("dyn_prop_write", name, node)
+            v = self.coerce(value, hard)
+            if name in prog.setp_names:
+                L(f"setp({obj.c}, {lua_str(name)}, {v})")
+            else:
+                L(f"{field(pre(obj), name)} = {v}")
+            return
+        if k == "index":
+            obj = lv["obj"]
+            ix: Ex = lv["index"]
+            if obj.t in ("Vector2", "String"):
+                new = Ex(f"seti({obj.c}, {ix.c}, {value.c})", obj.t)
+                if lv["objlv"] is not None:
+                    self.lv_write(lv["objlv"], new, node)
+                else:
+                    L(f"local _ = {new.c}")
+                return
+            L(f"{pre(obj)}[{ix.c}] = {value.c}")
+            return
+        raise AssertionError(k)
+
+    # ---------------------------------------------------------------------- expressions
+    def e(self, n) -> Ex:
+        m = getattr(self, "e_" + type(n).__name__, None)
+        if m is None:
+            raise SystemExit(f"{self.where(n)}: unsupported expression {type(n).__name__}")
+        return m(n)
+
+    def e_Num(self, n: P.Num) -> Ex:
+        text = n.text
+        neg = text.startswith("-")
+        body = text[1:] if neg else text
+        if n.is_float:
+            if body.startswith("."):
+                body = "0" + body
+            if body.endswith("."):
+                body += "0"
+            body = body.replace(".e", ".0e").replace(".E", ".0E")
+            val = float(body)
+            return Ex(("-" if neg else "") + body, "float", P_UNARY if neg else P_ATOM, lit=-val if neg else val)
+        val = int(body, 0)
+        if val >= 2 ** 53:
+            body = repr(float(val))
+        return Ex(("-" if neg else "") + body, "int", P_UNARY if neg else P_ATOM, lit=-val if neg else val)
+
+    def e_Str(self, n: P.Str) -> Ex:
+        return Ex(lua_str(n.value), "String", P_ATOM, lit=n.value)
+
+    def e_Bool(self, n: P.Bool) -> Ex:
+        return Ex("true" if n.value else "false", "bool", P_ATOM, lit=n.value)
+
+    def e_Null(self, n) -> Ex:
+        return Ex("nil", "nil", P_ATOM)
+
+    def e_SelfExpr(self, n) -> Ex:
+        return Ex("self", self.cls.tname)
+
+    def e_SuperExpr(self, n) -> Ex:
+        raise SystemExit(f"{self.where(n)}: bare 'super' is not supported")
+
+    def e_NodePath(self, n: P.NodePath) -> Ex:
+        self.rep("native_method", "Node.get_node")
+        return Ex(f"self:get_node({lua_str(n.path)})", "Node")
+
+    def e_Name(self, n: P.Name) -> Ex:
+        name = n.id
+        loc = self.lookup_local(name)
+        if loc is not None:
+            return Ex(loc.lua, self.local_type(loc))
+        r = self.self_member_read(name, n)
+        if r is not None:
+            return r
+        return self.global_name(name, n)
+
+    def self_member_read(self, name, node, explicit_self=False) -> Optional[Ex]:
+        prog, cls, api = self.prog, self.cls, self.api
+        m = prog.find_member(cls, name)
+        if m is not None:
+            if m.kind == "var":
+                if self.in_class_level:
+                    self.rep("member_in_class_level", name, node)
+                return Ex(field("self", name), prog.member_type(m))
+            if m.kind == "const":
+                lit = self.const_literal(m)
+                if lit is not None:
+                    return lit
+                return Ex(field("C", name), prog.member_type(m))
+            if m.kind == "enum":
+                return Ex(field("C", name), "Dictionary", ns=("enum", m.extra))
+            if m.kind == "enumval":
+                if m.extra is not None:
+                    return Ex(str(m.extra), "int", P_ATOM if m.extra >= 0 else P_UNARY, lit=m.extra)
+                return Ex(field("C", name), "int")
+            if m.kind == "signal":
+                return Ex(f"sig(self, {lua_str(name)})", "Signal")
+            if m.kind == "func":
+                return Ex(f"callable(self, {lua_str(name)})", "Callable")
+        native = cls.native_base
+        p = api.find_prop(native, name)
+        if p is not None:
+            return self.attr_read(Ex("self", cls.tname), name, node, self_access=True)
+        if api.find_signal(native, name):
+            self.rep("native_signal", f"{native}.{name}", node)
+            return Ex(f"sig(self, {lua_str(name)})", "Signal")
+        v = api.find_const(native, name)
+        if v is not None:
+            return Ex(f"{v}", "int", P_ATOM if v >= 0 else P_UNARY, lit=v)
+        en = api.find_enum(native, name)
+        if en is not None:
+            return Ex(f"G.{native}.{name}", "Dictionary", ns=("enum", en))
+        if api.find_method(native, name) is not None:
+            self.rep("native_method", f"{native}.{name}", node)
+            return Ex(f"callable(self, {lua_str(name)})", "Callable")
+        if explicit_self:
+            self.rep("unresolved_self_member", name, node)
+            return Ex(field("self", name), None)
+        return None
+
+    def const_literal(self, m: Member) -> Optional[Ex]:
+        v = m.decl.value
+        if isinstance(v, P.Num):
+            return self.e_Num(v)
+        if isinstance(v, P.Bool):
+            return self.e_Bool(v)
+        return None
+
+    def global_name(self, name, node) -> Ex:
+        prog, api = self.prog, self.api
+        if name in prog.autoloads:
+            path = prog.autoloads[name]
+            sc = prog.by_path.get(path) if path else None
+            self.rep("autoload_use", name)
+            return Ex(f"G.{name}", sc.tname if sc else None)
+        if name in prog.class_names:
+            return Ex(f"G.{name}", None, ns=("class", prog.class_names[name]))
+        if name in BUILTIN_TYPES:
+            return Ex(f"G.{name}", None, ns=("builtin", name))
+        if name in api.singletons:
+            self.rep("singleton", name, node)
+            return Ex(f"G.{name}", None, ns=("singleton", name))
+        if api.is_class(name):
+            self.rep("native_class_ref", name, node)
+            return Ex(f"G.{name}", None, ns=("native", name))
+        if name in api.global_consts:
+            v = api.global_consts[name]
+            return Ex(f"{v}", "int", P_ATOM if v >= 0 else P_UNARY, lit=v)
+        if name == "PI":
+            return Ex("math.pi", "float")
+        if name == "TAU":
+            return Ex("6.283185307179586", "float", P_ATOM, lit=6.283185307179586)
+        if name == "INF":
+            return Ex("math.huge", "float")
+        if name == "NAN":
+            return Ex("(0 / 0)", "float")
+        if name in api.utility or name in GDSCRIPT_FUNCS:
+            self.rep("global_func_ref", name, node)
+            return Ex(f"G.{name}", "Callable")
+        if name in api.global_enums:
+            return Ex(f"G.{name}", "Dictionary", ns=("enum", api.global_enums[name]))
+        self.rep("unresolved_name", name, node)
+        if name[:1].isupper():
+            return Ex(f"G.{name}", None, ns=("unknown", name))
+        return Ex(field("self", name), None)
+
+    # ---- attribute access
+    def e_Attr(self, n: P.Attr) -> Ex:
+        if isinstance(n.obj, P.SelfExpr):
+            r = self.self_member_read(n.name, n, explicit_self=True)
+            return r
+        if isinstance(n.obj, P.SuperExpr):
+            return Ex(field("C.__super", n.name), None)
+        obj = self.e(n.obj)
+        if obj.ns is not None:
+            return self.ns_attr(obj, n.name, n)
+        return self.attr_read(obj, n.name, n)
+
+    def ns_attr(self, obj: Ex, name, node) -> Ex:
+        prog, api = self.prog, self.api
+        kind = obj.ns[0]
+        if kind == "enum":
+            vals = obj.ns[1]
+            if vals is not None and name in vals and vals[name] is not None:
+                v = vals[name]
+                return Ex(f"{v}", "int", P_ATOM if v >= 0 else P_UNARY, lit=v)
+            return Ex(field(obj.c, name), None)
+        if kind == "builtin":
+            tname = obj.ns[1]
+            b = api.builtins.get(tname)
+            nt = norm_type(tname)
+            if tname in ("Vector2", "Vector2i"):
+                if b and name in b.consts:
+                    return Ex(f"V2.{name}", "Vector2")
+                return Ex(f"V2.{name}", None)
+            if tname == "Color":
+                return Ex(f"Color.{name}", "Color" if (b and name in b.consts) else None)
+            if tname in ("Rect2", "Rect2i"):
+                return Ex(f"Rect2.{name}", None)
+            if tname == "Transform2D":
+                return Ex(f"Transform2D.{name}", "Transform2D" if (b and name in b.consts) else None)
+            if tname in ("String", "StringName"):
+                return Ex(f"S.{name}", None)
+            self.rep("builtin_static", f"{tname}.{name}", node)
+            _ = nt
+            return Ex(f"G.{tname}.{name}", None)
+        if kind == "class":
+            sc: ScriptClass = obj.ns[1]
+            m = prog.find_member(sc, name)
+            if m is not None:
+                if m.kind == "const":
+                    lit = self.const_literal(m)
+                    if lit is not None:
+                        return lit
+                    return Ex(field(obj.c, name), prog.member_type(m))
+                if m.kind == "enum":
+                    return Ex(field(obj.c, name), "Dictionary", ns=("enum", m.extra))
+                if m.kind == "enumval" and m.extra is not None:
+                    return Ex(str(m.extra), "int", P_ATOM, lit=m.extra)
+                self.rep("static_script_member", f"{sc.tname}.{name}", node)
+                return Ex(field(obj.c, name), None)
+            v = api.find_const(sc.native_base, name)
+            if v is not None:
+                return Ex(f"{v}", "int", P_ATOM if v >= 0 else P_UNARY, lit=v)
+            if name == "new":
+                return Ex(f"{obj.c}.new", None)
+            self.rep("static_script_member", f"{sc.tname}.{name}", node)
+            return Ex(field(obj.c, name), None)
+        if kind == "native":
+            cname = obj.ns[1]
+            v = api.find_const(cname, name)
+            if v is not None:
+                return Ex(f"{v}", "int", P_ATOM if v >= 0 else P_UNARY, lit=v)
+            en = api.find_enum(cname, name)
+            if en is not None:
+                return Ex(f"{obj.c}.{name}", "Dictionary", ns=("enum", en))
+            self.rep("native_static", f"{cname}.{name}", node)
+            return Ex(field(obj.c, name), None)
+        if kind == "singleton":
+            sname = obj.ns[1]
+            cname = api.singletons[sname]
+            v = api.find_const(cname, name)
+            if v is not None:
+                return Ex(f"{v}", "int", P_ATOM if v >= 0 else P_UNARY, lit=v)
+            p = api.find_prop(cname, name)
+            self.rep("singleton_member", f"{sname}.{name}", node)
+            if p is not None:
+                return Ex(field(obj.c, name), p[0])
+            return Ex(field(obj.c, name), None)
+        self.rep("unknown_global_member", f"{obj.ns[1]}.{name}", node)
+        return Ex(field(obj.c, name), None)
+
+    def attr_read(self, obj: Ex, name, node, self_access=False) -> Ex:
+        """`obj.name` for an ordinary (non-namespace) receiver."""
+        prog, api = self.prog, self.api
+        ot = obj.t
+        o = pre(obj)
+        if ot in VALUE_COMPONENTS:
+            comps = VALUE_COMPONENTS[ot]
+            if name in comps:
+                if ot == "Color" and name in COLOR_VIRTUAL:
+                    return Ex(f"getf({obj.c}, {lua_str(name)})", comps[name])
+                return Ex(field(o, name), comps[name])
+            self.rep("bad_component_read", f"{ot}.{name}", node)
+            return Ex(field(o, name), None)
+        if ot == "Dictionary":
+            return Ex(field(o, name), None)
+        if ot == "String" or ot in NUM or ot == "bool" or ot == "Array":
+            self.rep("bad_attr_read", f"{ot}.{name}", node)
+            return Ex(field(o, name), None)
+        sc = prog.script_of(ot)
+        native = prog.native_of(ot)
+        if sc is not None:
+            m = prog.find_member(sc, name)
+            if m is not None:
+                if m.kind == "var":
+                    return Ex(field(o, name), prog.member_type(m))
+                if m.kind == "const":
+                    return Ex(field(o, name), prog.member_type(m))
+                if m.kind == "signal":
+                    return Ex(f"sig({obj.c}, {lua_str(name)})", "Signal")
+                if m.kind == "func":
+                    return Ex(f"callable({obj.c}, {lua_str(name)})", "Callable")
+                if m.kind == "enumval" and m.extra is not None:
+                    return Ex(str(m.extra), "int", P_ATOM, lit=m.extra)
+                return Ex(field(o, name), None)
+        if native is not None:
+            p = api.find_prop(native, name)
+            if p is not None:
+                self.rep("native_prop_read", f"{native}.{name}", node)
+                if name in prog.getp_names:
+                    return Ex(f"getp({obj.c}, {lua_str(name)})", p[0])
+                return Ex(field(o, name), p[0])
+            if api.find_signal(native, name):
+                self.rep("native_signal", f"{native}.{name}", node)
+                return Ex(f"sig({obj.c}, {lua_str(name)})", "Signal")
+            v = api.find_const(native, name)
+            if v is not None:
+                return Ex(f"{v}", "int", P_ATOM if v >= 0 else P_UNARY, lit=v)
+            if api.find_method(native, name) is not None:
+                self.rep("native_method", f"{native}.{name}", node)
+                return Ex(f"callable({obj.c}, {lua_str(name)})", "Callable")
+        # unknown receiver (or a member the static type does not declare)
+        if name in prog.getp_names:
+            return Ex(f"getp({obj.c}, {lua_str(name)})", prog.prop_type_by_name.get(name))
+        is_var = name in prog.vars_by_name or name in prog.native_prop_names
+        if not is_var:
+            if name in prog.script_signals or name in prog.native_signal_names:
+                self.rep("dyn_signal", name, node)
+                return Ex(f"sig({obj.c}, {lua_str(name)})", "Signal")
+            if name in prog.funcs_by_name or name in prog.native_method_names:
+                self.rep("dyn_method_ref", name, node)
+                return Ex(f"callable({obj.c}, {lua_str(name)})", "Callable")
+            if ot is None or self.prog.is_object_type(ot):
+                self.rep("dyn_prop_read", name, node)
+        elif name in prog.script_signals or name in prog.native_signal_names:
+            # both a property and a signal somewhere: resolve at runtime
+            return Ex(f"sig({obj.c}, {lua_str(name)})", None)
+        t = prog.prop_type_by_name.get(name)
+        if t is None and name in prog.vars_by_name and name not in prog.native_prop_names:
+            ts = {prog.member_type(m) for m in prog.vars_by_name[name]}
+            if len(ts) == 1:
+                t = next(iter(ts))
+        return Ex(field(o, name), t)
+
+    # ---- indexing
+    def e_Index(self, n: P.Index) -> Ex:
+        obj = self.e(n.obj)
+        ix = self.e(n.index)
+        return self.index_read(obj, ix)
+
+    def index_read(self, obj: Ex, ix: Ex) -> Ex:
+        if obj.t == "String":
+            return Ex(f"idx({obj.c}, {ix.c})", "String")
+        if obj.t in ("Vector2", "Vector2i"):
+            return Ex(f"idx({obj.c}, {ix.c})", "float")
+        # An untyped local can hold a string, including a save path. Luau
+        # string indexing with [0] silently returns nil and can stall a loop.
+        if obj.t in (None, "Variant", "StringName") and ix.t != "String":
+            return Ex(f"idx({obj.c}, {ix.c})", None)
+        return Ex(f"{pre(obj)}[{ix.c}]", None)
+
+    # ---- literals / containers
+    def e_ArrayLit(self, n: P.ArrayLit) -> Ex:
+        if not n.items:
+            return Ex("A({n = 0})", "Array")
+        items = [self.e(i).c for i in n.items]
+        first = items[0]
+        rest = items[1:]
+        body = f"[0] = {first}" + "".join(", " + r for r in rest) + f", n = {len(items)}"
+        return Ex("A({" + body + "})", "Array")
+
+    def e_DictLit(self, n: P.DictLit) -> Ex:
+        if not n.items:
+            return Ex("D(0, {})", "Dictionary")
+        parts = []
+        for k, v in n.items:
+            parts.append(self.e(k).c)
+            parts.append(self.e(v).c)
+        if len(parts) > 12:
+            ind = "\t" * (self.ind + 1)
+            rows = []
+            for i in range(0, len(parts), 2):
+                rows.append(f"{ind}{parts[i]}, {parts[i + 1]},")
+            return Ex(f"D({len(n.items)}, {{\n" + "\n".join(rows) + "\n" + "\t" * self.ind + "})", "Dictionary")
+        return Ex(f"D({len(n.items)}, {{{', '.join(parts)}}})", "Dictionary")
+
+    def e_Lambda(self, n: P.Lambda) -> Ex:
+        self.push_scope()
+        params = []
+        for p in n.params:
+            pt = self.prog.decl_type(p.type)
+            loc = self.declare(p.name, pt, p, hard=pt is not None)
+            params.append(loc.lua)
+        saved_out, saved_ind = self.out, self.ind
+        self.out = []
+        self.ind = saved_ind + 1
+        self.func_stack.append(n)
+        self.emit_param_prologue(n.params)
+        is_co = getattr(n, "is_coroutine", False)
+        if is_co:
+            self.line("return co(function()")
+            self.ind += 1
+        self.block(n.body, new_scope=False)
+        if is_co:
+            self.ind -= 1
+            self.line("end)")
+        self.func_stack.pop()
+        body = self.out
+        self.out, self.ind = saved_out, saved_ind
+        self.pop_scope()
+        code = f"function({', '.join(params)})\n" + "\n".join(body) + "\n" + "\t" * self.ind + "end"
+        return Ex(code, "Callable", P_ATOM)
+
+    def e_Await(self, n: P.Await) -> Ex:
+        ex = self.e(n.expr)
+        t = None
+        if isinstance(n.expr, P.Call):
+            t = self.call_ret_type_for_await(n.expr)
+        return Ex(f"await({ex.c})", t)
+
+    def call_ret_type_for_await(self, call: P.Call):
+        f = call.func
+        m = None
+        if isinstance(f, P.Name) and self.lookup_local(f.id) is None:
+            m = self.prog.find_member(self.cls, f.id)
+        if m is not None and m.kind == "func":
+            return m.ret
+        return None
+
+    def e_Ternary(self, n: P.Ternary) -> Ex:
+        c = self.cond(n.cond)
+        a = self.e(n.a)
+        b = self.e(n.b)
+        t = a.t if a.t == b.t else (join(a.t, b.t) if (a.t and b.t) else None)
+        if t == "nil":
+            t = None
+        return Ex(f"(if {c} then {a.c} else {b.c})", t)
+
+    def e_IsExpr(self, n: P.IsExpr) -> Ex:
+        ex = self.e(n.expr)
+        code = self.is_check(ex, n.type, n)
+        if n.negated:
+            return Ex(f"not {wrap(Ex(code, 'bool', P_CMP), P_UNARY)}", "bool", P_UNARY)
+        return Ex(code, "bool", P_CMP if " == " in code else P_PREFIX)
+
+    def type_token(self, tname, node) -> str:
+        prog = self.prog
+        if tname in prog.class_names:
+            return f"G.{tname}"
+        if tname in BUILTIN_TYPES:
+            return f"GD.types.{tname}"
+        if self.api.is_class(tname):
+            self.rep("native_class_ref", tname, node)
+            return f"G.{tname}"
+        # preloaded script constant used as a type, e.g. `x is SomeScript`
+        loc = self.lookup_local(tname)
+        if loc is not None:
+            return loc.lua
+        m = prog.find_member(self.cls, tname)
+        if m is not None:
+            return field("C", tname)
+        self.rep("unresolved_type", tname, node)
+        return f"G.{tname}"
+
+    def is_check(self, ex: Ex, t: P.TypeRef, node) -> str:
+        tn = t.name
+        if tn in ("String", "StringName", "NodePath"):
+            return f'type({ex.c}) == "string"'
+        if tn == "bool":
+            return f'type({ex.c}) == "boolean"'
+        if tn in ("Vector2", "Vector2i"):
+            return f'type({ex.c}) == "vector"'
+        if tn == "float":
+            return f'type({ex.c}) == "number"'
+        return f"isa({ex.c}, {self.type_token(tn, node)})"
+
+    def e_AsExpr(self, n: P.AsExpr) -> Ex:
+        ex = self.e(n.expr)
+        tn = n.type.name
+        nt = norm_type(tn)
+        if ex.t is not None and ex.t == nt:
+            return ex
+        return Ex(f"as_({ex.c}, {self.type_token(tn, n)})", nt)
+
+    # ---- operators
+    def e_Unary(self, n: P.Unary) -> Ex:
+        ex = self.e(n.operand)
+        if n.op == "not":
+            return Ex("not " + self.truthy(ex, P_UNARY), "bool", P_UNARY)
+        if n.op == "-":
+            c = wrap(ex, P_UNARY)
+            if c.startswith("-"):
+                c = "(" + c + ")"
+            lit = -ex.lit if isinstance(ex.lit, (int, float)) and not isinstance(ex.lit, bool) else None
+            return Ex("-" + c, ex.t, P_UNARY, lit=lit)
+        if n.op == "~":
+            return Ex(f"bit32.bnot({ex.c})", "int")
+        raise SystemExit(f"{self.where(n)}: unary {n.op}")
+
+    def e_Binary(self, n: P.Binary) -> Ex:
+        op = n.op
+        if op in ("and", "or"):
+            a = self.e(n.left)
+            b = self.e(n.right)
+            p = P_AND if op == "and" else P_OR
+            return Ex(f"{self.truthy(a, p)} {op} {self.truthy(b, p + 1)}", "bool", p)
+        a = self.e(n.left)
+        b = self.e(n.right)
+        return self.binop(op, a, b, n)
+
+    def binop_type(self, op, a: Ex, b: Ex):
+        at, bt = a.t, b.t
+        if op in ("==", "!=", "<", ">", "<=", ">=", "in"):
+            return "bool"
+        if op in ("&", "|", "^", "<<", ">>"):
+            return "int"
+        if op == "%":
+            if at == "String":
+                return "String"
+            if at == "int" and bt == "int":
+                return "int"
+            if at in NUM and bt in NUM:
+                return "num" if "num" in (at, bt) else "float"
+            return None
+        if op == "**":
+            if at == "int" and bt == "int":
+                return "int"
+            if at in NUM and bt in NUM:
+                return "float"
+            return None
+        if op == "+" and (at == "String" or bt == "String"):
+            return "String"
+        if at in NUM and bt in NUM:
+            if at == "int" and bt == "int":
+                return "int"
+            if at == "float" or bt == "float":
+                return "float"
+            return "num"
+        if at == "Vector2" and (bt == "Vector2" or bt in NUM):
+            return "Vector2"
+        if bt == "Vector2" and at in NUM and op == "*":
+            return "Vector2"
+        if at == "Color" and (bt == "Color" or bt in NUM):
+            return "Color"
+        if at == "Array" and bt == "Array" and op == "+":
+            return "Array"
+        if at == "Transform2D" and op == "*":
+            return bt if bt in ("Vector2", "Transform2D", "Rect2") else None
+        return None
+
+    def binop(self, op, a: Ex, b: Ex, node) -> Ex:
+        t = self.binop_type(op, a, b)
+        at, bt = a.t, b.t
+
+        def infix(sym, p, right_assoc=False):
+            if right_assoc:
+                return Ex(f"{wrap(a, p + 1)} {sym} {wrap(b, p)}", t, p)
+            return Ex(f"{wrap(a, p)} {sym} {wrap(b, p + 1)}", t, p)
+
+        if op == "==":
+            return infix("==", P_CMP)
+        if op == "!=":
+            return infix("~=", P_CMP)
+        if op in ("<", ">", "<=", ">="):
+            return infix(op, P_CMP)
+        if op == "in":
+            if bt == "Array":
+                return Ex(f"{pre(b)}:has({a.c})", "bool")
+            if bt == "Dictionary":
+                return Ex(f"{pre(b)}:has({a.c})", "bool")
+            return Ex(f"has({a.c}, {b.c})", "bool")
+        if op == "+":
+            if at == "String" or bt == "String":
+                # GDScript only allows String + String, so the other operand is a string at runtime
+                return infix("..", P_CONCAT, True)
+            if (at in NUM or at == "Vector2") and (bt in NUM or bt == "Vector2"):
+                return infix("+", P_ADD)
+            if at in ("Color",) and bt in ("Color",):
+                return infix("+", P_ADD)
+            if at == "Array" and bt == "Array":
+                return infix("+", P_ADD)
+            return Ex(f"add({a.c}, {b.c})", t)
+        if op == "-":
+            return infix("-", P_ADD)
+        if op == "*":
+            return infix("*", P_MUL)
+        if op == "/":
+            if at == "int" and bt == "int":
+                self.rep("int_division", self.where(node))
+                if isinstance(a.lit, int) and isinstance(b.lit, int) and b.lit != 0 and a.lit % b.lit == 0:
+                    v = a.lit // b.lit
+                    return Ex(str(v), "int", P_ATOM if v >= 0 else P_UNARY, lit=v)
+                return Ex(f"idiv({a.c}, {b.c})", "int")
+            definite = ("float", "Vector2", "Color", "String", "Transform2D")
+            key = self.where(node)
+            decision = self.prog.decisions.get(key)
+            if decision == "int":
+                return Ex(f"idiv({a.c}, {b.c})", "int")
+            if at not in definite and bt not in definite and decision != "float":
+                self.rep("division_review", f"{key}  [{at} / {bt}]  {a.c} / {b.c}"[:240])
+            if at in NUM and bt in NUM:
+                t = "float"
+            return infix("/", P_MUL)
+        if op == "%":
+            if at == "String":
+                return self.format_op(a, b, node)
+            if at in NUM and bt in NUM:
+                return Ex(f"math.fmod({a.c}, {b.c})", t)
+            return Ex(f"mod({a.c}, {b.c})", t)
+        if op == "**":
+            return infix("^", P_POW, True)
+        if op == "&":
+            return Ex(f"bit32.band({a.c}, {b.c})", "int")
+        if op == "|":
+            return Ex(f"bit32.bor({a.c}, {b.c})", "int")
+        if op == "^":
+            return Ex(f"bit32.bxor({a.c}, {b.c})", "int")
+        if op == "<<":
+            return Ex(f"bit32.lshift({a.c}, {b.c})", "int")
+        if op == ">>":
+            return Ex(f"bit32.rshift({a.c}, {b.c})", "int")
+        raise SystemExit(f"{self.where(node)}: operator {op}")
+
+    def format_op(self, a: Ex, b: Ex, node) -> Ex:
+        return Ex(f"fmt({a.c}, {b.c})", "String")
+
+    # ---- calls
+    def args(self, nodes) -> List[Ex]:
+        return [self.e(a) for a in nodes]
+
+    def e_Call(self, n: P.Call) -> Ex:
+        f = n.func
+        if isinstance(f, P.SuperExpr):
+            fn = self.func_stack[-1] if self.func_stack else None
+            name = getattr(fn, "name", None)
+            if not isinstance(fn, P.FuncDecl):
+                raise SystemExit(f"{self.where(n)}: super() outside a method")
+            args = self.args(n.args)
+            return Ex(field("C.__super", name) + "(" + ", ".join(["self"] + [a.c for a in args]) + ")",
+                      self.super_ret(name))
+        if isinstance(f, P.Attr) and isinstance(f.obj, P.SuperExpr):
+            args = self.args(n.args)
+            return Ex(field("C.__super", f.name) + "(" + ", ".join(["self"] + [a.c for a in args]) + ")",
+                      self.super_ret(f.name))
+        if isinstance(f, P.Name):
+            return self.call_name(f.id, n)
+        if isinstance(f, P.Attr):
+            return self.call_attr(f, n)
+        fx = self.e(f)
+        args = self.args(n.args)
+        self.rep("call_of_expression", self.where(n))
+        return Ex("call(" + ", ".join([fx.c] + [a.c for a in args]) + ")", None)
+
+    def super_ret(self, name):
+        prog = self.prog
+        if self.cls.parent is not None:
+            m = prog.find_member(self.cls.parent, name)
+            if m is not None and m.kind == "func":
+                return prog.func_ret(m)
+        mm = self.api.find_method(self.cls.native_base, name)
+        return mm[0] if mm else None
+
+    def call_name(self, name, n: P.Call) -> Ex:
+        prog, cls, api = self.prog, self.cls, self.api
+        # calls resolve to methods first: a local variable may share its name with a method
+        m = prog.find_member(cls, name)
+        loc = self.lookup_local(name)
+        if loc is not None and not (m is not None and m.kind == "func") and \
+                api.find_method(cls.native_base, name) is None:
+            args = self.args(n.args)
+            self.rep("call_of_local", name, n)
+            return Ex("call(" + ", ".join([loc.lua] + [a.c for a in args]) + ")", None)
+        if m is not None:
+            args = self.args(n.args)
+            al = ", ".join(a.c for a in args)
+            if m.kind == "func":
+                return Ex(mcall("self", name, al), prog.func_ret(m))
+            self.rep("call_of_member", name, n)
+            return Ex("call(" + ", ".join([field("self", name)] + [a.c for a in args]) + ")", None)
+        nm = api.find_method(cls.native_base, name)
+        if nm is not None:
+            args = self.args(n.args)
+            self.rep("native_method", f"{cls.native_base}.{name}", n)
+            return Ex(mcall("self", name, ", ".join(a.c for a in args)), self.native_ret(cls.native_base, name, nm, n))
+        return self.call_global(name, n)
+
+    def native_ret(self, cname, name, minfo, call: P.Call):
+        t = minfo[0]
+        if name in ("get_node", "get_node_or_null", "get_parent", "get_child", "find_child", "get_owner",
+                    "instantiate", "duplicate", "get_collider"):
+            return None if name in ("duplicate", "get_collider") else (t or "Node")
+        return t
+
+    def call_global(self, name, n: P.Call) -> Ex:
+        prog, api = self.prog, self.api
+        A = n.args
+        if name in ("preload", "load"):
+            args = self.args(A)
+            t = None
+            if args and isinstance(args[0].lit, str):
+                p = args[0].lit
+                self.rep("load_path", p)
+                if p.endswith(".tscn") or p.endswith(".scn"):
+                    t = "PackedScene"
+                elif p.endswith(".gd"):
+                    sc = prog.by_path.get(p)
+                    if sc is not None:
+                        return Ex(f"G.load({args[0].c})", None, ns=("class", sc))
+            return Ex(f"G.load({', '.join(a.c for a in args)})", t)
+        if name == "str":
+            args = self.args(A)
+            if len(args) == 1:
+                a = args[0]
+                if a.t == "String":
+                    return Ex(a.c, "String", a.p)
+                if a.t == "float":
+                    return Ex(f"strf({a.c})", "String")
+                if a.t in ("num", None):
+                    self.str_review(a, n)
+                return Ex(f"str({a.c})", "String")
+            parts = []
+            for a in args:
+                if a.t == "float":
+                    parts.append(f"strf({a.c})")
+                else:
+                    if a.t in ("num", None):
+                        self.str_review(a, n)
+                    parts.append(a.c)
+            return Ex(f"str({', '.join(parts)})", "String")
+        if name == "len":
+            a = self.e(A[0])
+            if a.t == "String":
+                return Ex(f"S.length({a.c})", "int")
+            if a.t == "Array":
+                return Ex(f"{pre(a)}.n", "int")
+            return Ex(f"len({a.c})", "int")
+        if name == "int":
+            a = self.e(A[0])
+            if a.t == "int":
+                return a
+            if a.t in NUM:
+                return Ex(f"toint({a.c})", "int")
+            return Ex(f"G.int({a.c})", "int")
+        if name == "float":
+            a = self.e(A[0])
+            if a.t in NUM:
+                if isinstance(a.lit, int):
+                    return Ex(a.c, "float", a.p, lit=float(a.lit))
+                return Ex(a.c, "float", a.p)
+            return Ex(f"G.float({a.c})", "float")
+        if name == "bool":
+            a = self.e(A[0])
+            if a.t == "bool":
+                return a
+            return Ex(self.truthy(a), "bool", P_CMP if (a.t in NUM or a.t == "String") else P_PREFIX)
+        if name in ("Vector2", "Vector2i"):
+            args = self.args(A)
+            if len(args) == 0:
+                return Ex("V2.ZERO", "Vector2")
+            if len(args) == 2:
+                if name == "Vector2i" and not (args[0].t == "int" and args[1].t == "int"):
+                    return Ex(f"V2.newi({args[0].c}, {args[1].c})", "Vector2")
+                return Ex(f"vector.create({args[0].c}, {args[1].c}, 0)", "Vector2")
+            if name == "Vector2i":
+                return Ex(f"V2.newi({args[0].c})", "Vector2")
+            return Ex(f"V2.new({args[0].c})", "Vector2")
+        if name == "Color":
+            args = self.args(A)
+            return Ex(f"Color.new({', '.join(a.c for a in args)})", "Color")
+        if name in ("Rect2", "Rect2i"):
+            args = self.args(A)
+            return Ex(f"Rect2.new({', '.join(a.c for a in args)})", "Rect2")
+        if name == "Transform2D":
+            args = self.args(A)
+            return Ex(f"Transform2D.new({', '.join(a.c for a in args)})", "Transform2D")
+        if name == "Callable":
+            args = self.args(A)
+            return Ex(f"callable({', '.join(a.c for a in args)})", "Callable")
+        if name in ("String", "StringName", "NodePath"):
+            args = self.args(A)
+            if not args:
+                return Ex('""', "String", P_ATOM, lit="")
+            if args[0].t == "String":
+                return args[0]
+            return Ex(f"str({args[0].c})", "String")
+        if name == "Array" or (name.startswith("Packed") and name.endswith("Array")):
+            args = self.args(A)
+            if not args:
+                return Ex("A({n = 0})", "Array")
+            return Ex(f"G.{name}({', '.join(a.c for a in args)})", "Array")
+        if name == "Dictionary":
+            args = self.args(A)
+            if not args:
+                return Ex("D(0, {})", "Dictionary")
+            return Ex(f"G.Dictionary({', '.join(a.c for a in args)})", "Dictionary")
+        if name in BUILTIN_TYPES:
+            args = self.args(A)
+            self.rep("builtin_ctor", name, n)
+            return Ex(f"G.{name}({', '.join(a.c for a in args)})", norm_type(name))
+        if name == "range":
+            args = self.args(A)
+            return Ex(f"GD.range({', '.join(a.c for a in args)})", "Array")
+        if name == "assert":
+            return Ex("nil", "nil", P_ATOM)
+        if name in api.utility or name in GDSCRIPT_FUNCS:
+            args = self.args(A)
+            al = ", ".join(a.c for a in args)
+            all_num = bool(args) and all(a.t in NUM for a in args)
+            ret = api.utility.get(name, GDSCRIPT_FUNCS.get(name))
+            if name in INT_FUNCS:
+                ret = "int"
+            if name in MATH_DIRECT:
+                if name in ("floori", "ceili", "roundi", "absi", "mini", "maxi", "signi"):
+                    ret = "int"
+                elif name in ("pow",):
+                    ret = "float"
+                return Ex(f"{MATH_DIRECT[name]}({al})", ret)
+            if name in MATH_POLY:
+                if all_num:
+                    if name in ("floor", "ceil", "round", "abs", "sign"):
+                        ret = args[0].t
+                    else:
+                        ts = {a.t for a in args}
+                        ret = "int" if ts == {"int"} else ("float" if "float" in ts and "num" not in ts else "num")
+                    return Ex(f"{MATH_POLY[name]}({al})", ret)
+                self.rep("global_func", name)
+                return Ex(f"G.{name}({al})", None)
+            if name in ("clamp", "lerp", "snapped", "wrap", "move_toward"):
+                if all_num:
+                    ts = {a.t for a in args}
+                    ret = "int" if ts == {"int"} and name != "lerp" else ("float" if "num" not in ts else "num")
+                    if name == "lerp":
+                        ret = "float"
+                else:
+                    ret = None
+            self.rep("global_func", name)
+            return Ex(f"G.{name}({al})", ret)
+        if name in prog.class_names or api.is_class(name):
+            args = self.args(A)
+            self.rep("class_called_as_function", name, n)
+            return Ex(f"G.{name}({', '.join(a.c for a in args)})", None)
+        args = self.args(A)
+        self.rep("unresolved_call", name, n)
+        return Ex(mcall("self", name, ", ".join(a.c for a in args)), None)
+
+    def str_review(self, a: Ex, n):
+        fn = self.func_stack[-1] if self.func_stack else None
+        _ = fn
+        self.rep("str_review", f"{self.where(n)}  str({a.c})"[:200])
+
+    def call_attr(self, f: P.Attr, n: P.Call) -> Ex:
+        prog, api = self.prog, self.api
+        name = f.name
+        if isinstance(f.obj, P.SelfExpr):
+            m = prog.find_member(self.cls, name)
+            args = self.args(n.args)
+            al = ", ".join(a.c for a in args)
+            if m is not None and m.kind == "func":
+                return Ex(mcall("self", name, al), prog.func_ret(m))
+            nm = api.find_method(self.cls.native_base, name)
+            if nm is not None:
+                self.rep("native_method", f"{self.cls.native_base}.{name}", n)
+                return Ex(mcall("self", name, al), self.native_ret(self.cls.native_base, name, nm, n))
+            self.rep("unresolved_self_call", name, n)
+            return Ex(mcall("self", name, al), None)
+        obj = self.e(f.obj)
+        args = self.args(n.args)
+        al = ", ".join(a.c for a in args)
+        if obj.ns is not None:
+            return self.call_ns(obj, name, args, al, n)
+        return self.method_call(obj, name, args, n)
+
+    def call_ns(self, obj: Ex, name, args, al, n) -> Ex:
+        prog, api = self.prog, self.api
+        kind = obj.ns[0]
+        if kind == "enum":
+            return self.method_call(Ex(obj.c, "Dictionary"), name, args, n)
+        if kind == "builtin":
+            tname = obj.ns[1]
+            b = api.builtins.get(tname)
+            ret = b.methods[name][0] if (b and name in b.methods) else None
+            if tname in ("Vector2", "Vector2i"):
+                return Ex(f"V2.{name}({al})", ret)
+            if tname in ("String", "StringName"):
+                return Ex(f"S.{name}({al})", ret)
+            if tname in ("Color", "Rect2", "Transform2D"):
+                return Ex(f"{tname}.{name}({al})", ret)
+            if tname == "Rect2i":
+                return Ex(f"Rect2.{name}({al})", ret)
+            self.rep("builtin_static", f"{tname}.{name}", n)
+            return Ex(f"G.{tname}.{name}({al})", ret)
+        if kind == "class":
+            sc: ScriptClass = obj.ns[1]
+            if name == "new":
+                return Ex(f"{obj.c}.new({al})", sc.tname)
+            m = prog.find_member(sc, name)
+            if m is not None and m.kind in ("enum",):
+                pass
+            self.rep("static_script_call", f"{sc.tname}.{name}", n)
+            return Ex(f"{obj.c}.{name}({al})", None)
+        if kind == "native":
+            cname = obj.ns[1]
+            if name == "new":
+                self.rep("native_new", cname, n)
+                return Ex(f"{obj.c}.new({al})", cname)
+            nm = api.find_method(cname, name)
+            self.rep("native_static_call", f"{cname}.{name}", n)
+            return Ex(f"{obj.c}.{name}({al})", nm[0] if nm else None)
+        if kind == "singleton":
+            sname = obj.ns[1]
+            cname = api.singletons[sname]
+            nm = api.find_method(cname, name)
+            self.rep("singleton_member", f"{sname}.{name}", n)
+            return Ex(f"{obj.c}.{name}({al})", nm[0] if nm else None)
+        self.rep("unknown_global_member", f"{obj.ns[1]}.{name}", n)
+        if name == "new":
+            return Ex(f"{obj.c}.new({al})", None)
+        return Ex(f"{obj.c}.{name}({al})", None)
+
+    def method_call(self, obj: Ex, name, args: List[Ex], n) -> Ex:
+        prog, api = self.prog, self.api
+        ot = obj.t
+        al = ", ".join(a.c for a in args)
+        recv_al = ", ".join([obj.c] + [a.c for a in args])
+        if name == "new":
+            return Ex(f"{pre(obj)}.new({al})", None)
+        if ot == "String":
+            b = api.builtins["String"]
+            ret = b.methods[name][0] if name in b.methods else None
+            if name not in b.methods:
+                self.rep("bad_string_method", name, n)
+            self.rep("string_method", name)
+            if name == "format":
+                ret = "String"
+            return Ex(f"S.{name}({recv_al})", ret)
+        if ot == "Vector2":
+            b = api.builtins["Vector2"]
+            ret = b.methods[name][0] if name in b.methods else None
+            if name not in b.methods:
+                self.rep("bad_vector_method", name, n)
+            self.rep("vector_method", name)
+            return Ex(f"V2.{name}({recv_al})", ret)
+        if ot in ("Array", "Dictionary", "Color", "Rect2", "Transform2D", "Signal"):
+            bname = ot
+            b = api.builtins[bname]
+            ret = b.methods[name][0] if name in b.methods else None
+            if name not in b.methods:
+                self.rep("bad_builtin_method", f"{bname}.{name}", n)
+            self.rep("builtin_method", f"{bname}.{name}")
+            return Ex(mcall(pre(obj), name, al), ret)
+        if ot == "Callable":
+            b = api.builtins["Callable"]
+            ret = b.methods[name][0] if name in b.methods else None
+            self.rep("m_dispatch", name)
+            return Ex(f"M.{name}({recv_al})", ret)
+        sc = prog.script_of(ot)
+        native = prog.native_of(ot)
+        if sc is not None:
+            m = prog.find_member(sc, name)
+            if m is not None and m.kind == "func":
+                return Ex(mcall(pre(obj), name, al), prog.func_ret(m))
+        if native is not None:
+            nm = api.find_method(native, name)
+            if nm is not None:
+                self.rep("native_method", f"{native}.{name}", n)
+                return Ex(mcall(pre(obj), name, al), self.native_ret(native, name, nm, n))
+        if sc is not None or native is not None:
+            # statically an object, but the method is defined by a script further down
+            if name not in prog.funcs_by_name and name not in prog.native_method_names:
+                self.rep("unknown_method", f"{ot}.{name}", n)
+            return Ex(mcall(pre(obj), name, al), self.dyn_ret(name))
+        # unknown receiver
+        if name in prog.m_names:
+            self.rep("m_dispatch", name)
+            return Ex(f"M.{name}({recv_al})", self.dyn_ret(name))
+        if name not in prog.funcs_by_name:
+            self.rep("dyn_method", name, n)
+        return Ex(mcall(pre(obj), name, al), self.dyn_ret(name))
+
+    def dyn_ret(self, name):
+        """Return type of a method called on a receiver of unknown type, when every candidate agrees."""
+        prog, api = self.prog, self.api
+        ts = set()
+        for m in prog.funcs_by_name.get(name, ()):
+            ts.add(prog.func_ret(m))
+        if name in prog.native_method_names:
+            for cname in prog.used_native:
+                mi = api.classes[cname].methods.get(name)
+                if mi is not None:
+                    ts.add(mi[0])
+        for b in ("String", "Vector2", "Array", "Dictionary", "Color", "Rect2", "Transform2D", "Callable", "Signal"):
+            mi = api.builtins[b].methods.get(name)
+            if mi is not None:
+                ts.add(mi[0])
+        if len(ts) == 1:
+            t = next(iter(ts))
+            if t in ("bool", "int", "float", "String", "Vector2"):
+                return t
+        return None
+
+
+# ------------------------------------------------------------------------------------------
+# driver
+# ------------------------------------------------------------------------------------------
+def scan_scene_types(port):
+    """Native class names used by scenes / resources (node types, resource types)."""
+    used = set()
+    pat = re.compile(r'^\[(?:node|sub_resource|ext_resource|gd_resource)[^\]]*?\btype="(\w+)"', re.M)
+    for rel in port.files():
+        if rel.endswith((".tscn", ".tres")):
+            try:
+                with open(port.source(rel), encoding="utf-8", errors="replace") as f:
+                    txt = f.read()
+            except OSError:
+                continue
+            used.update(pat.findall(txt))
+    return used
+
+
+def parse_autoloads(port):
+    out = []
+    with open(port.source("project.godot"), encoding="utf-8") as f:
+        txt = f.read()
+    m = re.search(r"^\[autoload\]\s*$(.*?)(?=^\[|\Z)", txt, re.M | re.S)
+    if not m:
+        return out
+    for line in m.group(1).splitlines():
+        mm = re.match(r'^(\w+)="\*?(res://[^"]+)"', line.strip())
+        if mm:
+            out.append((mm.group(1), mm.group(2)))
+    return out
+
+
+def main(argv):
+    import argparse
+    ap = argparse.ArgumentParser()
+    project.add_argument(ap)
+    ap.add_argument("--out", default=None, help="output directory (default: <port>/generated/res)")
+    ap.add_argument("--api", default=None, help="extension_api.json (default: the cached dump of tools/godot_api.py)")
+    ap.add_argument("--overlay", default=None,
+                    help="another directory of replacement or added .gd files (mirrors res://), read before the port's own overlay")
+    ap.add_argument("--engine-api", default=None, help="json with native setter / getter property names")
+    ap.add_argument("--decisions", default=None, help="json: 'res://path:line' -> 'int' | 'float' for divisions")
+    ap.add_argument("--only", default=None, help="write only the scripts whose path contains this")
+    args = ap.parse_args(argv)
+
+    port = project.load(args.port)
+    out_dir = args.out or str(port.res)
+    t0 = time.time()
+    api = Api(args.api or str(godot_api.api_json()))
+    prog = Program(str(port.project), api)
+    if args.decisions and os.path.exists(args.decisions):
+        with open(args.decisions, encoding="utf-8") as f:
+            prog.decisions = json.load(f)
+
+    sources = {rel: str(port.source(rel)) for rel in port.files() if rel.endswith(".gd")}
+    if args.overlay and os.path.isdir(args.overlay):
+        for dp, _dns, fns in os.walk(args.overlay):
+            for fn in fns:
+                if fn.endswith(".gd"):
+                    rel = os.path.relpath(os.path.join(dp, fn), args.overlay).replace("\\", "/")
+                    sources[rel] = os.path.join(dp, fn)
+    patch = port.hook("patch_script")
+    # Scripts that are mostly text (translation tables): their words are not names of classes.
+    no_scan = project._prefixes(port.config.get("skip_class_scan"), "skip_class_scan")
+    code_refs = set()
+    ident = re.compile(r"\b[A-Z][A-Za-z0-9_]+\b")
+    for rel in sorted(sources):
+        with open(sources[rel], encoding="utf-8") as f:
+            src = f.read()
+        if patch:
+            src = patch(rel, src)
+        prog.add_script("res://" + rel, src)
+        if not project._matches(rel, no_scan):
+            code_refs.update(ident.findall(src))
+    for name, path in parse_autoloads(port):
+        script = path if path.endswith(".gd") else None
+        if script is not None and script not in prog.by_path:
+            script = None
+        prog.autoloads[name] = script
+        prog.autoload_order.append((name, path))
+    prog.link()
+
+    used = scan_scene_types(port)
+    for sc in prog.by_path.values():
+        used.add(sc.native_base)
+    used.update(("Node", "Node2D", "CanvasItem", "Object", "RefCounted", "Resource", "SceneTree", "Viewport",
+                 "Window", "PackedScene", "Texture2D", "Timer", "Control"))
+    used.update(c for c in code_refs if api.is_class(c) and c not in prog.class_names)
+    used = {u for u in used if api.is_class(u)}
+    engine_api = None
+    if args.engine_api and os.path.exists(args.engine_api):
+        with open(args.engine_api, encoding="utf-8") as f:
+            engine_api = json.load(f)
+    prog.setup_native_sets(used, engine_api)
+
+    targets = [sc for sc in prog.by_path.values()]
+    outputs: Dict[str, str] = {}
+    npass = 0
+    while True:
+        npass += 1
+        prog.acc = {}
+        outputs = {}
+        for sc in targets:
+            outputs[sc.path] = Emitter(prog, sc).emit_class()
+        if prog.final:
+            break
+        changed = 0
+        if npass <= 3:
+            for k in set(prog.acc) | set(prog.soft):
+                nv = prog.acc.get(k, UNSET)
+                if prog.soft.get(k, UNSET) != nv:
+                    changed += 1
+                    prog.soft[k] = nv
+        else:
+            for k, nv in prog.acc.items():
+                old = prog.soft.get(k, UNSET)
+                j = join(old, nv) if old != UNSET else nv
+                if j != old:
+                    changed += 1
+                    prog.soft[k] = j
+        print(f"pass {npass}: {changed} type changes", file=sys.stderr)
+        if changed == 0 or npass >= 12:
+            prog.final = True  # one more pass with reporting enabled; types are stable
+
+    n = 0
+    for sc in targets:
+        if args.only and args.only not in sc.path:
+            continue
+        rel = sc.path[len("res://"):]
+        dst = os.path.join(out_dir, rel + ".luau")
+        write_if_changed(dst, outputs[sc.path])
+        n += 1
+    if args.only:
+        print(f"transpiled {n} scripts in {time.time() - t0:.1f}s ({npass} passes)", file=sys.stderr)
+        return
+
+    # scripts that no longer exist
+    expected = {os.path.normcase(os.path.join(out_dir, sc.path[len("res://"):] + ".luau")) for sc in targets}
+    for dp, _dns, fns in os.walk(out_dir):
+        for fn in fns:
+            if fn.endswith(".gd.luau") and os.path.normcase(os.path.join(dp, fn)) not in expected:
+                os.remove(os.path.join(dp, fn))
+
+    # index module
+    idx = ["--!nonstrict", "-- generated by tools/gd2luau", "return {", "\tclass_names = {"]
+    for name in sorted(prog.class_names):
+        idx.append(f"\t\t{name} = {lua_str(prog.class_names[name].path)},")
+    idx.append("\t},")
+    idx.append("\tautoloads = {")
+    for name, path in prog.autoload_order:
+        idx.append(f"\t\t{{{lua_str(name)}, {lua_str(path)}}},")
+    idx.append("\t},")
+    idx.append("\tscripts = {")
+    for sc in sorted(prog.by_path.values(), key=lambda s: s.path):
+        idx.append(f"\t\t{lua_str(sc.path)},")
+    idx.append("\t},")
+    idx.append("}")
+    write_if_changed(os.path.join(out_dir, "_index.luau"), "\n".join(idx) + "\n")
+
+    prog.report["used_native"] = {c: [] for c in sorted(prog.used_native)}
+    report = {k: {kk: vv for kk, vv in sorted(v.items())} for k, v in sorted(prog.report.items())}
+    write_text(os.path.join(out_dir, "_report.json"), json.dumps(report, indent=1))
+    print(f"transpiled {n} scripts in {time.time() - t0:.1f}s ({npass} passes)", file=sys.stderr)
+    for cat in sorted(report):
+        print(f"  {cat}: {len(report[cat])}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

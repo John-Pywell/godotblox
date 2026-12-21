@@ -1,0 +1,2641 @@
+{
+	"actions": [
+		{
+			"name": "75695f616363657074",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "456e746572",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194309,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194309,
+					"pkwm": 0,
+					"kstr": ""
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4b7020456e746572",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194310,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194310,
+					"pkwm": 0,
+					"kstr": ""
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "5370616365",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 32,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 32,
+					"location": 0,
+					"kwm": 32,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f73656c656374",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventJoypadButton",
+					"device": 0,
+					"text": "4a6f7970616420427574746f6e20332028546f7020416374696f6e2c20536f6e7920547269616e676c652c2058626f7820592c204e696e74656e646f205829",
+					"button_index": 3,
+					"pressure": "0000000000000000"
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "5370616365",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 32,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 32,
+					"location": 0,
+					"kwm": 32,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f63616e63656c",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "457363617065",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194305,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194305,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f666f6375735f6e657874",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "546162",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194306,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194306,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f666f6375735f70726576",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "53686966742b546162",
+					"mods": [
+						true,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194306,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 37748738,
+					"pkwm": 33554432,
+					"kstr": "53686966742b"
+				}
+			]
+		},
+		{
+			"name": "75695f6c656674",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4c656674",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194319,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194319,
+					"pkwm": 0,
+					"kstr": ""
+				},
+				{
+					"class": "InputEventJoypadButton",
+					"device": 0,
+					"text": "4a6f7970616420427574746f6e2031332028442d706164204c65667429",
+					"button_index": 13,
+					"pressure": "0000000000000000"
+				},
+				{
+					"class": "InputEventJoypadMotion",
+					"device": 0,
+					"text": "4a6f79706164204d6f74696f6e206f6e2041786973203020284c65667420537469636b20582d417869732c204a6f79737469636b203020582d417869732920776974682056616c7565202d312e3030",
+					"axis": 0,
+					"axis_value": "000000000000f0bf"
+				}
+			]
+		},
+		{
+			"name": "75695f7269676874",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "5269676874",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194321,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194321,
+					"pkwm": 0,
+					"kstr": ""
+				},
+				{
+					"class": "InputEventJoypadButton",
+					"device": 0,
+					"text": "4a6f7970616420427574746f6e2031342028442d70616420526967687429",
+					"button_index": 14,
+					"pressure": "0000000000000000"
+				},
+				{
+					"class": "InputEventJoypadMotion",
+					"device": 0,
+					"text": "4a6f79706164204d6f74696f6e206f6e2041786973203020284c65667420537469636b20582d417869732c204a6f79737469636b203020582d417869732920776974682056616c756520312e3030",
+					"axis": 0,
+					"axis_value": "000000000000f03f"
+				}
+			]
+		},
+		{
+			"name": "75695f7570",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "5570",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194320,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194320,
+					"pkwm": 0,
+					"kstr": ""
+				},
+				{
+					"class": "InputEventJoypadButton",
+					"device": 0,
+					"text": "4a6f7970616420427574746f6e2031312028442d70616420557029",
+					"button_index": 11,
+					"pressure": "0000000000000000"
+				},
+				{
+					"class": "InputEventJoypadMotion",
+					"device": 0,
+					"text": "4a6f79706164204d6f74696f6e206f6e2041786973203120284c65667420537469636b20592d417869732c204a6f79737469636b203020592d417869732920776974682056616c7565202d312e3030",
+					"axis": 1,
+					"axis_value": "000000000000f0bf"
+				}
+			]
+		},
+		{
+			"name": "75695f646f776e",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "446f776e",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194322,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194322,
+					"pkwm": 0,
+					"kstr": ""
+				},
+				{
+					"class": "InputEventJoypadButton",
+					"device": 0,
+					"text": "4a6f7970616420427574746f6e2031322028442d70616420446f776e29",
+					"button_index": 12,
+					"pressure": "0000000000000000"
+				},
+				{
+					"class": "InputEventJoypadMotion",
+					"device": 0,
+					"text": "4a6f79706164204d6f74696f6e206f6e2041786973203120284c65667420537469636b20592d417869732c204a6f79737469636b203020592d417869732920776974682056616c756520312e3030",
+					"axis": 1,
+					"axis_value": "000000000000f03f"
+				}
+			]
+		},
+		{
+			"name": "75695f706167655f7570",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "506167655570",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194323,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194323,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f706167655f646f776e",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "50616765446f776e",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194324,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194324,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f686f6d65",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "486f6d65",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194317,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194317,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f656e64",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "456e64",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194318,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194318,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f6163636573736962696c6974795f647261675f616e645f64726f70",
+			"deadzone": "000000000000e03f",
+			"events": []
+		},
+		{
+			"name": "75695f637574",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b58",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 88,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 88,
+					"location": 0,
+					"kwm": 268435544,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "53686966742b44656c657465",
+					"mods": [
+						true,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194312,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 37748744,
+					"pkwm": 33554432,
+					"kstr": "53686966742b"
+				}
+			]
+		},
+		{
+			"name": "75695f636f7079",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b43",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 67,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 67,
+					"location": 0,
+					"kwm": 268435523,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b496e73657274",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194311,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 272629767,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f666f6375735f6d6f6465",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b4d",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						false
+					],
+					"keycode": 77,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 77,
+					"location": 0,
+					"kwm": 268435533,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f7061737465",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b56",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 86,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 86,
+					"location": 0,
+					"kwm": 268435542,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "53686966742b496e73657274",
+					"mods": [
+						true,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194311,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 37748743,
+					"pkwm": 33554432,
+					"kstr": "53686966742b"
+				}
+			]
+		},
+		{
+			"name": "75695f756e646f",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b5a",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 90,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 90,
+					"location": 0,
+					"kwm": 268435546,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f7265646f",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b53686966742b5a",
+					"mods": [
+						true,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 90,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 90,
+					"location": 0,
+					"kwm": 301989978,
+					"pkwm": 301989888,
+					"kstr": "53686966742b4374726c2b"
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b59",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 89,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 89,
+					"location": 0,
+					"kwm": 268435545,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f636f6d706c6574696f6e5f7175657279",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b5370616365",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						false
+					],
+					"keycode": 32,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 32,
+					"location": 0,
+					"kwm": 268435488,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f636f6d706c6574696f6e5f616363657074",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "53686966742b546162",
+					"mods": [
+						true,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194306,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 37748738,
+					"pkwm": 33554432,
+					"kstr": "53686966742b"
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "53686966742b456e746572",
+					"mods": [
+						true,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194309,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 37748741,
+					"pkwm": 33554432,
+					"kstr": "53686966742b"
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "53686966742b4b7020456e746572",
+					"mods": [
+						true,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194310,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 37748742,
+					"pkwm": 33554432,
+					"kstr": "53686966742b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f636f6d706c6574696f6e5f7265706c616365",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "546162",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194306,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194306,
+					"pkwm": 0,
+					"kstr": ""
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "456e746572",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194309,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194309,
+					"pkwm": 0,
+					"kstr": ""
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4b7020456e746572",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194310,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194310,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f6e65776c696e65",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "456e746572",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194309,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194309,
+					"pkwm": 0,
+					"kstr": ""
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4b7020456e746572",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194310,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194310,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f6e65776c696e655f626c616e6b",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b456e746572",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194309,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 272629765,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b4b7020456e746572",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194310,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 272629766,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f6e65776c696e655f61626f7665",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b53686966742b456e746572",
+					"mods": [
+						true,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194309,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 306184197,
+					"pkwm": 301989888,
+					"kstr": "53686966742b4374726c2b"
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b53686966742b4b7020456e746572",
+					"mods": [
+						true,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194310,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 306184198,
+					"pkwm": 301989888,
+					"kstr": "53686966742b4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f696e64656e74",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "546162",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194306,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194306,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f646564656e74",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "53686966742b546162",
+					"mods": [
+						true,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194306,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 37748738,
+					"pkwm": 33554432,
+					"kstr": "53686966742b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f6261636b7370616365",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4261636b7370616365",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194308,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194308,
+					"pkwm": 0,
+					"kstr": ""
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "53686966742b4261636b7370616365",
+					"mods": [
+						true,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194308,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 37748740,
+					"pkwm": 33554432,
+					"kstr": "53686966742b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f6261636b73706163655f776f7264",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b4261636b7370616365",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194308,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 272629764,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f6261636b73706163655f776f72642e6d61636f73",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "416c742b4261636b7370616365",
+					"mods": [
+						false,
+						true,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194308,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 71303172,
+					"pkwm": 67108864,
+					"kstr": "416c742b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f6261636b73706163655f616c6c5f746f5f6c656674",
+			"deadzone": "000000000000e03f",
+			"events": []
+		},
+		{
+			"name": "75695f746578745f6261636b73706163655f616c6c5f746f5f6c6566742e6d61636f73",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b4261636b7370616365",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194308,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 272629764,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f64656c657465",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "44656c657465",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194312,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194312,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f64656c6574655f776f7264",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b44656c657465",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194312,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 272629768,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f64656c6574655f776f72642e6d61636f73",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "416c742b44656c657465",
+					"mods": [
+						false,
+						true,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194312,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 71303176,
+					"pkwm": 67108864,
+					"kstr": "416c742b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f64656c6574655f616c6c5f746f5f7269676874",
+			"deadzone": "000000000000e03f",
+			"events": []
+		},
+		{
+			"name": "75695f746578745f64656c6574655f616c6c5f746f5f72696768742e6d61636f73",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b44656c657465",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194312,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 272629768,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f6c656674",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4c656674",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194319,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194319,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f776f72645f6c656674",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b4c656674",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194319,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 272629775,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f776f72645f6c6566742e6d61636f73",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "416c742b4c656674",
+					"mods": [
+						false,
+						true,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194319,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 71303183,
+					"pkwm": 67108864,
+					"kstr": "416c742b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f7269676874",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "5269676874",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194321,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194321,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f776f72645f7269676874",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b5269676874",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194321,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 272629777,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f776f72645f72696768742e6d61636f73",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "416c742b5269676874",
+					"mods": [
+						false,
+						true,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194321,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 71303185,
+					"pkwm": 67108864,
+					"kstr": "416c742b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f7570",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "5570",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194320,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194320,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f646f776e",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "446f776e",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194322,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194322,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f6c696e655f7374617274",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "486f6d65",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194317,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194317,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f6c696e655f73746172742e6d61636f73",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b41",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						false
+					],
+					"keycode": 65,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 65,
+					"location": 0,
+					"kwm": 268435521,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b4c656674",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194319,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 272629775,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "486f6d65",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194317,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194317,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f6c696e655f656e64",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "456e64",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194318,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194318,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f6c696e655f656e642e6d61636f73",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b45",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						false
+					],
+					"keycode": 69,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 69,
+					"location": 0,
+					"kwm": 268435525,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b5269676874",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194321,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 272629777,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "456e64",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194318,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194318,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f706167655f7570",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "506167655570",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194323,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194323,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f706167655f646f776e",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "50616765446f776e",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194324,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194324,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f646f63756d656e745f7374617274",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b486f6d65",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194317,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 272629773,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f646f63756d656e745f73746172742e6d61636f73",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b5570",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194320,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 272629776,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b486f6d65",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194317,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 272629773,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f646f63756d656e745f656e64",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b456e64",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194318,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 272629774,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f646f63756d656e745f656e642e6d61636f73",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b446f776e",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194322,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 272629778,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b456e64",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194318,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 272629774,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f6164645f62656c6f77",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b53686966742b446f776e",
+					"mods": [
+						true,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194322,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 306184210,
+					"pkwm": 301989888,
+					"kstr": "53686966742b4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f6164645f62656c6f772e6d61636f73",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b53686966742b4c",
+					"mods": [
+						true,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 76,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 76,
+					"location": 0,
+					"kwm": 301989964,
+					"pkwm": 301989888,
+					"kstr": "53686966742b4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f6164645f61626f7665",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b53686966742b5570",
+					"mods": [
+						true,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194320,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 306184208,
+					"pkwm": 301989888,
+					"kstr": "53686966742b4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f63617265745f6164645f61626f76652e6d61636f73",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b53686966742b4f",
+					"mods": [
+						true,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 79,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 79,
+					"location": 0,
+					"kwm": 301989967,
+					"pkwm": 301989888,
+					"kstr": "53686966742b4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f7363726f6c6c5f7570",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b5570",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194320,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 272629776,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f7363726f6c6c5f75702e6d61636f73",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b416c742b5570",
+					"mods": [
+						false,
+						true,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194320,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 339738640,
+					"pkwm": 335544320,
+					"kstr": "416c742b4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f7363726f6c6c5f646f776e",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b446f776e",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194322,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 272629778,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f7363726f6c6c5f646f776e2e6d61636f73",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b416c742b446f776e",
+					"mods": [
+						false,
+						true,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194322,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 339738642,
+					"pkwm": 335544320,
+					"kstr": "416c742b4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f73656c6563745f616c6c",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b41",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 65,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 65,
+					"location": 0,
+					"kwm": 268435521,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f73656c6563745f776f72645f756e6465725f6361726574",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "416c742b47",
+					"mods": [
+						false,
+						true,
+						false,
+						false,
+						false
+					],
+					"keycode": 71,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 71,
+					"location": 0,
+					"kwm": 67108935,
+					"pkwm": 67108864,
+					"kstr": "416c742b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f73656c6563745f776f72645f756e6465725f63617265742e6d61636f73",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b57696e646f77732b47",
+					"mods": [
+						false,
+						false,
+						true,
+						true,
+						false
+					],
+					"keycode": 71,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 71,
+					"location": 0,
+					"kwm": 402653255,
+					"pkwm": 402653184,
+					"kstr": "4374726c2b57696e646f77732b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f6164645f73656c656374696f6e5f666f725f6e6578745f6f6363757272656e6365",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b44",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 68,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 68,
+					"location": 0,
+					"kwm": 268435524,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f736b69705f73656c656374696f6e5f666f725f6e6578745f6f6363757272656e6365",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b416c742b44",
+					"mods": [
+						false,
+						true,
+						true,
+						false,
+						true
+					],
+					"keycode": 68,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 68,
+					"location": 0,
+					"kwm": 335544388,
+					"pkwm": 335544320,
+					"kstr": "416c742b4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f636c6561725f6361726574735f616e645f73656c656374696f6e",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "457363617065",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194305,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194305,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f746f67676c655f696e736572745f6d6f6465",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "496e73657274",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194311,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194311,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f6d656e75",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4d656e75",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194370,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194370,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f746578745f7375626d6974",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "456e746572",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194309,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194309,
+					"pkwm": 0,
+					"kstr": ""
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4b7020456e746572",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194310,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194310,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f756e69636f64655f7374617274",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b53686966742b55",
+					"mods": [
+						true,
+						false,
+						true,
+						false,
+						false
+					],
+					"keycode": 85,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 85,
+					"location": 0,
+					"kwm": 301989973,
+					"pkwm": 301989888,
+					"kstr": "53686966742b4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f67726170685f6475706c6963617465",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b44",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 68,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 68,
+					"location": 0,
+					"kwm": 268435524,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f67726170685f64656c657465",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "44656c657465",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194312,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194312,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f67726170685f666f6c6c6f775f6c656674",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b4c656674",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194319,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 272629775,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f67726170685f666f6c6c6f775f6c6566742e6d61636f73",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "416c742b4c656674",
+					"mods": [
+						false,
+						true,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194319,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 71303183,
+					"pkwm": 67108864,
+					"kstr": "416c742b"
+				}
+			]
+		},
+		{
+			"name": "75695f67726170685f666f6c6c6f775f7269676874",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b5269676874",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 4194321,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 272629777,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f67726170685f666f6c6c6f775f72696768742e6d61636f73",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "416c742b5269676874",
+					"mods": [
+						false,
+						true,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194321,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 71303185,
+					"pkwm": 67108864,
+					"kstr": "416c742b"
+				}
+			]
+		},
+		{
+			"name": "75695f66696c656469616c6f675f75705f6f6e655f6c6576656c",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4261636b7370616365",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194308,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194308,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f66696c656469616c6f675f72656672657368",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4635",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194336,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194336,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f66696c656469616c6f675f73686f775f68696464656e",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "48",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 72,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 72,
+					"location": 0,
+					"kwm": 72,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		},
+		{
+			"name": "75695f737761705f696e7075745f646972656374696f6e",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "4374726c2b51756f74654c656674",
+					"mods": [
+						false,
+						false,
+						true,
+						false,
+						true
+					],
+					"keycode": 96,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 96,
+					"location": 0,
+					"kwm": 268435552,
+					"pkwm": 268435456,
+					"kstr": "4374726c2b"
+				}
+			]
+		},
+		{
+			"name": "75695f636f6c6f727069636b65725f64656c6574655f707265736574",
+			"deadzone": "000000000000e03f",
+			"events": [
+				{
+					"class": "InputEventJoypadButton",
+					"device": 0,
+					"text": "4a6f7970616420427574746f6e203220284c65667420416374696f6e2c20536f6e79205371756172652c2058626f7820582c204e696e74656e646f205929",
+					"button_index": 2,
+					"pressure": "0000000000000000"
+				},
+				{
+					"class": "InputEventKey",
+					"device": 0,
+					"text": "44656c657465",
+					"mods": [
+						false,
+						false,
+						false,
+						false,
+						false
+					],
+					"keycode": 4194312,
+					"physical_keycode": 0,
+					"key_label": 0,
+					"unicode": 0,
+					"location": 0,
+					"kwm": 4194312,
+					"pkwm": 0,
+					"kstr": ""
+				}
+			]
+		}
+	]
+}

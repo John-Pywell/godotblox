@@ -1,0 +1,17 @@
+# Binaries fetched by tools/fetch_bin.py
+tools/bin/
+
+# Python
+__pycache__/
+*.pyc
+
+# Godot's API dump and other caches of the tools
+.cache/
+
+# Build output of the examples
+examples/*/roblox/generated/
+examples/*/roblox/build/
+examples/*/.godot/
+
+# Scenes converted by tools/dev/render_ref.py
+examples/*/roblox/tests/render/gen/

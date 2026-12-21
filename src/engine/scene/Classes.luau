@@ -1,0 +1,78 @@
+--!nonstrict
+-- Registry of the hand-written native classes and the per-frame server hooks.
+-- `Classes.load()` requires every class module (so that they register with Class.byName before
+-- Natives.install fills in the stubs). A module may export any of:
+--     setup(project)            once, after project.godot was loaded (project may be nil)
+--     attach(tree, root)        once, after the SceneTree and its root window exist
+--     beginFrame(tree, dt)      every rendered frame before the tree iterates (input polling ...)
+--     endFrame(tree, dt)        every rendered frame after the tree iterated (rendering, audio ...)
+
+local Classes = {}
+
+local loaded = false
+local modules = {}
+local order = {}
+
+local function add(name, m)
+	modules[name] = m
+	order[#order + 1] = m
+end
+
+function Classes.load()
+	if loaded then
+		return
+	end
+	loaded = true
+	-- order: bases first
+	add("Object", require("./Object"))
+	add("Node", require("./Node"))
+	add("SceneTree", require("./SceneTree"))
+	add("ResourceLoader", require("./ResourceLoader"))
+	add("CanvasItem", require("./CanvasItem"))
+	add("Timer", require("./Timer"))
+	add("Files", require("./Files"))
+	add("Input", require("./Input"))
+	add("Sprite", require("./Sprite"))
+	add("Graphics", require("./Graphics"))
+	add("Visual2D", require("./Visual2D"))
+	add("Animation", require("./Animation"))
+	add("Physics2D", require("./Physics2D"))
+	add("TileMap", require("./TileMap"))
+	add("AStarGrid2D", require("./AStarGrid2D"))
+	add("Control", require("./Control"))
+	add("Text", require("./Text"))
+	add("Particles", require("./Particles"))
+	add("Audio", require("./Audio"))
+	add("Renderer", require("../render/Renderer"))
+end
+
+local function each(fn, ...)
+	for _, m in order do
+		if type(m) == "table" then
+			local f = rawget(m, fn)
+			if type(f) == "function" then
+				f(...)
+			end
+		end
+	end
+end
+
+function Classes.setup(project)
+	each("setup", project)
+end
+
+function Classes.attach(tree, root)
+	each("attach", tree, root)
+end
+
+function Classes.beginFrame(tree, dt)
+	each("beginFrame", tree, dt)
+end
+
+function Classes.endFrame(tree, dt)
+	each("endFrame", tree, dt)
+end
+
+Classes.modules = modules
+
+return Classes

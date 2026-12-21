@@ -1,0 +1,271 @@
+# godotblox: architecture
+
+godotblox ports a Godot 4.5 game to Roblox **mechanically**. The game's own code and scenes are
+not rewritten by hand: they are converted, and run on a Luau runtime that behaves like Godot.
+
+1. `tools/gd2luau/` transpiles every `.gd` script to Luau.
+2. `tools/tscn2lua.py` converts every `.tscn` / `.tres` file and `project.godot` to Luau data
+   modules.
+3. `src/engine/` is a hand-written Godot-compatible 2D runtime in Luau: scene tree, signals,
+   physics, animation, tile maps, audio, UI, rendering.
+4. `src/roblox/` is what is specific to Roblox: the display back end, input devices, the
+   player's saved files.
+5. `tools/assets.py` turns the game's images, sounds and fonts into what the runtime loads.
+6. `tools/place.py` assembles the runtime, the generated game and the port's own Luau into a
+   place file.
+
+The same runtime and generated code also run **headless** under Lune (`src/headless/`), with no
+Roblox involved: for tests, for comparing behaviour with Godot, and with a software framebuffer
+for comparing pictures. Audio playback needs Studio.
+
+## Two directories
+
+The toolkit (this repository) holds nothing about any one game. Everything that belongs to a
+game is in its **port directory**, by convention `<game>/roblox/`, with godotblox as a
+submodule below it:
+
+```
+<game>/                      the Godot project (project.godot, scripts, scenes, assets)
+  roblox/                    the port directory
+    godotblox.json           configuration (README.md lists every key)
+    .luaurc                  require aliases for Lune
+    .gdignore                keeps Godot's importer out of this folder
+    godotblox/               this repository
+    src/                     the port's own Luau: Main.client.luau, Main.server.luau, modules
+    overrides/               hand-written replacements for generated modules, by res path
+    overlay/                 files that replace or add to the project's, by res path
+    hooks.py                 optional: build hooks (named by "hooks" in godotblox.json)
+    generated/               build output: res/ (scripts, scenes, lists), assets/ (manifests)
+    build/                   build output: the place file
+```
+
+```
+godotblox/
+  src/engine/core/      language runtime: Class, Types, Array, Dictionary, Signal, Co, Variant, Str, ...
+  src/engine/scene/     Object, Node, SceneTree, Node2D, physics, animation, tile map, ... (native classes)
+  src/engine/render/    canvas traversal, draw commands, software compositor
+  src/engine/physics/   2D collision space
+  src/engine/gen/       class data taken from Godot (constants, property defaults, signals)
+  src/headless/         Lune platform adapter, PNG reader, runner
+  src/roblox/           display back end, lighting, input devices, profile storage
+  templates/            Main.client.luau, Main.server.luau, Main.headless.luau to start a port from
+  tools/                the Python pipeline, Studio bridge;  tools/bin = lune and luau binaries
+  tests/                headless tests of the runtime (Lune)
+  examples/minimal/     a tiny Godot project with its port directory
+```
+
+Every tool takes `--port <dir>`; `tools/project.py` finds and reads `godotblox.json` and is the
+only place that knows the layout.
+
+## The build
+
+`python tools/build.py --port <dir>` runs, in order:
+
+| step | tool | writes (under `generated/`) |
+|---|---|---|
+| scripts | `gd2luau/gd2luau.py` | `res/**/*.gd.luau`, `res/_index.luau` (class names, autoloads), `res/_report.json` |
+| scenes | `tscn2lua.py` | `res/**/*.tscn.luau`, `*.tres.luau`, `res/project.godot.luau` |
+| file list | `gen_files.py` | `res/_files.luau` (the project tree, for `DirAccess` and `FileAccess.file_exists`) |
+| class data | `gen_natives.py` | `res/_natives.luau` (the Godot classes this game uses) |
+| assets | `assets.py all` | `assets/images.luau`, `assets/audio.luau`, `assets/fonts/*` |
+| place | `place.py` | `build/<Name>.rbxlx` |
+
+The file list of a game is what `git ls-files` reports in the Godot project (tracked and
+untracked, not ignored), without hidden folders, folders that hold a `.gdignore`, the port
+directory and whatever `exclude` names in `godotblox.json`. `overlay/` files then replace or
+add to it by path.
+
+Class data needs Godot itself once: `tools/godot_api.py` runs Godot 4.5 headless in a scratch
+folder to dump `extension_api.json`, property defaults and the built-in font, and caches them in
+`.cache/`. Godot is never run on a game project.
+
+A port takes part in the build through its hooks module, a Python file with any of
+`patch_script(rel, source)` (GDScript before it is transpiled), `adapt(path, source)` (a
+generated module before it goes into the place), `place(place)` (the place before it is
+written), `verify(xml)` (the finished file), `font_uses(uses, defs, need)` (fonts and sizes that
+scenes do not show), `parity_project(directory)` (see `tools/dev/parity.py`).
+
+## Module rules
+
+* Runtime modules use **relative string requires** (`require("./Types")`,
+  `require("../core/Class")`). They work unchanged under Lune (files) and in Roblox (the place
+  builder rewrites them to `script.Parent...`). No `init.luau` files.
+* A port's own Luau reaches the runtime through aliases: `@engine/...`, `@roblox/...`,
+  `@headless/...` (Lune only), `@game/...` for its own `src/` modules, and `@place/Index`,
+  `@place/Config`, `@place/ContentMap` for the modules the place builder generates. Under Lune
+  the port's `.luaurc` maps them to folders; the place builder maps them to instances.
+* No Roblox globals (`game`, `Instance`, `Vector2`, `Color3`, `task`, ...) outside `src/roblox/`
+  and a port's entry scripts. Engine code uses only the Luau standard library (`math`, `string`,
+  `table`, `buffer`, `bit32`, `utf8`, `vector`, `coroutine`, `os.clock`, `debug.traceback`).
+  Everything that depends on the platform goes through `core/Platform.luau`.
+* Files start with `--!nonstrict`. Tabs for indentation.
+* Generated modules (`generated/res/**`) return `function(GD) ... end` factories and never
+  `require` anything; the loader passes the runtime table `GD`.
+* What one game needs differently from Godot's behaviour (shader ports, performance shortcuts
+  that depend on how the game is built) is set through `core/Hooks.luau`, never written into
+  the runtime.
+
+## The place
+
+With `name` of `godotblox.json` written as `<Name>`:
+
+```
+ReplicatedStorage.<Name>
+    engine, roblox       the runtime
+    game                 the port's src/ modules
+    res                  generated scripts, scenes and resources, as modules m0, m1, ...
+    assets               generated asset manifests and font tables
+    Index                "res/<path>" and "assets/<name>" -> module name
+    Config               name, content folder, autoloads to skip
+    ContentMap           content path -> uploaded asset id (false in a Studio build)
+ServerStorage.<Name>                              the port's src/server/ modules
+ServerScriptService.<Name>Server                  the port's src/Main.server.luau
+StarterPlayer.StarterPlayerScripts.<Name>Client   the port's src/Main.client.luau
+```
+
+The game runs in each player's client. The server template only keeps the player's `user://`
+files in a DataStore. There is no character, and the 3D world is empty: the game is drawn as
+interface elements.
+
+## Value representation
+
+| Godot | Luau |
+|---|---|
+| `null` | `nil` |
+| `int`, `float` | `number` (indistinguishable at run time; the transpiler handles integer division and the like statically) |
+| `String`, `StringName`, `NodePath` | `string` |
+| `Vector2`, `Vector2i` | native `vector` (`vector.create(x, y, 0)`, fields `.x .y`, float32 like Godot). Helper functions in `Types.V2` (`V2.length(v)`, `V2.normalized(v)`, ...) |
+| `Color` | `Types.Color` table `{r,g,b,a}` (immutable by convention) |
+| `Rect2(i)` | `Types.Rect2` table `{position, size, ["end"]}` (immutable by convention) |
+| `Transform2D` | `Types.Transform2D` table `{x, y, origin}` (immutable by convention) |
+| `Array`, all `Packed*Array` | `Array`, **0-based inside the Lua table**: elements at `t[0]..t[n-1]`, length in `t.n`. Never use `#`. Build with `Array.new()`, `Array.from(luaList)`, iterate `for i = 0, a.n - 1` or `for _, v in a do`. |
+| `Dictionary` | `Dictionary` proxy (insertion ordered). `d[k]`, `d[k] = v`, `for _, key in d do`, methods `d:has(k)`, `d:get(k, default)`, `d:keys()`... Engine code can use `Dictionary.rawget(d, k)` / `Dictionary.rawkeys(d)` (1-based Lua list of keys). |
+| `Callable` | raw Luau function (lambdas) **or** `Signal.Callable` table. Always invoke with `Callable.invoke(c, ...)` (= `Variant.call`). |
+| `Signal` | `Signal` object: `:connect(callable, flags)`, `:disconnect`, `:is_connected`, `:emit(...)` |
+| Object / Node / Resource | instance of a class from `Class` (see below) |
+
+Truthiness follows GDScript: use `Variant.truthy(x)` wherever a script-provided value is tested
+(0, "", empty Array/Dictionary, zero vector, nil, freed objects are falsy).
+
+`Vector3` and the other 3D types have no representation yet: a `vector` with a non-zero `z` is
+printed as a Vector3, and nothing else distinguishes it.
+
+## Class system (`core/Class.luau`)
+
+```lua
+local Class = require("../core/Class")
+local Node2D = Class.native("Node2D", CanvasItem)      -- registered in Class.byName
+Class.prop(Node2D, "position", V2.ZERO, function(self, v) self.position = v; self:_xform_dirty() end)
+Class.vprop(Node2D, "global_position", getter, setter)   -- virtual (computed) property
+Class.signal(Node2D, "some_signal")                      -- declares a native signal
+function Node2D.__init(self) self._cache = {} end        -- per-instance mutable state only
+function Node2D.translate(self, v) ... end
+return Node2D
+```
+
+* Classes are flattened at `Class.finalize` (first instantiation or when a subclass is defined):
+  every inherited member is copied into the class table, so `obj:method()` is one lookup.
+  **Therefore a class must be completely defined inside its own module before any subclass is
+  defined or any instance created** (no patching afterwards).
+* Immutable defaults live on the class table (`Class.prop` default); `__init` only creates
+  per-instance mutable state. This keeps instancing thousands of nodes cheap.
+* **Property access model**
+  * stored properties are read with a raw field read: `node.position`
+  * properties that need side effects are written through their setter:
+    `node:set_position(v)` or `Variant.setp(node, "position", v)`, never `node.position = v`
+    from outside the setter. The setter itself stores with `self.position = v`.
+  * virtual properties are read with `node:get_global_position()` or `Variant.getp(node, name)`.
+  * `Class.prop` / `Class.vprop` generate the `set_<name>` / `get_<name>` methods.
+  The transpiler scans `src/engine/**` for `Class.prop(` / `Class.vprop(` / `Class.signal(` /
+  `Class.native(` to learn which names need setter, getter or signal treatment, so **always
+  declare them with these helpers using literal strings on a single line**.
+* Signals declared with `Class.signal` are created lazily: engine code emits with
+  `local s = rawget(self, "timeout"); if s then s:emit() end` (helper: `Object._emit(self, name, ...)`),
+  scripts obtain them through `Variant.sig(obj, name)`.
+* `Class.instantiate(C, ...)` = construct + `_init(...)`; `Class.construct(C)` skips `_init`.
+  `Class.isInstance(obj, C)`, `Class.inherits(C, Base)`, `Class.nativeName(C)`.
+* Freed objects keep their table but get `_freed = true`. Every object has a numeric `_id`.
+* A Godot class that the runtime does not implement still exists, as a stub with Godot's
+  constants, property defaults and signals (`scene/Natives.luau`, from `gen/NativeData.luau` or
+  the game's `res/_natives.luau`). Scripts can create it, set its properties and connect its
+  signals; it does nothing.
+
+## Transpiled scripts
+
+```lua
+return function(GD)
+local G, M, T = GD.G, GD.M, GD.truthy
+local C = GD.class("res://actors/actor.gd", "Actor", "CharacterBody2D")
+GD.members(C, {"hp", "speed"})            -- declared member names
+GD.signals(C, {"died"})
+C.MAX_HP = 10                              -- consts / enums
+function C.__init(self) self.hp = 10 end   -- member initialisers
+function C.__onready(self) self.sprite = self:get_node("Sprite") end
+function C._ready(self) ... end
+return C
+end
+```
+
+* `G` = global namespace: builtin functions (`G.abs`, `G.str`, `G.randf`, `G.load`...), builtin
+  types (`G.Vector2`, `G.Color`...), engine singletons used statically with dot-calls
+  (`G.Input.is_action_pressed("x")`, `G.OS`, `G.Engine`, `G.Time`, `G.AudioServer`, ...), global
+  constants (`G.PI`, `G.KEY_A`...), script classes by `class_name` (lazy-loaded) and autoload
+  singleton instances.
+* `M` = method dispatch for receivers of unknown type: `M.length(x)` works whether `x` is a
+  string, a vector or an object with a `length` method.
+* Coroutines: functions containing `await` are wrapped in `GD.co(function() ... end)`;
+  `await x` becomes `GD.await(x)` (see `core/Co.luau`).
+* The transpiler infers types over the whole program in several passes, so that a call on a
+  value of known type is a direct call. Where it cannot tell an integer division from a float
+  one it reports the place in `res/_report.json`.
+
+## Scene data modules (`X.tscn.luau`, `X.tres.luau`)
+
+The header of `tools/tscn2lua.py` has the exact format; the loader is
+`scene/ResourceLoader.luau`. A hand-written module in the port's `overrides/` folder, at the
+same res path, takes the place of a generated one.
+
+## Main loop
+
+* The game runs at a fixed 60 frames a second, as Godot does on a 60 Hz display: each frame is
+  one physics step (`_physics_process(1/60)`) and one idle frame (`_process(1/60)`); deferred
+  calls and `queue_free` are flushed after each step, as in Godot. The client template keeps
+  that rate whatever the display's.
+* `Main.boot` loads the project settings, creates the autoloads and the main scene and gives the
+  root viewport the project's base size (`display/window/size/viewport_width` and `_height`).
+  `Main.frame(dt)` runs one frame. `opts.beforeTree(root, autoloads)` is called when everything
+  exists but nothing has entered the tree: the place for a port to adjust the game's singletons.
+
+## Rendering
+
+* The base size defines world and UI coordinates. `render/Renderer.luau` walks the canvas items
+  every frame and turns them into draw commands for the back end in `Platform.render`.
+* The Roblox back end (`src/roblox/Display.luau`) keeps one ImageLabel per drawn image and
+  scales each image, glyph and rectangle to the display, preserving fractional positions,
+  scaling and rotation. A sprite keeps showing its last loaded frame while a new sheet loads.
+* The headless back end is a software framebuffer, used for pixel comparisons with Godot
+  (`tools/dev/render_ref.py`) and for offscreen composition (SubViewport, canvas groups).
+* 2D lights: the Roblox back end lights the world canvas in world coordinates, so a bake never
+  depends on the camera. Light that does not change is baked once: cached tile quadrants and
+  large resting sprites in 64-pixel blocks held in shared EditableImage pages, interpolating
+  light every eight texels; smaller resting sprites that a light crosses into shelf-packed
+  sheets. A light that moves, fades or pulses is not baked. It is drawn over the bakes as the
+  unlit texels it reaches, masked by the light's shape and blended so that the result equals
+  the lit texel; once it has rested for 45 frames it is baked in out of sight and swapped in
+  whole. Sprites that move take the light at their centre each frame. Baking runs within a
+  per-frame budget (`Display.budget`). `CanvasModulate` fades tint the bakes against the colour
+  they fade to. Which lights count as moving is something a game can tell the runtime
+  (`Hooks.projectile`, `Hooks.placedScene`, `Hooks.steadyLight`).
+* A `WorldEnvironment`'s brightness and contrast adjust terrain and sprite colours.
+* Shaders are not translated. A `ShaderMaterial` draws its texture unchanged unless the port
+  registers a Luau version of the shader in `Hooks.shaders`.
+
+## Known limits
+
+* 2D only. Classes below `Node3D` are stubs.
+* One player per running game: the game runs in the client, and the server stores files.
+  Godot's multiplayer API is not implemented.
+* Text is drawn for `RichTextLabel` only. `Label`, `Button` text, `LineEdit` and the other
+  text controls exist as stubs, so their text is not shown.
+* Shear, shaders that read the screen, some blend modes, some particle parameters and audio
+  effects differ from Godot.

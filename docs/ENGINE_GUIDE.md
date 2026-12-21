@@ -1,0 +1,317 @@
+# Engine developer guide
+
+Read this before changing the runtime in `src/engine/`. A port runs the game's *unmodified
+logic* (GDScript transpiled to Luau) on a hand-written Godot-4.5-compatible 2D runtime.
+"Compatible" means: the same class names, property names, method names, signals, defaults, call
+order and numeric behaviour as Godot 4.5. Read `ARCHITECTURE.md` first (value representation,
+class system); this file has the practical rules.
+
+## Ground rules
+
+* **Reference implementation**: the Godot 4.5-stable C++ source. Port behaviour from it rather
+  than from memory, and name the C++ file you ported from in a comment at the top of each
+  section. Keep Godot's quirks (ordering, epsilons, clamps): game scripts depend on them.
+* The runtime knows no game. No game name, path, node name, group or asset in `src/`. What one
+  game needs differently goes through `core/Hooks.luau` (below), and a behaviour that deviates
+  from Godot for speed is off unless a hook turns it on.
+* Engine code is plain Luau: only the Luau standard library (`math`, `string`, `table`,
+  `buffer`, `bit32`, `utf8`, `vector`, `coroutine`, `os.clock`, `debug.traceback`). No Roblox
+  globals, no Lune modules, no `require` other than relative string requires
+  (`require("../core/Class")`). Everything platform-specific goes through `core/Platform.luau`.
+* Files start with `--!nonstrict`, tabs for indentation, no `init.luau`.
+* Never instantiate a class at module load time (classes are finalised at first instantiation
+  and must be complete by then). Module-level code only defines classes.
+* Performance matters: on most players' machines the runtime runs in the Luau *interpreter*, 60
+  times a second, with thousands of nodes. Avoid per-frame allocations and closures in hot
+  paths, cache `self.x` in locals, prefer numeric loops over iterators, do not create
+  `Rect2`/`Transform2D` tables where plain numbers do, and keep work proportional to what moved,
+  not to scene size.
+* Never edit `generated/**` by hand, and never run Godot on a game project (see "Reference data
+  from real Godot").
+* Verify before you report: compile check, the tests, and a headless boot of a game (below).
+
+## Commands
+
+From the toolkit folder. `<port>` is a game's port directory; without `--port` the tools use
+`GODOTBLOX_PORT`, or the `godotblox.json` at or above the current directory.
+
+```
+python tools/fetch_bin.py                       # once: lune and luau into tools/bin
+python tools/check_luau.py                      # compile-check the runtime, templates, tests, examples
+python tools/check_luau.py --port <port>        # ... and a port's own and generated Luau
+python tools/run_tests.py [filter ...]          # the runtime's tests (tests/**/*_test.luau)
+python tools/run_tests.py --port <port>         # a port's own tests (<port>/tests/**/*_test.luau)
+python tools/build.py --port <port>             # transpile, convert, assets, place file
+python tools/run_headless.py --port <port> 120  # boot the game under Lune for 120 frames:
+                                                # prints script errors (deduplicated) and timing
+python tools/run_headless.py --port <port> 60 --scene res://levels/town.tscn --shot town.png
+tools/bin/lune run tests/<area>/<x>_test.luau   # one test
+```
+
+Tests live in `tests/<area>/`, use `tests/core/testkit.luau` (`T.section`, `T.eq`, `T.near`,
+`T.ok`, `T.finish(name)`; exit code 1 on failure) and `require` engine modules by relative path.
+A test passes when it exits with 0. A test that needs classes calls the boot helpers first:
+
+```lua
+local Classes = require("../../src/engine/scene/Classes")
+local Natives = require("../../src/engine/scene/Natives")
+Classes.load(); Natives.install()          -- every class exists after this
+local Class = require("../../src/engine/core/Class")
+local node = Class.byName.Node2D.new()
+```
+
+A scene tree for tests: `local tree = Class.byName.SceneTree.new(); local root =
+Class.byName.Window.new(); root.name = "root"; tree.root = root; Classes.attach(tree, root);
+tree:_set_root(root)`; then `root:add_child(x)` and `tree:_iterate(1/60)` per frame. The tests
+of the toolkit need no game: one that needs project settings or fonts supplies them itself
+(`tests/input/common.luau`, the synthetic font in `tests/core/port_fixes_test.luau`).
+
+## Hooks (`core/Hooks.luau`)
+
+The one place where a game adjusts the runtime. Every field is optional and documented in the
+file; a port fills them in from a module of its own that its `Main.client.luau` and
+`Main.headless.luau` require before `Main.boot`:
+
+| hook | for |
+|---|---|
+| `shaders`, `embeddedShaders` | Luau versions of the game's shaders, by file path or by a string of the source |
+| `layeredViewport`, `solidBarRows`, `fallbackFont` | drawing shortcuts and substitutions |
+| `projectile`, `placedScene`, `steadyLight` | which lights the Roblox display may bake |
+| `pauseOnlyProcess`, `selectiveInput`, `distanceThrottle` | leaving nodes out of per-frame work |
+| `distantTrack`, `visualLoopStep` | how looping animations are evaluated far from, and on, the screen |
+| `idleArea`, `areaSkipsTerrain`, `terrain` | physics work that a game's scripts never look at |
+| `music` | which streams are music |
+
+Related, outside that file: `OS._features` (feature tags for `OS.has_feature`),
+`Main.interleave` (30 Hz logic for parts of a game that can afford it), `Devices.setTouchLayer`
+(a game's own touch controls) and `Display.keepPixels` in `src/roblox/`.
+
+A shader port is a material handler. For a shader that moves or tints quads:
+
+```lua
+local Hooks = require("@engine/core/Hooks")
+local Graphics = require("@engine/scene/Graphics")
+-- draw(h, item, tex, x, y, w, d, sx, sy, sw, sh, flipX, flipY): h.mat is the ShaderMaterial,
+-- h.R the renderer (R:texture_rgba, R:push, R:pop, ...)
+Hooks.shaders["res://fx/wave.gdshader"] = Graphics.shaderHandler(function(h, _item, tex, x, y, w, d, sx, sy, sw, sh, fx, fy)
+	local lift = math.sin(h.R.time * 4) * (h.mat:get_shader_parameter("height") or 2)
+	h.R:texture(tex, x, y + lift, w, d, sx, sy, sw, sh, fx, fy)
+end)
+```
+
+For a shader that rewrites pixels, `Graphics.frameShader(step, name, keyFn, gen, rowsPerChunk)`
+keeps one cached image per source region and parameter set and spreads its pixel updates over
+frames (see the comment above it in `scene/Graphics.luau`).
+
+## Writing a native class
+
+```lua
+local Class = require("../core/Class")
+local CanvasItem = require("./CanvasItem")            -- module returns {CanvasItem=, Node2D=, ...}
+local Node2D = CanvasItem.Node2D
+
+local Sprite2D = Class.native("Sprite2D", Node2D)     -- same name and parent as in Godot
+Sprite2D.SOME_CONSTANT = 1
+Class.signal(Sprite2D, "frame_changed")
+Class.prop(Sprite2D, "centered", true)                -- stored property, default on the class
+Class.prop(Sprite2D, "frame", 0, function(self, v)    -- stored property with side effects
+	self.frame = v                                    -- the setter stores the raw field itself
+	Object._emit(self, "frame_changed")               -- emit only if someone ever asked for it
+end)
+Class.vprop(Sprite2D, "frame_coords", getter, setter) -- computed property (no stored field)
+function Sprite2D.__init(self) self._cache = {} end   -- per-instance mutable state only
+function Sprite2D.get_rect(self) ... end
+```
+
+* `tools/gen_natives.py` takes class data from the Godot API: constants, signals and the default
+  of every property. `--bundled` writes `src/engine/gen/NativeData.luau` (the classes the runtime
+  declares plus the common ones); a build writes `<port>/generated/res/_natives.luau` (those
+  plus every class the game touches), which the runtime prefers. `Natives.install()` creates
+  **stub classes** for anything not hand-written and adds every property, constant and signal a
+  hand-written class did not declare itself. So: declare by hand only what needs behaviour
+  (setters, getters, methods); plain data properties already exist with Godot's defaults, and
+  Array/Dictionary-typed ones get a fresh container per instance. Property defaults of classes
+  below `Node3D` are not taken.
+* **Property access model**. The transpiler relies on it:
+  * reads of stored properties are raw field reads (`node.position`); scripts are compiled to that
+  * a property that has a setter is written by scripts through `setp(obj, "name", v)` /
+    `obj:set_name(v)`, never by a raw write. **The transpiler learns which names have setters /
+    getters by scanning `src/engine/**` for `Class.prop(X, "name", default, setter)` and
+    `Class.vprop(X, "name", ...)` written with literal strings on one line** — always use that form.
+    A name that has a setter in *any* class is routed through `setp` everywhere, so do not give
+    hot, plain-data properties a setter without need.
+  * virtual properties are read through `getp(obj, "name")` / `obj:get_name()`.
+  * inside the engine, write fields directly only when you intend to skip the side effects.
+* Internal fields and methods are prefixed with `_` (scripts never declare underscore names, except
+  Godot virtuals such as `_ready`). Do not use these names for internals: `_process`,
+  `_physics_process`, `_input`, `_ready`, `_init`, `_enter_tree`, `_exit_tree`, `_draw`,
+  `_notification`, `_period`, `_disable`, `_play_anim`, any `_on_*`.
+* Signals: `Class.signal(C, "name")` declares; they are created lazily. Emit with
+  `Object._emit(self, "name", ...)` (= `local s = rawget(self, "name"); if s then s:emit(...) end`).
+  Engine code that needs a signal object uses `Variant.sig(obj, "name")`.
+* Calling script callbacks from the engine: use `Signal.safeCall(f, obj, ...)` so a script error is
+  reported and never unwinds engine state. Callables (`Signal.Callable` tables or raw functions) are
+  invoked with `Signal.Callable.invoke(c, ...)`.
+* Deferred calls: `Signal.defer(callable_or_function, ...)`; flushed by the main loop.
+* Freed objects: `obj._freed == true`. Check it before using stored node references.
+
+### Node lifecycle hooks (classes are flat: call the parent's hook explicitly)
+
+| hook | when |
+|---|---|
+| `C._enter_native(self)` | node entered the tree (before the script's `_enter_tree`); `self._tree` is set |
+| `C._ready_native(self)` | once, right before the script's `_ready` (children are ready) |
+| `C._exit_native(self)` | leaving the tree (after the script's `_exit_tree`) |
+| `C._parented(self)` / `C._unparented(self)` | after `add_child` / before `remove_child` |
+| `C._predelete(self)` | from `free()` |
+| `C._internal_process(self, delta)` | every idle frame while `Node.set_process_internal(self, true)` |
+| `C._internal_physics_process(self, delta)` | every physics tick while `set_physics_process_internal(self, true)` |
+| `C._moved_in_parent(self)` | after `move_child` |
+
+Example: `function Area2D._enter_native(self) CollisionObject2D._enter_native(self) ... end`.
+Processing order is tree order, internal and script processing interleaved per node (like Godot).
+Useful node internals: `_parent`, `_children` (1-based Lua array), `_cmap` (name -> child),
+`_tree`, `_idx`, `_depth`; `Node.get_viewport(self)`.
+
+### Transforms (scene/CanvasItem.luau)
+
+`Node2D` stores `position` (vector), `rotation`, `scale` (vector), `skew` raw and caches the global
+affine in `_ga,_gb,_gc,_gd,_gx,_gy` (`x' = _ga*x + _gc*y + _gx`, `y' = _gb*x + _gd*y + _gy`),
+valid when `_xd == false`. Read it with:
+
+```lua
+if node._xd then CanvasItem._update_global(node) end
+local x, y = node._gx, node._gy
+```
+
+`CanvasItem._to_local_xy(node, gx, gy) -> lx, ly`. A class can set `C._xform_changed =
+function(self)`: called once whenever the node's global transform goes from clean to dirty (use it
+to queue the node in a "moved" list and re-read the transform later; do not compute there).
+
+## Resources and scene loading (scene/ResourceLoader.luau)
+
+* `ResourceLoader.load(path)`; scenes are `PackedScene` (`:instantiate()`), `.tres` files become
+  instances of their class. Loaders for imported assets are registered with
+  `ResourceLoader.registerExtension("png", function(path) return resource end)`.
+* Properties from scene files are applied in file order with `applyProp`: the class's setter if
+  it has one, else an optional `C._setprop(self, key, value) -> handled: boolean` hook, else a raw
+  field write. Keys with slashes (`"theme_override_fonts/normal_font"`, `"tracks/0/keys"`,
+  `"0:0/0/physics_layer_0/polygon_0/points"`) simply become raw fields under that exact name unless
+  `_setprop` handles them. After all properties of a **resource** are set, its optional
+  `C._loaded(self)` hook runs — the usual place to turn raw keyed fields into real structures.
+* Value encodings in scene data: see `ARCHITECTURE.md`; packed arrays arrive as `Array` (0-based,
+  `.n`), `PackedVector2Array` as an `Array` of vectors, `PackedByteArray` as a lazy holder
+  (`ResourceLoader.Bytes.buffer(holder)` -> `buffer`), embedded `Object(...)` values via
+  `ResourceLoader.objectBuilders[className] = function(propsDictionary) return obj end`.
+* A project converted from Godot 3 may still hold `format=2` scenes, in which some property
+  names are the old ones (`AnimationPlayer` `anims/<name>`, `RectangleShape2D.extents`,
+  `TileMap.cell_size`, `AnimatedTexture.fps` ...). Godot 4 loads them through compatibility
+  setters (`_set` implementations in the C++ source), and so does the runtime: port those too
+  when you add a class.
+
+## Main loop (scene/SceneTree.luau)
+
+Per rendered frame: 0..8 fixed physics steps (60 Hz) then one idle frame. Per physics step:
+`tree._physics:flush_queries()` -> `physics_frame` signal -> `_physics_process` of nodes -> deferred
+calls -> physics timers -> delete queue -> `tree._physics:step(dt)` -> deferred calls. Idle:
+`process_frame` signal -> `_process` of nodes -> deferred calls -> timers -> delete queue.
+The physics module installs `tree._physics = { flush_queries = function(self) end, step =
+function(self, dt) end }` from its `attach(tree, root)` export.
+
+Module exports recognised by `scene/Classes.luau`: `setup(project)`, `attach(tree, root)`,
+`beginFrame(tree, dt)`, `endFrame(tree, dt)`.
+
+## Rendering interface (render/Renderer.luau)
+
+The project's base viewport size is the logical canvas. The Roblox display draws quads at
+display resolution; the headless renderer uses a software framebuffer of the base size. The
+renderer walks the canvas in Godot's order (z index, y-sort, tree order, `show_behind_parent`,
+canvas layers), and calls `_draw_item` on drawable items. A drawable class sets `C._drawable = true` and implements
+
+```lua
+function C._draw_item(self, R) ... end     -- emit primitives in the item's LOCAL coordinates
+```
+
+The renderer has already applied the item's global + canvas transform, its final modulate
+(`modulate` chain x `self_modulate`), its texture filter (nearest / linear) and lighting;
+`_draw_item` only describes geometry. Primitives are drawn in the order they are emitted:
+
+```lua
+R:texture(tex, dx, dy, dw, dh, sx, sy, sw, sh, flipH, flipV)  -- region (sx,sy,sw,sh) of Texture2D `tex`
+                                                              -- into local rect (dx,dy,dw,dh)
+R:texture_c(tex, dx, dy, dw, dh, sx, sy, sw, sh, color)       -- same, tinted by a Color
+R:texture_rgba(tex, dx, dy, dw, dh, sx, sy, sw, sh, r, g, b, a, flipH, flipV)  -- same, tint as numbers
+R:rect(x, y, w, h, color)                                     -- filled rectangle
+R:polygon(points, color, slot)                                -- filled polygon, points = {x1,y1,x2,y2,...}
+R:mesh(verts, indices, colors, uvs, tex, wrap, slot)          -- triangles: verts {x1,y1,...}; indices
+                                                              -- 1-based, 3 per triangle (nil = 1,2,3,4,5,6..);
+                                                              -- colors {r,g,b,a,...} per vertex, a Color, or nil;
+                                                              -- uvs {u,v,...} in texels of `tex` (or both nil)
+R:push(a, b, c, d, tx, ty) ... R:pop()                        -- extra local transform (x axis (a,b), y axis (c,d))
+R:transform() -> a, b, c, d, tx, ty                           -- local -> target pixels
+R:modulate() -> r, g, b, a                                    -- final modulate of the item
+R.clip_x, R.clip_y, R.clip_w, R.clip_h                        -- visible rectangle in local coordinates (cull with it)
+R.time                                                        -- seconds, for animated content
+R:group_begin() ... R:group_end()                             -- bracket MANY overlapping translucent
+                                                              -- primitives of one item (particles)
+```
+
+`R:polygon` and `R:mesh` rasterise into an image cached on the item under `slot` (a string; use
+different slots for different shapes of one item) and redo it only when the points, colours,
+transform or modulate change - so do not rebuild point tables needlessly, and keep per-frame
+shapes small. Several `R:texture` calls are cheap (each is one image blit; tinted or flipped
+frames are cached automatically).
+
+Expensive static content (tile chunks, text blocks) should be pre-rendered once:
+
+```lua
+local e = R:cache(self, slot, w, h, key)     -- image cache slot of this item; `key` = any value
+if e.dirty then                              -- that changes when the content must be redrawn
+    R:target_begin(e, ox, oy)                -- primitives now draw into the image; local point
+    ...                                      -- (ox, oy) is its top-left corner
+    R:target_end(e)
+end
+R:image(e, ox, oy)                           -- draw it with its top-left at local (ox, oy)
+```
+
+Texture2D classes used with `R:texture` provide `_rsrc` (a renderer source, see
+`Renderer.fileSource / imageSource / pixelSource`, `Renderer.touchSource(src)` after changing the
+pixels) or `_source(self)`; dynamic textures (animated, atlas) set `_dyn = true` and implement
+`_resolve(self, time) -> baseTexture, offsetX, offsetY`. See scene/Sprite.luau.
+
+Keep `_draw_item` cheap and allocation-free: precompute layouts when properties change, not per
+frame. To prove a drawable class is right, write a small scene that uses it into a port's
+`tests/render/` folder and run `python tools/dev/render_ref.py --port <port>`: Godot and the
+software renderer draw it, and the tool reports the pixels that differ
+(`examples/minimal/roblox/tests/render/coins.tscn` is such a scene).
+
+## Reference data from real Godot
+
+The preferred way to prove fidelity for anything numeric (physics, animation sampling, path
+finding, text layout, string formatting) is to record what Godot does and compare in a test.
+
+* `tools/godot_api.py` finds Godot: `GODOTBLOX_GODOT` (the console executable), else the usual
+  install folders and `PATH`. It must be version 4.5.
+* **Never run Godot on a game project**: a game's autoloads write the player's saves and may use
+  the network. Reference drivers run in a new, empty project in a temporary folder, with Godot's
+  user data folder redirected into it (`godot_api.run_godot`).
+* `python tests/make_refs.py [suite ...]` records every reference file under `tests/*/ref` from
+  the GDScript drivers next to them. Add a driver and a suite there for a new area. Floats are
+  stored as their IEEE bits and strings as hex (`enc.gd`, decoded by `tests/files/refdec.luau`),
+  so that a comparison is exact.
+* `python tools/dev/render_ref.py --port <port>` draws a port's test scenes
+  (`<port>/tests/render/*.tscn`) in Godot and in the software renderer and compares the pixels.
+* `python tools/dev/parity.py --port <port> all` runs a probe script of the port in Godot (on
+  an offline copy of the game) and in the headless port, and compares what it prints.
+
+## What a game uses
+
+* `<port>/generated/res/_report.json` (written by the transpiler) lists every native method,
+  property and signal the scripts reference statically (keys `native_method`,
+  `native_prop_read`, `native_prop_write`, `singleton_member`, `used_native`, ...). Scripts also
+  call natives dynamically, so search the GDScript sources for the API of your area as well.
+* `python tools/dev/survey.py --port <port>` counts what the scenes and resources use: node
+  types and the properties each receives, sub-resource types, animation track types and
+  properties, signal connections, groups, shader parameters.
+* Implementing the rest of the commonly used API of a class from the Godot source is welcome as
+  long as it is correct.

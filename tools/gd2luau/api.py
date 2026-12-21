@@ -1,0 +1,175 @@
+"""Godot API knowledge for the transpiler, loaded from `extension_api.json`
+(dump with: godot --headless --dump-extension-api-with-docs)."""
+from __future__ import annotations
+
+import json
+import os
+import pickle
+from typing import Dict, Optional
+
+
+def norm_type(t: Optional[str]) -> Optional[str]:
+    """Normalise an API / annotation type name to the transpiler's static type lattice."""
+    if not t:
+        return None
+    if t in ("Variant", "void", "Nil", "null"):
+        return None
+    if t in ("StringName", "NodePath", "String"):
+        return "String"
+    if t in ("Vector2i", "Vector2"):
+        return "Vector2"
+    if t in ("Rect2i", "Rect2"):
+        return "Rect2"
+    if t.startswith("Packed") and t.endswith("Array"):
+        return "Array"
+    if t.startswith("typedarray::") or t.startswith("Array["):
+        return "Array"
+    if t.startswith("typeddictionary::") or t.startswith("Dictionary["):
+        return "Dictionary"
+    if t.startswith("enum::") or t.startswith("bitfield::"):
+        return "int"
+    if "," in t:  # "Texture2D,-AnimatedTexture" style hints
+        return norm_type(t.split(",")[0])
+    return t
+
+
+class NClass:
+    __slots__ = ("name", "parent", "methods", "props", "signals", "consts", "enums", "instantiable")
+
+    def __init__(self, name):
+        self.name = name
+        self.parent: Optional[str] = None
+        self.methods: Dict[str, tuple] = {}   # name -> (ret type, is_static, is_vararg, nargs, is_virtual)
+        self.props: Dict[str, tuple] = {}     # name -> (type, setter, getter)
+        self.signals: Dict[str, int] = {}     # name -> nargs
+        self.consts: Dict[str, int] = {}      # includes enum values
+        self.enums: Dict[str, Dict[str, int]] = {}
+        self.instantiable = True
+
+
+class BClass:
+    __slots__ = ("name", "methods", "members", "consts", "enums")
+
+    def __init__(self, name):
+        self.name = name
+        self.methods: Dict[str, tuple] = {}   # name -> (ret type, is_static)
+        self.members: Dict[str, str] = {}
+        self.consts: Dict[str, tuple] = {}    # name -> (type, value string)
+        self.enums: Dict[str, Dict[str, int]] = {}
+
+
+# Functions of the @GDScript scope (not part of utility_functions in the JSON)
+GDSCRIPT_FUNCS = {
+    "load": None, "preload": None, "range": "Array", "len": "int", "print_debug": None, "print_stack": None,
+    "get_stack": "Array", "char": "String", "ord": "int", "convert": None, "inst_to_dict": "Dictionary",
+    "dict_to_inst": None, "is_instance_of": "bool", "type_exists": "bool", "Color8": "Color", "assert": None,
+}
+
+# Builtin value types usable as constructors / namespaces
+BUILTIN_TYPES = {
+    "bool", "int", "float", "String", "StringName", "NodePath", "Vector2", "Vector2i", "Vector3", "Vector3i",
+    "Vector4", "Vector4i", "Rect2", "Rect2i", "Transform2D", "Transform3D", "Basis", "Quaternion", "Plane", "AABB",
+    "Projection", "Color", "RID", "Callable", "Signal", "Dictionary", "Array", "PackedByteArray",
+    "PackedInt32Array", "PackedInt64Array", "PackedFloat32Array", "PackedFloat64Array", "PackedStringArray",
+    "PackedVector2Array", "PackedVector3Array", "PackedColorArray", "PackedVector4Array", "Variant",
+}
+
+
+class Api:
+    def __init__(self, json_path: str):
+        cache = json_path + ".pickle"
+        if os.path.exists(cache) and os.path.getmtime(cache) >= os.path.getmtime(json_path):
+            with open(cache, "rb") as f:
+                self.__dict__.update(pickle.load(f))
+            return
+        with open(json_path, encoding="utf-8") as f:
+            d = json.load(f)
+        self.classes: Dict[str, NClass] = {}
+        self.builtins: Dict[str, BClass] = {}
+        self.utility: Dict[str, Optional[str]] = {}
+        self.global_consts: Dict[str, int] = {}
+        self.global_enums: Dict[str, Dict[str, int]] = {}
+        self.singletons: Dict[str, str] = {}
+        for c in d["classes"]:
+            nc = NClass(c["name"])
+            nc.parent = c.get("inherits")
+            nc.instantiable = c.get("is_instantiable", True)
+            for m in c.get("methods", []):
+                ret = (m.get("return_value") or {}).get("type")
+                nc.methods[m["name"]] = (norm_type(ret), m.get("is_static", False), m.get("is_vararg", False),
+                                         len(m.get("arguments", [])), m.get("is_virtual", False))
+            for p in c.get("properties", []):
+                nc.props[p["name"]] = (norm_type(p["type"]), p.get("setter") or None, p.get("getter") or None)
+            for s in c.get("signals", []):
+                nc.signals[s["name"]] = len(s.get("arguments", []))
+            for k in c.get("constants", []):
+                nc.consts[k["name"]] = k["value"]
+            for e in c.get("enums", []):
+                vals = {v["name"]: v["value"] for v in e["values"]}
+                nc.enums[e["name"]] = vals
+                nc.consts.update(vals)
+            self.classes[nc.name] = nc
+        for b in d["builtin_classes"]:
+            bc = BClass(b["name"])
+            for m in b.get("methods", []):
+                bc.methods[m["name"]] = (norm_type(m.get("return_type")), m.get("is_static", False))
+            for m in b.get("members", []):
+                bc.members[m["name"]] = norm_type(m["type"])
+            for k in b.get("constants", []):
+                bc.consts[k["name"]] = (norm_type(k["type"]), k["value"])
+            for e in b.get("enums", []):
+                vals = {v["name"]: v["value"] for v in e["values"]}
+                bc.enums[e["name"]] = vals
+            self.builtins[bc.name] = bc
+        for u in d["utility_functions"]:
+            self.utility[u["name"]] = norm_type(u.get("return_type"))
+        for e in d["global_enums"]:
+            vals = {v["name"]: v["value"] for v in e["values"]}
+            self.global_enums[e["name"]] = vals
+            self.global_consts.update(vals)
+        for s in d["singletons"]:
+            self.singletons[s["name"]] = s["type"]
+        with open(cache, "wb") as f:
+            pickle.dump(self.__dict__, f)
+
+    # ------------------------------------------------------------------ class queries
+    def is_class(self, name) -> bool:
+        return name in self.classes
+
+    def chain(self, name):
+        while name in self.classes:
+            c = self.classes[name]
+            yield c
+            name = c.parent
+
+    def inherits(self, name, base) -> bool:
+        return any(c.name == base for c in self.chain(name))
+
+    def find_method(self, cls, name):
+        for c in self.chain(cls):
+            m = c.methods.get(name)
+            if m is not None:
+                return m
+        return None
+
+    def find_prop(self, cls, name):
+        for c in self.chain(cls):
+            p = c.props.get(name)
+            if p is not None:
+                return p
+        return None
+
+    def find_signal(self, cls, name) -> bool:
+        return any(name in c.signals for c in self.chain(cls))
+
+    def find_const(self, cls, name):
+        for c in self.chain(cls):
+            if name in c.consts:
+                return c.consts[name]
+        return None
+
+    def find_enum(self, cls, name):
+        for c in self.chain(cls):
+            if name in c.enums:
+                return c.enums[name]
+        return None
