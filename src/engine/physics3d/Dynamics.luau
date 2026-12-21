@@ -25,6 +25,7 @@
 --   _constLinear, _constAngular   what a static or kinematic body moves its surface with
 --   _newT                         where a kinematic body goes in the next step
 --   _contacts                     of the last step
+--   _toldLinear, _toldAngular     velocities when its state callback was last called; nil before
 
 local Types = require("../core/Types")
 local Backend = require("./Backend")
@@ -1256,10 +1257,6 @@ function Dynamics.step(space, dt: number)
 		if body._massDirty then
 			updateMass(body)
 		end
-		local vehicle = body._vehicle
-		if vehicle then
-			Dynamics.drive(body, vehicle, dt)
-		end
 		integrateForces(body, dt)
 	end
 	updatePairs(space)
@@ -1341,6 +1338,7 @@ function Dynamics.flush(space)
 	end
 	for _, body in told do
 		if body._stateFn and body._space == space then
+			body._toldLinear, body._toldAngular = body._linear, body._angular
 			body._stateFn(body)
 		end
 	end

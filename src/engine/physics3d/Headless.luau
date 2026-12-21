@@ -11,6 +11,7 @@ local Types = require("../core/Types")
 local Backend = require("./Backend")
 local Dynamics = require("./Dynamics")
 local Space = require("./Space")
+local Vehicle = require("./Vehicle")
 
 local ZERO = vector.create(0, 0, 0)
 local cross = vector.cross
@@ -258,6 +259,14 @@ function server.area_set_monitorable(area, on: boolean)
 end
 
 ---------------------------------------------------------------------------------------------
+-- vehicles
+---------------------------------------------------------------------------------------------
+function server.vehicle_set(body, vehicle)
+	body._vehicle = vehicle
+end
+server.vehicle_update = Vehicle.update
+
+---------------------------------------------------------------------------------------------
 -- what is only kept
 ---------------------------------------------------------------------------------------------
 function server.joint_create(kind: string, bodyA, transformA, bodyB, transformB)
@@ -283,10 +292,6 @@ end
 
 function server.joint_free(joint)
 	joint.alive = false
-end
-
-function server.vehicle_set(body, vehicle)
-	body._vehicle = vehicle
 end
 
 function server.ragdoll_start(_simulator, _bodies) end

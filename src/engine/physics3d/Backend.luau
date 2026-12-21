@@ -167,11 +167,19 @@
 --       a table the class layer keeps up to date, {wheels = list}, each wheel
 --         in   connection (vector, body space), direction, axle (unit vectors, body space),
 --              radius, rest_length, travel, stiffness, damping_compression, damping_relaxation,
---              friction_slip, roll_influence, max_force, engine_force, brake, steering (radians)
---         out  in_contact, contact_body (handle?), contact_point, contact_normal, skid (1 = full
---              grip), rpm, length (of the suspension), rotation (radians), transform (in the
---              body's space, before steering is taken back out)
---       which the back end reads at every step and writes before the body's state callback.
+--              friction_slip, roll_influence, max_force, engine_force (> 0: along the body's z
+--              for an axle along x), brake (the most impulse per step), steering (radians),
+--              steers (whether steering turns the wheel)
+--         out  in_contact, contact_body (handle?), contact_point, contact_normal (world; without
+--              a contact: the end of the ray, and against the direction), skid (1 = full grip),
+--              rpm, length (of the suspension), rotation (radians), transform (of the wheel, in
+--              the body's space)
+--       Wheels come and go from the list. The tables are the class layer's own: a back end keeps
+--       what it needs of its own on a wheel under names that start with `_`.
+--   vehicle_update(body, dt)            called inside the body's state callback, after the
+--       body's _integrate_forces, so after each step in which it was awake: works out every
+--       wheel where the body is now, pushes the body for the next step, and fills in what is
+--       marked "out". It keeps a car that stands on its wheels awake.
 --
 -- SKELETONS
 --   ragdoll_start(simulator, bodies)    bodies: list of handles of PhysicalBone3D nodes, which
