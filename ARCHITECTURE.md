@@ -296,8 +296,8 @@ same res path, takes the place of a generated one.
 ## Known limits
 
 * Nothing draws or simulates 3D yet: the 3D classes hold and compute data. What they tell a
-  back end is listed at the top of `scene/Node3D.luau`, `scene/MeshInstance3D.luau` and
-  `scene/graphics/Materials.luau`. The other classes below `Node3D` are stubs.
+  back end is listed at the top of `scene/Node3D.luau`, `scene/MeshInstance3D.luau`,
+  `scene/Skeleton3D.luau` and `scene/graphics/Materials.luau`. The other classes below `Node3D` are stubs.
 * `ArrayMesh` surfaces stored in a scene or resource file (`_surfaces`) are not read. A hull
   made with `create_convex_shape(clean, true)` and the levels of `ImporterMesh.generate_lods`
   come from other algorithms than Godot's; the module headers say what differs.
