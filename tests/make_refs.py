@@ -13,7 +13,7 @@ Suites (default: all):
 	           (written by ref/make_scenarios.py)
 	astar      tests/astar/ref/astar_ref.json
 	geometry2d, geometry3d  tests/<suite>/ref: the functions of the singleton
-	noise      tests/noise/ref/noise_ref.json
+	noise      tests/noise/ref: the numbers of FastNoiseLite, and its pictures
 	audio3d    tests/audio3d/ref/audio3d_ref.json: what the loudspeakers get of 3D players
 	tween      tests/tween/ref/tween_ref.json
 	node3d     tests/node3d/ref/node3d_ref.json
@@ -138,7 +138,8 @@ def suite_geometry2d(exe: Path) -> None:
 
 def suite_noise(exe: Path) -> None:
 	ref = TESTS / "noise" / "ref"
-	write(ref / "noise_ref.json", record(exe, "noise_ref", [ref / "gen_noise_ref.gd"], "gen_noise_ref.gd"))
+	for name in ["noise_ref", "noise_images_ref"]:
+		write(ref / f"{name}.json", record(exe, name, [ref / f"gen_{name}.gd"], f"gen_{name}.gd"))
 
 
 def suite_audio3d(exe: Path) -> None:

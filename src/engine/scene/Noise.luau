@@ -5,8 +5,7 @@
 -- Ported from modules/noise/fastnoise_lite.cpp and thirdparty/misc/FastNoiseLite.h (Godot 4.5.1;
 -- the license of the latter is in gen/NoiseData.luau).
 --
--- Not here: domain warp (kept and ignored, with a warning), and the images of get_image and
--- NoiseTexture2D.
+-- Not here: domain warp (kept and ignored, with a warning). The images are in NoiseTexture2D.luau.
 
 local Class = require("../core/Class")
 local Platform = require("../core/Platform")
