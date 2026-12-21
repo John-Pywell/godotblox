@@ -614,6 +614,70 @@ local function isContainer(v): boolean
 	return (mt == Array or mt == Dictionary) and not shared[v]
 end
 
+-- The node that a scene holds in the place of an instance it loads later (a node saved with
+-- "Load as Placeholder"): it keeps the path of that scene and the properties the scene file
+-- gives the instance, and has the groups and the children the file gives it.
+local InstancePlaceholder = Class.native("InstancePlaceholder", Node)
+
+InstancePlaceholder.__init = function(self)
+	self._path = ""
+	self._stored = {} -- name, value (NIL for null), name, value, ... in the file's order
+end
+
+function InstancePlaceholder.get_instance_path(self): string
+	return self._path
+end
+
+function InstancePlaceholder.get_stored_values(self, with_order: boolean?)
+	local stored = self._stored
+	local out = Dictionary.new()
+	local order = { n = 0 }
+	for i = 1, #stored, 2 do
+		local v = stored[i + 1]
+		out[stored[i]] = if v == NIL then nil else v
+		order[order.n] = stored[i]
+		order.n += 1
+	end
+	if with_order then
+		out[".order"] = Array.wrap(order)
+	end
+	return out
+end
+
+-- The instance, made and put in the placeholder's place among its parent's children (the
+-- placeholder stays after it unless `replace`). nil outside the tree, as in Godot.
+function InstancePlaceholder.create_instance(self, replace: boolean?, custom_scene)
+	local base = Node.get_parent(self)
+	if not Node.is_inside_tree(self) or base == nil then
+		return nil
+	end
+	local scene = custom_scene or ResourceLoader.load(self._path)
+	if scene == nil or scene.instantiate == nil then
+		return nil
+	end
+	local instance = scene:instantiate()
+	if instance == nil then
+		return nil
+	end
+	instance.name = self.name
+	Node.set_multiplayer_authority(instance, Node.get_multiplayer_authority(self))
+	local at = Node.get_index(self)
+	local stored = self._stored
+	for i = 1, #stored, 2 do
+		local v = stored[i + 1]
+		applyProp(instance, stored[i], if v == NIL then nil else v)
+	end
+	if replace then
+		Node.queue_free(self)
+		Node.remove_child(base, self)
+	end
+	Node.add_child(base, instance)
+	Node.move_child(base, instance, at)
+	return instance
+end
+
+local NOTIFICATION_SCENE_INSTANTIATED = 20
+
 local function compile(self)
 	local ctx = self._ctx
 	local data = ctx.data
@@ -656,6 +720,10 @@ local function compile(self)
 			else
 				pn.scene = scene
 			end
+		elseif n.instance_placeholder then
+			C = InstancePlaceholder
+			pn.class = C
+			pn.placeholder = n.instance_placeholder
 		elseif n.type then
 			C = classFor(n.type, ctx.path) or Class.byName.Node
 			pn.class = C
@@ -782,7 +850,21 @@ function PackedScene.instantiate(self, _editState: number?)
 			root = node
 		end
 		local props = pn.props
-		if props then
+		if pn.placeholder then
+			-- (what the file gives the instance waits in the placeholder for it)
+			node._path = pn.placeholder
+			if props then
+				local stored = node._stored
+				for j = 1, #props, 3 do
+					local v = props[j + 1]
+					if v ~= NIL and props[j + 2] then
+						v = duplicate(v, true)
+					end
+					table.insert(stored, props[j])
+					table.insert(stored, v)
+				end
+			end
+		elseif props then
 			local setters = node.__setters
 			local sp = node._setprop
 			for j = 1, #props, 3 do
@@ -903,6 +985,7 @@ function PackedScene.instantiate(self, _editState: number?)
 	if post then
 		post(root)
 	end
+	Object.notification(root, NOTIFICATION_SCENE_INSTANTIATED)
 	return root
 end
 

@@ -16,19 +16,16 @@ local Headless = require("../../src/headless/Platform")
 local root = string.gsub(process.cwd, "\\", "/")
 root = string.gsub(root, "/$", "")
 Headless.install(root .. "/tests/models/port")
+Headless.setQuiet(true)
 Headless.prime()
 local Platform = require("../../src/engine/core/Platform")
-local Classes = require("../../src/engine/scene/Classes")
+assert(Platform.loadModule("res://_index"), "tests/models/port/generated is missing: run python tools/run_tests.py models")
+local Main = require("../../src/engine/Main")
 local Class = require("../../src/engine/core/Class")
-local Natives = require("../../src/engine/scene/Natives")
-Classes.load()
-Natives.install()
 local GD = require("../../src/engine/core/GD")
 local Types = require("../../src/engine/core/Types")
 local Array = require("../../src/engine/core/Array")
-local index = Platform.loadModule("res://_index")
-assert(index, "tests/models/port/generated is missing: run python tools/run_tests.py models")
-GD.setIndex(index)
+local tree = Main.boot({ autoloads = false, mainScene = "" })
 
 local ref = serde.decode("json", fs.readFile("tests/models/ref/models_ref.json"))
 
@@ -300,6 +297,66 @@ T.ok(paint.resource_path ~= grass.resource_path, "another picture is another fil
 local facesShape = yardRoot:get_node("Ground/Body/Faces").shape
 T.eq(facesShape:get_meta("godotblox_data").data, "yard.scn.data0", "a shape says where its long array is")
 T.eq(yardRoot:get_node("Ground/Body/Post").shape:has_meta("godotblox_data"), false, "a short array stays in the scene")
+
+T.section("a scene with instances that it loads later")
+do
+	local expected = ref.lot
+	local level = GD.G.load("res://lot.tscn"):instantiate()
+	local function strings(array)
+		local out = {}
+		for i = 0, array.n - 1 do
+			out[i + 1] = tostring(array[i])
+		end
+		return table.concat(out, ", ")
+	end
+	-- (a name that a parent gave to tell two children apart ends in a count of the names given so far in the process,
+	-- which is no part of what is compared)
+	local function uncounted(name: string): string
+		return (string.gsub(name, "@(%w+)@%d+", "@%1@"))
+	end
+	local function names(node)
+		local out = {}
+		local children = node:get_children()
+		for i = 0, children.n - 1 do
+			out[i + 1] = uncounted(`{children[i].name} {children[i]:get_class()}`)
+		end
+		return table.concat(out, ", ")
+	end
+	T.eq(strings(level.made_with), table.concat(expected.made_with, ", "), "the root is told when the scene is made, its children there")
+	local later = level:get_node("Later")
+	local stored = later:get_stored_values(true)
+	T.eq(later:get_class(), expected.later.class, "a placeholder's class")
+	T.eq(later:get_instance_path(), expected.later.path, "the scene it stands for")
+	T.eq(strings(later:get_groups()), table.concat(expected.later.groups, ", "), "its groups")
+	T.eq(names(later), "Lamp Node3D", "its children")
+	T.eq(#expected.later.children, 1, "(Godot gives it the same child)")
+	T.eq(strings(stored[".order"]), table.concat(expected.later.order, ", "), "the order of what it keeps for the instance")
+	sameNumbers(stored.transform, expected.later.transform, "a transform it keeps")
+	T.eq(stored.visible, expected.later.visible, "a flag it keeps")
+	T.eq(strings(later:get_stored_values():keys()), table.concat(expected.later.plain, ", "), "what it keeps, without the order")
+	T.eq(later:create_instance() == nil, expected.later.outside, "no instance outside the tree")
+
+	tree.root:add_child(level)
+	local beside = later:create_instance()
+	T.eq(uncounted(tostring(beside.name)), uncounted(expected.beside.name), "an instance made beside its placeholder: name")
+	T.eq(beside:get_class(), expected.beside.class, "its class")
+	sameNumbers(beside:get_transform(), expected.beside.transform, "its transform is the one kept for it")
+	T.eq(beside:is_visible(), expected.beside.visible, "and its visibility")
+	T.eq(strings(beside:get_groups()), table.concat(expected.beside.groups, ", "), "the placeholder's groups stay the placeholder's")
+	T.eq(beside.scene_file_path, expected.beside.file, "its scene file")
+	T.eq(beside.owner == nil, expected.beside.owner, "it has no owner")
+	T.eq(names(level), uncounted(table.concat(expected.children[1], ", ")), "the level's children then")
+	local spare = level:get_node("Spare")
+	local instead = spare:create_instance(true, GD.G.load("res://holder.tscn"))
+	T.eq(tostring(instead.name), expected.instead.name, "an instance of another scene in the placeholder's place: name")
+	T.eq(instead.scene_file_path, expected.instead.file, "its scene file")
+	sameNumbers(instead:get_transform(), expected.instead.transform, "its transform")
+	T.eq(spare:is_inside_tree(), expected.instead.spare_in_tree, "the placeholder is out of the tree")
+	T.eq(spare:is_queued_for_deletion(), expected.instead.spare_queued, "and is to be freed")
+	T.eq(names(level), uncounted(table.concat(expected.children[2], ", ")), "the level's children then")
+	tree.root:remove_child(level)
+	level:free()
+end
 
 T.section("a copy of an imported mesh")
 local copy = crate:duplicate()

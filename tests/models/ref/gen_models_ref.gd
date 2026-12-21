@@ -4,10 +4,12 @@ extends SceneTree
 # The project must be imported first.
 
 func _initialize() -> void:
+	await process_frame # (the root is in the tree from the first frame on: a placeholder makes its instance only there)
 	var out := {
 		"tower": scene(load("res://tower.gltf").instantiate()),
 		"holder": scene(load("res://holder.tscn").instantiate()),
 		"yard": scene(load("res://yard.scn").instantiate()),
+		"lot": lot(),
 		"crate": mesh(load("res://crate.obj")),
 		"crate_class": load("res://crate.obj").get_class(),
 		"tower_class": load("res://tower.gltf").get_class(),
@@ -16,6 +18,41 @@ func _initialize() -> void:
 	file.store_string(JSON.stringify(out, "\t"))
 	file.close()
 	quit()
+
+
+# A scene with instances it loads later (lot.tscn): what its placeholders hold, and its children after one of them
+# made its instance beside itself and the other in its own place
+func lot() -> Dictionary:
+	var level: Node = load("res://lot.tscn").instantiate()
+	var out := {"made_with": level.made_with.duplicate(), "children": []}
+	var later: InstancePlaceholder = level.get_node("Later")
+	var stored := later.get_stored_values(true)
+	out["later"] = {
+		"class": later.get_class(), "path": later.get_instance_path(), "groups": later.get_groups().map(func(g): return str(g)),
+		"children": later.get_children().map(func(c): return str(c.name)), "order": Array(stored[".order"]),
+		"transform": numbers(stored["transform"]), "visible": stored["visible"],
+		"plain": later.get_stored_values().keys().map(func(k): return str(k)),
+		"outside": later.create_instance() == null,
+	}
+	root.add_child(level)
+	var beside: Node = later.create_instance()
+	out["beside"] = {"name": str(beside.name), "class": beside.get_class(), "transform": numbers(beside.transform),
+		"visible": beside.visible, "groups": beside.get_groups().map(func(g): return str(g)),
+		"file": beside.scene_file_path, "owner": beside.owner == null}
+	out["children"].append(names(level))
+	var spare: InstancePlaceholder = level.get_node("Spare")
+	var instead: Node = spare.create_instance(true, load("res://holder.tscn"))
+	out["instead"] = {"name": str(instead.name), "file": instead.scene_file_path, "transform": numbers(instead.transform),
+		"spare_in_tree": spare.is_inside_tree(), "spare_queued": spare.is_queued_for_deletion()}
+	out["children"].append(names(level))
+	root.remove_child(level)
+	level.free()
+	return out
+
+
+# The names and classes of a node's children, in order
+func names(node: Node) -> Array:
+	return node.get_children().map(func(c): return "%s %s" % [c.name, c.get_class()])
 
 
 # Every node under `root`, itself first: its path, class, place, and the mesh it shows (meshes: each ArrayMesh once)

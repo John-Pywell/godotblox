@@ -1,0 +1,19 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://lot.gd" id="1_lot"]
+
+[node name="Lot" type="Node3D"]
+script = ExtResource("1_lot")
+
+[node name="Gate" type="Node3D" parent="."]
+
+[node name="Later" parent="." groups=["towers"] instance_placeholder="res://tower.gltf"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, -2)
+visible = false
+
+[node name="Lamp" type="Node3D" parent="Later"]
+
+[node name="Spare" parent="." instance_placeholder="res://tower.gltf"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, 0)
+
+[node name="Fence" type="Node3D" parent="."]
