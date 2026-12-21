@@ -681,16 +681,22 @@ local function deliver(root, node, event, method: string, native: string?)
 	end
 end
 
--- Deliver an InputEvent of the root window: `_input` on every node in reverse tree order, then,
+-- Deliver an InputEvent of a window, the root window when none is given: `_input` on every node in reverse tree order, then,
 -- each unless it was handled before, the controls (gui/Gui.luau), `_shortcut_input` and the
--- shortcuts of buttons, `_unhandled_key_input` and `_unhandled_input`.
-function SceneTree._dispatch_input(self, event)
-	local root = self.root
+-- shortcuts of buttons, `_unhandled_key_input` and `_unhandled_input`. A window shown in this one
+-- may take the event first; the nodes in it get what goes to that window only.
+function SceneTree._dispatch_input(self, event, window)
+	local root = window or self.root
 	if not root then
 		return
 	end
 	root._inputHandled = false
 	Gui.before(root, event)
+	if root._windows and Gui.toWindow(root, event) then
+		root:set_input_as_handled()
+		return
+	end
+	local separate = window ~= nil or root._windows ~= false
 	local list = self._inputDirty and rebuild(self, 3) or self._inputList
 	local isKey = event._is_key == true
 	local selective = Hooks.selectiveInput
@@ -708,6 +714,9 @@ function SceneTree._dispatch_input(self, event)
 		for i = #list, 1, -1 do
 			local node = list[i]
 			if node._selInput and not selected then
+				continue
+			end
+			if separate and Node.get_window(node) ~= root then
 				continue
 			end
 			if node[flag] and node._tree == self and Node.can_process(node) then

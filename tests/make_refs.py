@@ -160,6 +160,7 @@ UI_CASES = {
 	"input": ["routes", "order", "focus", "pressing"],
 	"line_edit": ["typing"],
 	"spin_box": ["spins"],
+	"popups": ["popups", "choosing", "bars"],
 }
 
 

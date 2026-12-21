@@ -259,9 +259,13 @@ local function leave(viewport, untilControl)
 	gui.sending = false
 end
 
--- Works out what is under the mouse, and tells the controls it left and came to.
+-- Works out what is under the mouse, and tells the controls it left and came to. A window shown
+-- in the viewport is above its controls (Gui.overWindow, in Windows.luau).
 -- (_update_mouse_over)
 local function mouseAt(viewport, position)
+	if viewport._windows and Gui.overWindow(viewport, position) then
+		return
+	end
 	local gui = stateOf(viewport)
 	gui.at = position
 	local over = find(viewport, position)
@@ -307,6 +311,8 @@ local function mouseAt(viewport, position)
 		gui.sending = false
 	end
 end
+
+Gui.leave, Gui.mouseAt = leave, mouseAt
 
 -- The mouse is where it was, but a control changed whether it passes the mouse on.
 -- (_gui_update_mouse_over)
@@ -518,7 +524,7 @@ local function actionEvent(viewport, event)
 end
 
 local function hasControls(viewport): boolean
-	return next(viewport._guiRoots) ~= nil
+	return next(viewport._guiRoots) ~= nil or viewport._windows ~= false
 end
 
 -- Before the scripts' _input: a mouse event moves the mouse.

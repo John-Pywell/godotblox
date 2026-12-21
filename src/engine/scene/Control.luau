@@ -39,6 +39,7 @@ local EPSILON = 0.00001
 
 local RESIZED, FOCUS_ENTER, FOCUS_EXIT, THEME_CHANGED, TRANSLATION_CHANGED, LAYOUT_DIRECTION_CHANGED = 40, 43, 44, 45, 2010, 49
 local MOUSE_ENTER, MOUSE_EXIT = 41, 42
+local WINDOW_THEME_CHANGED = 32
 
 local Control = Class.native("Control", CanvasItem)
 Control._ctl = true
@@ -49,7 +50,6 @@ Control._gui_native = false
 Control._is_container = false
 Control._scrolls = false
 Control.NOTIFICATION_RESIZED = RESIZED
-Control._themeFields = {}
 
 for _, name in { "resized", "minimum_size_changed", "size_flags_changed", "theme_changed", "gui_input", "mouse_entered",
 	"mouse_exited", "focus_entered", "focus_exited" } do
@@ -138,7 +138,7 @@ local function sizeChanged(self)
 			local children = self._children
 			for i = 1, #children do
 				local child = children[i]
-				if child and child._ctl and not child.top_level then
+				if child and child._ctl and not child.top_level and rawget(child, "_tree") then
 					sizeChanged(child)
 				end
 			end
@@ -460,7 +460,7 @@ local function updateMinimum(self)
 		end
 		n = n._parent
 	end
-	if n and n._is_window and n._child_controls_changed then
+	if n and n._is_window then
 		n:_child_controls_changed()
 	end
 	if self._minimumPending or not self:is_visible_in_tree() then
@@ -590,48 +590,20 @@ end)
 ---------------------------------------------------------------------------------------------
 -- theme items
 ---------------------------------------------------------------------------------------------
+-- Windows have a theme and theme items too, and a notification of another number for them.
+local function noteTheme(node)
+	note(node, if node._is_window then WINDOW_THEME_CHANGED else THEME_CHANGED)
+end
+
 local function themeChanged(self)
 	if not rawget(self, "_freed") and rawget(self, "_tree") then
 		Control._propagate_theme(self)
 	end
 end
 
-Class.prop(Control, "theme", nil, function(self, v)
-	local old = self.theme
-	if old == v then
-		return
-	end
-	local changed = rawget(self, "_themeChanged")
-	if not changed then
-		changed = function()
-			defer(themeChanged, self)
-		end
-		self._themeChanged = changed
-	end
-	if old then
-		Variant.sig(old, "changed"):disconnect(changed)
-	end
-	self.theme = v
-	if v then
-		Variant.sig(v, "changed"):connect(changed)
-	end
-	if rawget(self, "_tree") then
-		Control._propagate_theme(self)
-	end
-end)
-
-Class.prop(Control, "theme_type_variation", "", function(self, v)
-	if self.theme_type_variation ~= v then
-		self.theme_type_variation = v
-		if rawget(self, "_tree") then
-			note(self, THEME_CHANGED)
-		end
-	end
-end)
-
 -- NOTIFICATION_THEME_CHANGED for a control or window and the controls and windows below it.
 function Control._propagate_theme(node)
-	note(node, THEME_CHANGED)
+	noteTheme(node)
 	local children = node._children
 	for i = 1, #children do
 		local child = children[i]
@@ -643,10 +615,9 @@ end
 
 local function overrideChanged(self)
 	if not self._bulkOverride and rawget(self, "_tree") then
-		note(self, THEME_CHANGED)
+		noteTheme(self)
 	end
 end
-Control._override_changed = overrideChanged
 
 local function override(self, kind: string, name: string, value)
 	if not rawget(self, "_themed") and #self._themeFields > 0 then
@@ -693,76 +664,116 @@ local function overridden(self, kind: string, name: string)
 	local items = overrides and overrides[kind]
 	return items and items[name]
 end
-Control._overridden = overridden
 
-for _, kind in Themes.KINDS do
-	Control["get_theme_" .. kind] = function(self, name: string, type: string?)
-		local of = type or ""
-		if of == "" or of == self.theme_type_variation or of == Class.nativeName(Class.classOf(self)) then
-			local value = overridden(self, kind, name)
-			if value ~= nil and (kind ~= "font_size" or value > 0) then
-				return value
+-- The theme and the theme items of a class: of controls, and of windows (gui/Windows.luau).
+function Control._theme_members(C)
+	C._themeFields = {}
+	C._override_changed = overrideChanged
+	C._overridden = overridden
+
+	Class.prop(C, "theme", nil, function(self, v)
+		local old = self.theme
+		if old == v then
+			return
+		end
+		local changed = rawget(self, "_themeChanged")
+		if not changed then
+			changed = function()
+				defer(themeChanged, self)
+			end
+			self._themeChanged = changed
+		end
+		if old then
+			Variant.sig(old, "changed"):disconnect(changed)
+		end
+		self.theme = v
+		if v then
+			Variant.sig(v, "changed"):connect(changed)
+		end
+		if rawget(self, "_tree") then
+			Control._propagate_theme(self)
+		end
+	end)
+
+	Class.prop(C, "theme_type_variation", "", function(self, v)
+		if self.theme_type_variation ~= v then
+			self.theme_type_variation = v
+			if rawget(self, "_tree") then
+				noteTheme(self)
 			end
 		end
-		return Themes.lookup(self, kind, name, of)
-	end
-	Control["has_theme_" .. kind] = function(self, name: string, type: string?): boolean
-		local of = type or ""
-		if of == "" or of == self.theme_type_variation or of == Class.nativeName(Class.classOf(self)) then
-			if overridden(self, kind, name) ~= nil then
-				return true
+	end)
+
+	for _, kind in Themes.KINDS do
+		C["get_theme_" .. kind] = function(self, name: string, type: string?)
+			local of = type or ""
+			if of == "" or of == self.theme_type_variation or of == Class.nativeName(Class.classOf(self)) then
+				local value = overridden(self, kind, name)
+				if value ~= nil and (kind ~= "font_size" or value > 0) then
+					return value
+				end
 			end
+			return Themes.lookup(self, kind, name, of)
 		end
-		return Themes.has(self, kind, name, of)
+		C["has_theme_" .. kind] = function(self, name: string, type: string?): boolean
+			local of = type or ""
+			if of == "" or of == self.theme_type_variation or of == Class.nativeName(Class.classOf(self)) then
+				if overridden(self, kind, name) ~= nil then
+					return true
+				end
+			end
+			return Themes.has(self, kind, name, of)
+		end
+		C["add_theme_" .. kind .. "_override"] = function(self, name: string, value)
+			override(self, kind, name, value)
+		end
+		C["remove_theme_" .. kind .. "_override"] = function(self, name: string)
+			override(self, kind, name, nil)
+		end
+		C["has_theme_" .. kind .. "_override"] = function(self, name: string): boolean
+			return overridden(self, kind, name) ~= nil
+		end
 	end
-	Control["add_theme_" .. kind .. "_override"] = function(self, name: string, value)
-		override(self, kind, name, value)
+
+	function C.begin_bulk_theme_override(self)
+		self._bulkOverride = true
 	end
-	Control["remove_theme_" .. kind .. "_override"] = function(self, name: string)
-		override(self, kind, name, nil)
+
+	function C.end_bulk_theme_override(self)
+		self._bulkOverride = false
+		overrideChanged(self)
 	end
-	Control["has_theme_" .. kind .. "_override"] = function(self, name: string): boolean
-		return overridden(self, kind, name) ~= nil
+
+	function C.get_theme_default_font(self)
+		return Themes.defaultOf(self, "default_font")
+	end
+
+	function C.get_theme_default_font_size(self): number
+		return Themes.defaultOf(self, "default_font_size")
+	end
+
+	function C.get_theme_default_base_scale(self): number
+		return Themes.defaultOf(self, "default_base_scale")
+	end
+
+	-- "theme_override_colors/font_color" and the like, in scene files and through set() and get()
+	function C._setprop(self, key: string, value): boolean
+		local section, name = string.match(key, "^theme_override_([%w_]+)/(.+)$")
+		local kind = section and Themes.SECTIONS[section]
+		if kind then
+			override(self, kind, name, value)
+			return true
+		end
+		return false
+	end
+
+	function C._getprop(self, key: string)
+		local section, name = string.match(key, "^theme_override_([%w_]+)/(.+)$")
+		local kind = section and Themes.SECTIONS[section]
+		return if kind then overridden(self, kind, name) else nil
 	end
 end
-
-function Control.begin_bulk_theme_override(self)
-	self._bulkOverride = true
-end
-
-function Control.end_bulk_theme_override(self)
-	self._bulkOverride = false
-	overrideChanged(self)
-end
-
-function Control.get_theme_default_font(self)
-	return Themes.defaultOf(self, "default_font")
-end
-
-function Control.get_theme_default_font_size(self): number
-	return Themes.defaultOf(self, "default_font_size")
-end
-
-function Control.get_theme_default_base_scale(self): number
-	return Themes.defaultOf(self, "default_base_scale")
-end
-
--- "theme_override_colors/font_color" and the like, in scene files and through set() and get()
-function Control._setprop(self, key: string, value): boolean
-	local section, name = string.match(key, "^theme_override_([%w_]+)/(.+)$")
-	local kind = section and Themes.SECTIONS[section]
-	if kind then
-		override(self, kind, name, value)
-		return true
-	end
-	return false
-end
-
-function Control._getprop(self, key: string)
-	local section, name = string.match(key, "^theme_override_([%w_]+)/(.+)$")
-	local kind = section and Themes.SECTIONS[section]
-	return if kind then overridden(self, kind, name) else nil
-end
+Control._theme_members(Control)
 
 ---------------------------------------------------------------------------------------------
 -- mouse and focus

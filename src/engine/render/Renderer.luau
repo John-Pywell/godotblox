@@ -3773,6 +3773,15 @@ function Renderer.layerTransform(layer)
 	return a, b, c, d, tx, ty
 end
 
+-- What a window shows ends at its edges; every other canvas ends at those of the target.
+local function clipCanvas(node, w: number, h: number)
+	CX0, CY0, CX1, CY1, CLIP = 0, 0, w, h, false
+	if node and node._is_window then
+		local x, y, size = node.offset.x, node.offset.y, node._windowSize
+		CX0, CY0, CX1, CY1, CLIP = max(0, x), max(0, y), min(w, x + size.x), min(h, y + size.y), true
+	end
+end
+
 local function canvasLess(x, y)
 	if x.layer ~= y.layer then
 		return x.layer < y.layer
@@ -4059,6 +4068,7 @@ local function renderViewport(vp, target, w: number, h: number, clear)
 		else
 			setCanvasTransform(Renderer.layerTransform(node))
 		end
+		clipCanvas(node, w, h)
 		viewLeft = nil
 		if screenPass and not node and KB == 0 and KC == 0 and KA > 0 and KD > 0 then
 			viewLeft,viewTop,viewRight,viewBottom = -KX/KA,-KY/KD,(w-KX)/KA,(h-KY)/KD
@@ -4333,6 +4343,7 @@ function Renderer.scanOnly(dt: number)
 		else
 			setCanvasTransform(Renderer.layerTransform(node))
 		end
+		clipCanvas(node, VW, VH)
 		viewLeft = nil
 		if not node and KB == 0 and KC == 0 and KA > 0 and KD > 0 then
 			viewLeft,viewTop,viewRight,viewBottom = -KX/KA,-KY/KD,(VW-KX)/KA,(VH-KY)/KD

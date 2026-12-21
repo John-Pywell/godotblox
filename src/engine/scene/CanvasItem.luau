@@ -115,6 +115,8 @@ local function propagateVisibility(node, visible)
 	end
 end
 
+CanvasItem._propagate_visibility = propagateVisibility
+
 Class.prop(CanvasItem, "visible", true, function(self, v)
 	v = v and true or false
 	if self.visible == v then
@@ -210,7 +212,7 @@ function CanvasItem.is_visible_in_tree(self): boolean
 		elseif rawget(p, "_is_canvas_item") then
 			n = p
 		else
-			return not rawget(p, "_is_canvas_layer") or p.visible ~= false
+			return p.visible ~= false or not (rawget(p, "_is_canvas_layer") or rawget(p, "_is_viewport"))
 		end
 	end
 end
@@ -465,7 +467,10 @@ function CanvasItem.get_viewport_transform(self)
 end
 
 function CanvasItem.get_screen_transform(self)
-	return Transform2D.mul(canvasTransform(self), globalTransform(self))
+	local transform = Transform2D.mul(canvasTransform(self), globalTransform(self))
+	local viewport = Node.get_viewport(self)
+	local inScreen = viewport and viewport._in_screen
+	return if inScreen then Transform2D.mul(inScreen(viewport), transform) else transform
 end
 
 function CanvasItem.get_viewport_rect(self)
@@ -888,7 +893,7 @@ Class.prop(World2D, "canvas", 0)
 Class.prop(World2D, "navigation_map", 0)
 
 ---------------------------------------------------------------------------------------------
--- Viewport / Window / SubViewport
+-- Viewport / SubViewport (Window is in gui/Windows.luau)
 ---------------------------------------------------------------------------------------------
 local Viewport = Class.native("Viewport", Node)
 Viewport._is_viewport = true
@@ -916,6 +921,8 @@ Viewport._inputHandled = false
 Viewport._layersDirty = true
 Viewport._focusOwner = nil
 Viewport._gui = nil
+Viewport._windows = false -- the windows shown in it, from back to front
+Viewport._in_screen = false
 
 function Viewport.__init(self)
 	self._layers = {}
@@ -1035,7 +1042,7 @@ function Viewport.update_mouse_cursor_state(_self) end
 function Viewport.push_input(self, event, _local)
 	local tree = self._tree
 	if tree then
-		tree:_dispatch_input(event)
+		tree:_dispatch_input(event, if self._is_window then self else nil)
 	end
 end
 
@@ -1046,98 +1053,6 @@ function Viewport._resize(self, size)
 	if next(self._guiRoots) then
 		Class.byName.Control._viewport_resized(self)
 	end
-end
-
-local Window = Class.native("Window", Viewport)
-Window._is_window = true
-Window.MODE_WINDOWED = 0
-Window.MODE_MINIMIZED = 1
-Window.MODE_MAXIMIZED = 2
-Window.MODE_FULLSCREEN = 3
-Window.MODE_EXCLUSIVE_FULLSCREEN = 4
-Window.CONTENT_SCALE_MODE_DISABLED = 0
-Window.CONTENT_SCALE_MODE_CANVAS_ITEMS = 1
-Window.CONTENT_SCALE_MODE_VIEWPORT = 2
-Window.CONTENT_SCALE_ASPECT_KEEP = 1
-Class.signal(Window, "close_requested")
-Class.signal(Window, "focus_entered")
-Class.signal(Window, "focus_exited")
-Class.signal(Window, "window_input")
-Class.signal(Window, "files_dropped")
-Class.signal(Window, "mouse_entered")
-Class.signal(Window, "mouse_exited")
-Class.signal(Window, "go_back_requested")
-Class.signal(Window, "visibility_changed")
-Class.signal(Window, "about_to_popup")
-Class.signal(Window, "theme_changed")
-Class.signal(Window, "dpi_changed")
-Class.signal(Window, "titlebar_changed")
-
-Class.prop(Window, "title", "")
-Class.prop(Window, "mode", 0, function(self, v)
-	self.mode = v
-	local DS = Window._displayServer
-	if DS then
-		DS.window_set_mode(v)
-	end
-end)
-Class.prop(Window, "visible", true)
-Class.prop(Window, "borderless", false)
-Class.prop(Window, "unresizable", false)
-Class.prop(Window, "always_on_top", false)
-Class.prop(Window, "content_scale_mode", 2)
-Class.prop(Window, "content_scale_aspect", 1)
-Class.prop(Window, "content_scale_factor", 1)
-Class.prop(Window, "content_scale_size", Viewport._size)
-Class.prop(Window, "min_size", ZERO)
-Class.prop(Window, "max_size", ZERO)
-Class.prop(Window, "position", ZERO)
-Class.prop(Window, "current_screen", 0)
-Class.prop(Window, "theme", nil)
-Class.vprop(Window, "size", function(self)
-	return self._windowSize or self._size
-end, function(self, v)
-	self._windowSize = v
-end)
-
-function Window.move_to_center(_self) end
-
-function Window.grab_focus(_self) end
-
-function Window.has_focus(_self): boolean
-	return true
-end
-
-function Window.is_embedded(_self): boolean
-	return false
-end
-
-function Window.get_window_id(_self): number
-	return 0
-end
-
-function Window.get_contents_minimum_size(_self)
-	return ZERO
-end
-
-function Window.get_size_with_decorations(self)
-	return Window.get_size(self)
-end
-
-function Window.set_flag(_self, _flag, _enabled) end
-
-function Window.get_flag(_self, _flag): boolean
-	return false
-end
-
-function Window.request_attention(_self) end
-
-function Window.show(_self) end
-
-function Window.hide(_self) end
-
-function Window.is_visible(_self): boolean
-	return true
 end
 
 local SubViewport = Class.native("SubViewport", Viewport)
@@ -1557,7 +1472,6 @@ return {
 	Node2D = Node2D,
 	CanvasLayer = CanvasLayer,
 	Viewport = Viewport,
-	Window = Window,
 	SubViewport = SubViewport,
 	Camera2D = Camera2D,
 	CanvasModulate = CanvasModulate,

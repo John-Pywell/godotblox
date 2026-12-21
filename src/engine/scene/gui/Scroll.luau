@@ -176,14 +176,14 @@ local function placeBars(self)
 	local height = if h.visible then combinedMinimum(h).y else 0
 	local width = if v.visible then combinedMinimum(v).x else 0
 	local left, right = toInt(margins[0]), toInt(margins[2])
-	h:set_anchor_and_offset(0, BEGIN, left)
-	h:set_anchor_and_offset(2, END, -right - width)
-	h:set_anchor_and_offset(1, END, -height - margins[3])
-	h:set_anchor_and_offset(3, END, -margins[3])
-	v:set_anchor_and_offset(0, END, -width - right)
-	v:set_anchor_and_offset(2, END, -right)
-	v:set_anchor_and_offset(1, BEGIN, margins[1])
-	v:set_anchor_and_offset(3, END, -height - margins[3])
+	h:set_anchor_and_offset(0, BEGIN, left, true)
+	h:set_anchor_and_offset(2, END, -right - width, true)
+	h:set_anchor_and_offset(1, END, -height - margins[3], true)
+	h:set_anchor_and_offset(3, END, -margins[3], true)
+	v:set_anchor_and_offset(0, END, -width - right, true)
+	v:set_anchor_and_offset(2, END, -right, true)
+	v:set_anchor_and_offset(1, BEGIN, margins[1], true)
+	v:set_anchor_and_offset(3, END, -height - margins[3], true)
 end
 
 local function queueBars(self)

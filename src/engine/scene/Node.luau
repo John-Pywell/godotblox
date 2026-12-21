@@ -1362,6 +1362,13 @@ function Node.get_viewport(self)
 end
 
 function Node.get_window(self)
+	local n = self
+	while n do
+		if n._is_window then
+			return n
+		end
+		n = n._parent
+	end
 	local tree = self._tree or Node._theTree
 	return tree and tree.root
 end
