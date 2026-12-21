@@ -385,7 +385,7 @@ end
 -- tr(message, context) and tr_n(message, plural, n, context): the text in the game's
 -- language. TranslationServer sets `translation.translate` when it is installed; without it
 -- the message is the text.
-local translation = { translate = nil }
+local translation = { translate = nil, plural = nil }
 
 function Object.tr(_self, message, context)
 	local translate = translation.translate
@@ -396,12 +396,11 @@ function Object.tr(_self, message, context)
 end
 
 function Object.tr_n(_self, message, plural, n: number, context)
-	local translate = translation.translate
-	local text = if n == 1 then message else plural
+	local translate = translation.plural
 	if translate then
-		return translate(text, context)
+		return translate(message, plural, n, context)
 	end
-	return text
+	return if n == 1 then message else plural
 end
 
 function Object.cancel_free(_self) end

@@ -57,7 +57,7 @@ Class.prop(Scroll, "draw_focus_border", false, function(self, v)
 end)
 
 function Scroll.__init(self)
-	self.clip_contents = true
+	self:set_clip_contents(true)
 	local function moved()
 		self:queue_sort()
 	end

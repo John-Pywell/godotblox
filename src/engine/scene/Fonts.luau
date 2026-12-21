@@ -443,8 +443,8 @@ local function justifiedLines(lines, count: number, flags: number): number
 	return upTo
 end
 
--- Breaks `s` into lines, then stretches or cuts them. (TextParagraph::_shape_lines)
-local function breakLines(s, width: number, breaks: number, tabs, alignment: number, justify: number, overrun: number, dots: number, maxLines: number)
+-- Breaks `s` into lines `width` wide.
+local function wrapLines(s, width: number, breaks: number, tabs)
 	if tabs then
 		Shaped.tabAlign(s, tabs)
 	end
@@ -457,15 +457,19 @@ local function breakLines(s, width: number, breaks: number, tabs, alignment: num
 		end
 		lines[#lines + 1] = line
 	end
-	local fill = alignment == FILL
-	if has(breaks, WORD_BOUND) or has(breaks, GRAPHEME_BOUND) then
-		local shown = if maxLines >= 0 then min(maxLines, #lines) else #lines
-		local hidden = shown > 0 and shown < #lines
+	return lines
+end
+
+-- Stretches the lines of a paragraph to `width`, or cuts them there. `wraps`: whether they were
+-- broken to that width; then only line `shown`, the last one seen when more are `hidden`, is
+-- cut. Of the first `count` lines, those are stretched that `justify` says.
+local function fitLines(lines, width: number, wraps: boolean, fill: boolean, justify: number, overrun: number, dots: number, shown: number, hidden: boolean, count: number)
+	if wraps then
 		if hidden then
 			overrun = bit32.bor(overrun, ENFORCE_ELLIPSIS)
 		end
 		if fill then
-			local upTo = justifiedLines(lines, shown, justify)
+			local upTo = justifiedLines(lines, count, justify)
 			for i, line in lines do
 				if i <= upTo then
 					Shaped.fit(line, width, justify)
@@ -473,7 +477,7 @@ local function breakLines(s, width: number, breaks: number, tabs, alignment: num
 					Shaped.trim(line, width, overrun, dots)
 				end
 			end
-		elseif hidden then
+		elseif hidden and lines[shown] then
 			Shaped.trim(lines[shown], width, overrun, dots)
 		end
 	else
@@ -489,7 +493,6 @@ local function breakLines(s, width: number, breaks: number, tabs, alignment: num
 			end
 		end
 	end
-	return lines
 end
 
 local function rows(self)
@@ -500,8 +503,13 @@ local function rows(self)
 	if self._dirty then
 		self._dirty = false
 		Shaped.ready(s)
-		self._rows = breakLines(s, self.width, self.break_flags, self._tabs, self.alignment, self.justification_flags,
-			Shaped.overrun[self.text_overrun_behavior], ellipsisOf(self), self.max_lines_visible)
+		-- (TextParagraph::_shape_lines)
+		local breaks, most = self.break_flags, self.max_lines_visible
+		local lines = wrapLines(s, self.width, breaks, self._tabs)
+		local shown = if most >= 0 then min(most, #lines) else #lines
+		fitLines(lines, self.width, has(breaks, WORD_BOUND) or has(breaks, GRAPHEME_BOUND), self.alignment == FILL, self.justification_flags,
+			Shaped.overrun[self.text_overrun_behavior], ellipsisOf(self), shown, shown > 0 and shown < #lines, shown)
+		self._rows = lines
 	end
 	return self._rows
 end
@@ -701,7 +709,8 @@ return {
 	fontsById = fontsById,
 	textsById = textsById,
 	register = register,
-	breakLines = breakLines,
+	wrapLines = wrapLines,
+	fitLines = fitLines,
 	drawLine = drawLine,
 	plainLine = plainLine,
 	live = live,

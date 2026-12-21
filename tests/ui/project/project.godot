@@ -16,6 +16,12 @@ window/size/viewport_height=648
 
 theme/custom_font="res://smooth.ttf"
 
+[internationalization]
+
+locale/translations=PackedStringArray("res://words.en.translation", "res://words.fr.translation")
+locale/fallback="en"
+locale/test="en"
+
 [rendering]
 
 textures/canvas_textures/default_texture_filter=0

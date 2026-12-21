@@ -569,8 +569,13 @@ function Control.is_layout_rtl(_self): boolean
 	return false
 end
 
+-- `_clips`, for the renderer: whether what the control and its children draw ends at its edges.
+function Control._clip_changed(self)
+	self._clips = if self.clip_contents or self.clip_text then true else nil
+end
 Class.prop(Control, "clip_contents", false, function(self, v)
 	self.clip_contents = v
+	Control._clip_changed(self)
 	self:queue_redraw()
 end)
 

@@ -827,17 +827,21 @@ end
 
 -- translate(message, context = ""): the message's text in the language in use, else in the
 -- fallback language, else the message itself.
-function TranslationServer.translate(message, _context)
+local function found(message)
 	if type(message) ~= "string" or message == "" then
-		return message
+		return nil
 	end
 	local d = data()
-	local name = current()
-	return lookup(d.locales, name, message) or lookup(d.locales, d.fallback, message) or message
+	return lookup(d.locales, current(), message) or lookup(d.locales, d.fallback, message)
 end
 
-function TranslationServer.translate_plural(message, plural, n: number, context)
-	return TranslationServer.translate(if n == 1 then message else plural, context)
+function TranslationServer.translate(message, _context)
+	return found(message) or message
+end
+
+-- A CSV file has one text per key, whatever the number; without one the message says itself.
+function TranslationServer.translate_plural(message, plural, n: number, _context)
+	return found(message) or if n == 1 then message else plural
 end
 
 function TranslationServer.get_loaded_locales()
@@ -858,6 +862,7 @@ function S.install()
 	G.TranslationServer = TranslationServer
 	G.WorkerThreadPool = Threads.WorkerThreadPool
 	ObjectModule.translation.translate = TranslationServer.translate
+	ObjectModule.translation.plural = TranslationServer.translate_plural
 	G.Engine = Engine
 	G.OS = OS
 	G.Time = Time

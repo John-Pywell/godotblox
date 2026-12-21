@@ -53,7 +53,7 @@ def record(exe: Path, name: str, files: list[Path], script: str, args: list[str]
 		for file in files:
 			shutil.copy(file, project / file.name)
 		out = Path(tmp) / "out.json"
-		if any(file.suffix in (".ttf", ".png") for file in files):
+		if any(file.suffix in (".ttf", ".png", ".csv") for file in files):
 			godot_api.run_godot(exe, project, ["--import"])
 		done = godot_api.run_godot(exe, project, [*(flags or []), "-s", script, "--", *(args or []), str(out)])
 		if done.returncode != 0 or not out.is_file():
@@ -155,6 +155,7 @@ UI_CASES = {
 	"layout": ["layout", "containers"],
 	"theme": ["themes", "boxes"],
 	"ranges": ["ranges"],
+	"labels": ["labels", "label_words"],
 }
 
 

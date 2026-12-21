@@ -3449,14 +3449,14 @@ function cull(ci, pr, pg, pb, pa, z, tf, ysorted)
 	end
 	local n = #ch
 	local isCtl = rawget(ci, "_ctl")
-	if n == 0 and not (isCtl and rawget(ci, "clip_contents")) then
+	if n == 0 and not (isCtl and rawget(ci, "_clips")) then
 		if rawget(ci, "_drawable") then
 			attach(ci, r, g, b, a, z, tf)
 		end
 		return
 	end
 	local ox,oy,ex,ey,oldClip
-	if isCtl and rawget(ci, "clip_contents") then
+	if isCtl and rawget(ci, "_clips") then
 		if ci._xd then updateGlobal(ci) end
 		if ci._gb==0 and ci._gc==0 and KB==0 and KC==0 then
 			ox,oy,ex,ey,oldClip=CX0,CY0,CX1,CY1,CLIP

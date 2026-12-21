@@ -96,6 +96,7 @@ local function emit(self, name, ...)
 end
 
 local noop = function() end
+local TRANSLATION_CHANGED = 2010 -- MainLoop.NOTIFICATION_TRANSLATION_CHANGED
 Node._front = 0
 Node._back = 0
 Node._enter_native = noop
@@ -187,7 +188,39 @@ Class.prop(Node, "process_physics_priority", 0, function(self, p)
 	end
 end)
 Class.prop(Node, "editor_description", "")
-Class.prop(Node, "auto_translate_mode", 0)
+
+-- AutoTranslateMode: whether the engine translates what the node shows. INHERIT asks the nodes
+-- above, and the tree's root always translates.
+Class.prop(Node, "auto_translate_mode", 0, function(self, mode)
+	if self.auto_translate_mode ~= mode then
+		self.auto_translate_mode = mode
+		Node.propagate_notification(self, TRANSLATION_CHANGED)
+	end
+end)
+
+function Node.can_auto_translate(self): boolean
+	local n = self
+	while n do
+		local mode = n.auto_translate_mode
+		if mode ~= 0 then
+			return mode == 1
+		end
+		n = n._parent
+	end
+	return true
+end
+
+function Node.atr(self, message, context)
+	return if Node.can_auto_translate(self) then self:tr(message, context) else message
+end
+
+function Node.atr_n(self, message, plural, n: number, context)
+	if Node.can_auto_translate(self) then
+		return self:tr_n(message, plural, n, context)
+	end
+	return if n == 1 then message else plural
+end
+
 Class.prop(Node, "physics_interpolation_mode", 0)
 
 local function resolveProcessMode(node)
@@ -489,6 +522,9 @@ local function propagateReady(node)
 	while i <= #ch do
 		propagateReady(ch[i])
 		i += 1
+	end
+	if (node._ctl or node._notification) and node.auto_translate_mode ~= 2 then
+		Object.notification(node, TRANSLATION_CHANGED)
 	end
 	local entered = node._post_enter_native
 	if entered then
