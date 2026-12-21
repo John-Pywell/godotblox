@@ -20,8 +20,8 @@ the server stores that player's files. It was extracted from the finished Roblox
 Fountains, a 2D action game of about 650 scripts and 770 scenes. Being added for 3D and
 multiplayer games: Godot's multiplayer API over Roblox's own networking, with lobbies across
 servers (tested headless, not yet in a running experience), and the data of a 3D scene
-(transforms, meshes read from model files, materials, curves). Nothing draws or simulates 3D
-yet. `ARCHITECTURE.md` ("Known limits") lists what else is missing.
+(transforms, meshes read from model files, materials, curves) with 3D physics in pure Luau.
+Nothing draws 3D yet. `ARCHITECTURE.md` ("Known limits") lists what else is missing.
 
 ## Requirements
 

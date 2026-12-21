@@ -7,7 +7,7 @@ not rewritten by hand: they are converted, and run on a Luau runtime that behave
 2. `tools/tscn2lua.py` converts every `.tscn` / `.tres` file and `project.godot` to Luau data
    modules.
 3. `src/engine/` is a hand-written Godot-compatible runtime in Luau: scene tree, signals,
-   2D physics, animation, tweens, tile maps, audio, UI, 2D rendering, multiplayer, and the data
+   2D and 3D physics, animation, tweens, tile maps, audio, UI, 2D rendering, multiplayer, and the data
    of a 3D scene (transforms, meshes, materials, curves).
 4. `src/roblox/` is what is specific to Roblox: the display back end, input devices, the
    player's saved files, the network between a server and its players, lobbies across servers.
@@ -47,6 +47,7 @@ godotblox/
   src/engine/scene/     Object, Node, SceneTree, Node2D, physics, animation, tile map, ... (native classes)
   src/engine/render/    canvas traversal, draw commands, software compositor
   src/engine/physics/   2D collision space
+  src/engine/physics3d/ the interface to a simulation of 3D physics, and the headless one
   src/engine/gen/       class data taken from Godot (constants, property defaults, signals)
   src/headless/         Lune platform adapter, PNG reader, runner, in-memory network
   src/roblox/           display back end, lighting, input devices, profile storage, network, lobbies
@@ -336,17 +337,117 @@ servers against one simulated store (`tests/roblox/`).
 * Shaders are not translated. A `ShaderMaterial` draws its texture unchanged unless the port
   registers a Luau version of the shader in `Hooks.shaders`.
 
+## 3D physics
+
+Two layers with one interface between them, `src/engine/physics3d/Backend.luau`:
+
+* The **class layer** is what scripts see: `scene/Physics3D.luau` (collision objects, shape
+  owners, static and animatable bodies, `move_and_collide`), `Shapes3D`, `PhysicsQueries3D`,
+  `CharacterBody3D`, `Area3D`, `RigidBody3D`, `Vehicle3D`, `Joints3D`, `PhysicalBone3D` and
+  `PhysicsServer3D`. It holds Godot's properties, defaults, signals, order of calls and rules. It
+  does no geometry and no integration, and does not know which back end runs.
+* A **back end** has the bodies: where they are, what they touch, how they move. The headless one
+  is `physics3d/Headless.luau` with the modules it requires, pure Luau after Godot Physics
+  (`modules/godot_physics_3d`): `Space`, `Broadphase`, `Shapes`, `Gjk`, `Solver`, `MeshTree`
+  (queries and contacts), `Dynamics`, `Joints` and `Vehicle` (steps). A back end on a platform's
+  own physics is a module of its own with that platform's code (`src/roblox/`). The logic of two
+  back ends never shares a file.
+
+### Writing a back end
+
+A back end is a table of the 57 functions below, given to `Backend.install(functions)` before
+`Main.boot`. When nothing was installed, the first use of 3D physics installs the headless one.
+The comment at the top of `Backend.luau` is the full contract: every argument, result and name of
+a parameter. What follows is the shape of it.
+
+```
+spaces    space_create()  space_free(space)  space_set_active(space, on)
+          space_set_param(space, name, value)  step(dt)  flush()
+objects   body_create(mode)  area_create()  object_free(object)
+          object_set_space(object, space?)  object_get_space(object)
+          object_set_transform(object, t)  object_get_transform(object)
+          object_set_layer(object, bits)  object_set_mask(object, bits)
+          object_set_ray_pickable(object, on)
+          object_add_shape(object, shape, t, disabled)  object_set_shape(object, index, shape)
+          object_set_shape_transform(object, index, t)  object_set_shape_disabled(object, index, on)
+          object_remove_shape(object, index)  shape_changed(shape)
+bodies    body_set_mode(body, mode)  body_set_param(body, name, value)
+          body_set_axis_lock(body, axis, on)
+          body_add_exception(body, other)  body_remove_exception(body, other)
+          body_set_velocity(body, linear?, angular?)  body_get_velocity(body)
+          body_set_sleeping(body, on)  body_is_sleeping(body)
+          body_apply_impulse(body, impulse, offset?)  body_apply_torque_impulse(body, impulse)
+          body_apply_force(body, force, offset?)  body_apply_torque(body, torque)
+          body_set_constant_force(body, force, torque)
+          body_get_mass_state(body)  body_get_surroundings(body)  body_get_contacts(body)
+          body_set_state_callback(body, fn?)  body_test_motion(body, from, motion, options)
+areas     area_set_param(area, name, value)  area_set_monitorable(area, on)
+          area_set_monitor(area, onBody?, onArea?)
+queries   intersect_ray(space, from, to, filter, inside, backFaces, pickable)
+          intersect_point(space, point, filter, max)
+          intersect_shape(space, shape, t, margin, filter, max)
+          cast_motion(space, shape, t, motion, margin, filter)
+          collide_shape(space, shape, t, margin, filter, max)
+          rest_info(space, shape, t, motion, margin, filter)
+joints    joint_create()  joint_make(joint, type, bodyA, transformA, bodyB?, transformB)
+          joint_set_param(joint, name, value)  joint_clear(joint)  joint_free(joint)
+vehicles  vehicle_set(body, vehicle?)  vehicle_update(body, dt)
+```
+
+* **Values.** Vectors are native vectors and transforms `Types.Transform3D`, in Godot's space and
+  units (metres, kilograms, seconds, radians, y up, -z forward). A back end converts at its own
+  edge. A shape is the Shape3D resource; the back end reads its properties when it needs them.
+* **Handles.** Bodies, areas, spaces and joints are made with `Backend.handle(kind)`, and scripts
+  see them as RIDs. The back end keeps its own state on them under names that begin with `_`; the
+  other names are the class layer's.
+* **What is only told.** `Backend.install` wraps the setters and keeps what they were given on
+  the handle (`values`, `mode`, `layer`, `mask`, `shapes`, `active`), so that a back end never
+  answers for it and can read it there. The wrapper calls the back end's own function after it
+  has noted the value; for `body_create`, `area_create` and `space_create` it notes the defaults
+  afterwards, so those three cannot read them yet. A body starts with Godot's defaults without
+  `body_set_param` having been called.
+* **The frame.** `flush()`; transforms of moved nodes; every `_physics_process`; transforms again;
+  `step(dt)`. The callbacks of a step (`body_set_state_callback`, `area_set_monitor`) run in the
+  next `flush()` and at no other time, bodies before areas. Scripts run in them: they may free,
+  move or make objects, so a back end walks a copy of its list and checks `alive`.
+* **A kinematic body** goes where `object_set_transform` says in the next step, and has during it
+  the velocity that takes it there, which is what carries bodies standing on it. Before the step
+  queries find it where it was. Everything else moves at once.
+* **Motion tests.** `CharacterBody3D`, `move_and_collide`, `test_move` and
+  `PhysicsServer3D.body_test_motion` are all `body_test_motion`. It has to agree with the headless
+  one closely, with its margin, its push out of overlaps and its normals: floors, slopes, steps
+  and snapping are decided from it. When the platform's own sweeps cannot, the body's surroundings
+  can be given to a port of `Space.testMotion`.
+* **What may be left out.** A platform with a solver of its own ignores the solver's settings, and
+  uses of a joint's parameters what it has a use for. A car needs no wheels of the platform's:
+  `vehicle_update` in `physics3d/Vehicle.luau` works with one ray for each wheel and impulses on
+  the body, from its transform, velocities, mass and inertia.
+* **Trying it.** `tests/physics3d` holds the class layer and the headless back end to what
+  Godot 4.5.1 recorded, with Godot Physics and with Jolt. The scenarios
+  (`tests/physics3d/project/*.gd`) know no back end: another one, installed before the harness
+  boots, runs through the same ones.
+
 ## Known limits
 
-* Nothing draws or simulates 3D yet: the 3D classes hold and compute data (transforms, meshes
-  and their arrays, materials, curves and paths, skeletons and their poses). What they tell a
-  back end is listed at the top of `scene/Node3D.luau`, `scene/MeshInstance3D.luau`,
-  `scene/Skeleton3D.luau` and `scene/graphics/Materials.luau`. 3D physics, lights, cameras that
-  draw and navigation are stubs.
+* Nothing draws 3D yet: the 3D classes hold and compute data (transforms, meshes and their
+  arrays, materials, curves and paths, skeletons and their poses). What they tell a back end is
+  listed at the top of `scene/Node3D.luau`, `scene/MeshInstance3D.luau`, `scene/Skeleton3D.luau`
+  and `scene/graphics/Materials.luau`. Lights, cameras that draw and 3D navigation are stubs.
+* 3D physics runs on the headless back end only, which is pure Luau. There are no soft bodies, no
+  custom shapes and no wind (an area's wind is data), `Shape3D.get_debug_mesh` is missing, and
+  `PhysicsServer3D.get_process_info` is always 0. `physics/3d/physics_engine` is not read. A
+  query that meets a body made through `PhysicsServer3D` gives the `collider_id` that was attached
+  to it, but `collider` is null.
+* The headless back end follows Godot Physics, and where Jolt gives something else a game can
+  see the difference. Rigid bodies have no gyroscopic torque; `continuous_cd` holds a fast body
+  back only along the furthest points of its shape; meshes do not collide with meshes or height
+  maps. Joints hold their bodies and keep their limits, and the motors of hinge and 6dof joints
+  turn, but softness, restitution, damping and relaxation of limits, and the springs and linear
+  motors of a 6dof joint, are data only.
 * `AnimationPlayer` plays capture tracks as continuous ones and ignores bezier and
   animation-playback tracks, does not make sounds quieter while their animation fades, and does
-  not read compressed tracks. There is no `AnimationTree`, no `SkeletonIK3D`, and no
-  PhysicalBoneSimulator3D inside each skeleton.
+  not read compressed tracks. There is no `AnimationTree` and no `SkeletonIK3D`. The
+  PhysicalBoneSimulator3D that Godot puts inside each skeleton is not among its internal children.
 * The 3D value types are complete for Vector3(i), Basis, Transform3D, Quaternion, AABB and
   Plane; Vector4 has only `abs`, `dot`, `is_equal_approx`, `length`, `length_squared`, `lerp`
   and `normalized`, and Projection only its constructors, `*`, `==` and `str`. A missing method
