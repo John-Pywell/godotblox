@@ -9,7 +9,7 @@
 
 local Types = require("../core/Types")
 local Backend = require("./Backend")
-local Dynamics = require("./Dynamics")
+local Bodies = require("./Bodies")
 local Space = require("./Space")
 local Shapes = require("./Shapes")
 
@@ -50,7 +50,7 @@ local function push(body, impulse, offset)
 	body._linear += impulse * body._invMass
 	local w = cross(offset - body._com, impulse)
 	body._angular += body._ix * w.x + body._iy * w.y + body._iz * w.z
-	Dynamics.wake(body)
+	Bodies.wake(body)
 end
 
 -- Where the wheel is, in the world.
@@ -188,7 +188,7 @@ function Vehicle.update(body, dt: number)
 		return
 	end
 	if body._massDirty then
-		Dynamics.updateMass(body)
+		Bodies.updateMass(body)
 	end
 	local wheels = vehicle.wheels
 	local filter = { mask = body._mask, bodies = true, areas = false, exclude = { [body] = true } }

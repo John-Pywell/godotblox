@@ -4,14 +4,14 @@
 -- asked about them: rays, points, shapes, sweeps and the motion test of a body.
 --
 -- Ported from modules/godot_physics_3d/godot_space_3d.cpp and godot_collision_object_3d.cpp
--- (Godot 4.5). What moves them is Dynamics.luau; what the functions mean is written in
+-- (Godot 4.5). What they are beside is in Bodies.luau; what the functions mean is written in
 -- Backend.luau, whose handles are the objects here:
 --   _space      or nil
 --   _t          transform
 --   _shapes     list of entries, one for each shape:
 --                 {object, index (from 0), resource, t (in the object), disabled, slot (that it
 --                 is in the tree of its space), world (transform), inv (its inverse, made when
---                 first needed), lo, hi (box in the world), pairs, pairOf (Dynamics.luau)}
+--                 first needed), lo, hi (box in the world), pairs, pairOf (Bodies.luau)}
 --   _layer, _mask, _pickable, _priority, _exceptions (set of handles or nil)
 --   _mode, _linear, _angular, _com (centre of mass from the origin, in the world's directions)
 --               of a body
@@ -98,7 +98,7 @@ function Space.newArea()
 	return area
 end
 
--- What pairs with what, and what to do when a pair ends: Dynamics.luau fills these in.
+-- What pairs with what, and what to do when a pair ends: Bodies.luau fills these in.
 Space.unpair = function(_entry) end
 Space.shapesChanged = function(_object) end
 
