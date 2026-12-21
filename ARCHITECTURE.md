@@ -301,6 +301,10 @@ same res path, takes the place of a generated one.
 * `ArrayMesh` surfaces stored in a scene or resource file (`_surfaces`) are not read. A hull
   made with `create_convex_shape(clean, true)` and the levels of `ImporterMesh.generate_lods`
   come from other algorithms than Godot's; the module headers say what differs.
+* `AnimationPlayer` plays capture tracks as continuous ones and ignores bezier and
+  animation-playback tracks, does not make sounds quieter while their animation fades, and does
+  not read compressed tracks. There is no `AnimationTree`, no `SkeletonIK3D`, and no
+  PhysicalBoneSimulator3D inside each skeleton.
 * The 3D value types are complete for Vector3(i), Basis, Transform3D, Quaternion, AABB and Plane;
   Vector4 has only `abs`, `dot`, `is_equal_approx`, `length`, `length_squared`, `lerp` and
   `normalized`, and Projection only its constructors, `*`, `==` and `str`. A missing method is an
