@@ -1,0 +1,24 @@
+[gd_scene load_steps=2 format=3]
+
+[sub_resource type="Curve3D" id="Curve3D_1"]
+resource_name = "Lane"
+closed = true
+bake_interval = 0.5
+_data = {
+"points": PackedVector3Array(0, 0, 0, 1.5, 0, 0, 0, 0, 0, -1.5, 0, 0, 0, 0, 1, 8, 0.5, 2, 0, 0, 0, 0, 0, 0, 2, 0, 7),
+"tilts": PackedFloat32Array(0, 0.25, -0.5)
+}
+point_count = 3
+
+[node name="Root" type="Node3D"]
+
+[node name="Lane" type="Path3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 5, 0, 0)
+curve = SubResource("Curve3D_1")
+
+[node name="Follow" type="PathFollow3D" parent="Lane"]
+transform = Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0)
+progress = 6.0
+h_offset = 0.5
+rotation_mode = 2
+loop = false
