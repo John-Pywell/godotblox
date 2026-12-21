@@ -540,6 +540,30 @@ local function atlasPart(tex, dx: number, dy: number, dw: number, dh: number, sx
 	return tex, dx, dy, dw, dh, sx, sy, sw, sh
 end
 
+local function fraction(v: number): boolean
+	return abs(v - floor(v + 0.5)) > 0.001
+end
+
+-- A region that does not start or end at whole texels: two triangles, which take the texel under
+-- every pixel, where the copy of a picture takes whole texels.
+local function partTexels(tex, x: number, y: number, w: number, h: number, sx: number, sy: number, sw: number, sh: number, flipH: boolean, flipV: boolean, color)
+	shapeBegin()
+	for i = 0, 3 do
+		local right, low = i == 1 or i == 2, i >= 2
+		local u = if right ~= flipH then sx + sw else sx
+		local v = if low ~= flipV then sy + sh else sy
+		local o = i * 2
+		if UV[o + 1] ~= u or UV[o + 2] ~= v then
+			UV[o + 1], UV[o + 2] = u, v
+			changed = true
+		end
+		vertex(if right then w else 0, if low then h else 0)
+	end
+	triangle(1, 2, 3)
+	triangle(1, 3, 4)
+	shapeEnd(x, y, color, false, false, false, tex)
+end
+
 -- A region of a texture in a rectangle; negative sizes mirror, `transpose` swaps the axes.
 local function textureRegion(tex, x: number, y: number, w: number, h: number, sx: number, sy: number, sw: number, sh: number, color, transpose: boolean?)
 	local flipH, flipV = w < 0, h < 0
@@ -565,7 +589,8 @@ local function textureRegion(tex, x: number, y: number, w: number, h: number, sx
 	local base
 	base, x, y, w, h, sx, sy, sw, sh = atlasPart(tex, x, y, w, h, sx, sy, sw, sh)
 	if base then
-		texture(base, x, y, w, h, sx, sy, sw, sh, flipH, flipV, color)
+		local draw = if fraction(sx) or fraction(sy) or fraction(sw) or fraction(sh) then partTexels else texture
+		draw(base, x, y, w, h, sx, sy, sw, sh, flipH, flipV, color)
 	end
 	if transpose then
 		transform(a, b, c, d, tx, ty)

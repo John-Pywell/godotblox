@@ -156,6 +156,7 @@ UI_CASES = {
 	"theme": ["themes", "boxes"],
 	"ranges": ["ranges"],
 	"labels": ["labels", "label_words"],
+	"buttons": ["buttons"],
 }
 
 

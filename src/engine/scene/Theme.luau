@@ -739,7 +739,7 @@ end
 
 -- The items of a node: of its class in the default themes until it is first in a tree (as in
 -- Godot, where a control learns of its overrides and themes with NOTIFICATION_THEME_CHANGED),
--- then its own. Nodes of one class below one theme share a table as long as they override
+-- then its own. `items._derived` is for what a class works out from them. Nodes of one class below one theme share a table as long as they override
 -- nothing.
 function M.items(node)
 	local items = rawget(node, "_themeItems")
@@ -789,6 +789,7 @@ function M.items(node)
 			if value ~= nil and (entry[4] == "" or entry[4] == class or entry[4] == variation) then
 				if not copied then
 					items = table.clone(items)
+					items._derived = nil
 					copied = true
 				end
 				items[entry[1]] = value

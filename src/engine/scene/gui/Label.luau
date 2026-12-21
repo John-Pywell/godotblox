@@ -80,7 +80,7 @@ Themes.bind(Label, {
 	shadow_offset_x = "constant", shadow_offset_y = "constant", font_outline_color = "color",
 	outline_size = "constant", shadow_outline_size = "constant",
 })
-Label._shown = "" -- the text, translated
+Label._words = "" -- the text, translated
 Label._textDirty = true
 Label._fontDirty = true
 Label._linesDirty = true
@@ -184,7 +184,7 @@ local function measureHeight(self, items)
 end
 
 local function splitText(self)
-	local text = self._shown
+	local text = self._words
 	if self.uppercase then
 		text = Str.to_upper(text)
 	end
@@ -232,7 +232,7 @@ local function shape(self)
 	self._lineCount = count
 	self._version = Faces.version
 
-	if self._shown == "" then
+	if self._words == "" then
 		self._minW, self._minH = 1, Label.get_line_height(self)
 		return
 	end
@@ -355,12 +355,12 @@ for _, name in { "lines_skipped", "max_lines_visible" } do
 end
 
 function Label.get_total_character_count(self): number
-	return utf8.len(self._shown) or 0
+	return utf8.len(self._words) or 0
 end
 
 -- The text as shown: translated, unless the node or one above it says not to.
 local function show(self, text: string)
-	self._shown = text
+	self._words = text
 	self._textDirty = true
 	if self.visible_ratio < 1 then
 		self.visible_characters = toInt(Label.get_total_character_count(self) * self.visible_ratio)
@@ -440,7 +440,7 @@ function Label._on_note(self, what: number)
 		self:queue_redraw()
 	elseif what == TRANSLATION_CHANGED then
 		local text = self:atr(self.text)
-		if text ~= self._shown then
+		if text ~= self._words then
 			show(self, text)
 		end
 	end
@@ -449,7 +449,7 @@ end
 -- A copy takes the text over without its setter.
 function Label._duplicated(copy, original)
 	Control._duplicated(copy, original)
-	copy._shown = original._shown
+	copy._words = original._words
 end
 
 ---------------------------------------------------------------------------------------------

@@ -36,7 +36,8 @@ BUILD = (("build.py", "--no-assets", "--no-place"),)
 # Tests of the toolkit that run scripts of their own: each folder has a `project` and a `port`.
 SCRIPTED = {
 	Path("tests") / "gd2luau": CONVERT,
-	Path("tests") / "ui": (*CONVERT, ("assets.py", "fonts", "--no-copy", "--godot", "off", "--no-preview")),
+	Path("tests") / "ui": (*CONVERT, ("assets.py", "fonts", "--no-copy", "--godot", "off", "--no-preview"),
+		("dev/render_ref.py", "--convert")),
 	Path("tests") / "resources3d": BUILD,
 }
 
