@@ -32,7 +32,6 @@ end
 local Range = Class.native("Range", Control)
 Class.signal(Range, "value_changed")
 Class.signal(Range, "changed")
-Range.size_flags_vertical = 0
 
 -- The value snapped to a multiple of the step, as the decimal numbers both stand for.
 local function snapped(value: number, step: number): number
@@ -242,10 +241,11 @@ Range._predelete = Range.unshare
 ---------------------------------------------------------------------------------------------
 local ScrollBar = Class.native("ScrollBar", Range)
 local HScrollBar = Class.native("HScrollBar", ScrollBar)
+HScrollBar.size_flags_vertical = 0
 local VScrollBar = Class.native("VScrollBar", ScrollBar)
 ScrollBar.PAGE_DIVISOR = 8
 VScrollBar._vertical = true
-VScrollBar.size_flags_horizontal, VScrollBar.size_flags_vertical = 0, 1
+VScrollBar.size_flags_horizontal = 0
 Class.signal(ScrollBar, "scrolling")
 ScrollBar.step = 0
 ScrollBar.focus_mode = FOCUS_ACCESSIBILITY
@@ -445,9 +445,10 @@ local REPEAT_DELAY, REPEAT_RATE = 0.5, 1 / 20 -- a direction held on a gamepad
 
 local Slider = Class.native("Slider", Range)
 local HSlider = Class.native("HSlider", Slider)
+HSlider.size_flags_vertical = 0
 local VSlider = Class.native("VSlider", Slider)
 VSlider._vertical = true
-VSlider.size_flags_horizontal, VSlider.size_flags_vertical = 0, 1
+VSlider.size_flags_horizontal = 0
 Class.signal(Slider, "drag_started")
 Class.signal(Slider, "drag_ended")
 Slider.focus_mode = FOCUS_ALL
@@ -660,6 +661,7 @@ end
 -- ProgressBar
 ---------------------------------------------------------------------------------------------
 local ProgressBar = Class.native("ProgressBar", Range)
+ProgressBar.size_flags_vertical = 0
 ProgressBar.FILL_BEGIN_TO_END, ProgressBar.FILL_END_TO_BEGIN = 0, 1
 ProgressBar.FILL_TOP_TO_BOTTOM, ProgressBar.FILL_BOTTOM_TO_TOP = 2, 3
 ProgressBar.step = 0.01
@@ -750,7 +752,6 @@ end
 -- TextureProgressBar
 ---------------------------------------------------------------------------------------------
 local Bar = Class.native("TextureProgressBar", Range)
-Bar.size_flags_vertical = 1
 Bar._drawable = true
 Bar.mouse_filter = 1
 
@@ -811,4 +812,4 @@ function Bar._draw_item(self, R)
 end
 
 local _ = THEME_CHANGED
-return { Range = Range, ScrollBar = ScrollBar, HScrollBar = HScrollBar, VScrollBar = VScrollBar, Slider = Slider, Bar = Bar, near = near }
+return { Range = Range, ScrollBar = ScrollBar, HScrollBar = HScrollBar, VScrollBar = VScrollBar, Slider = Slider, Bar = Bar, near = near, calculate = calculate }
