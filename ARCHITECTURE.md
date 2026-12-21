@@ -6,11 +6,13 @@ not rewritten by hand: they are converted, and run on a Luau runtime that behave
 1. `tools/gd2luau/` transpiles every `.gd` script to Luau.
 2. `tools/tscn2lua.py` converts every `.tscn` / `.tres` file and `project.godot` to Luau data
    modules.
-3. `src/engine/` is a hand-written Godot-compatible 2D runtime in Luau: scene tree, signals,
-   physics, animation, tile maps, audio, UI, rendering.
+3. `src/engine/` is a hand-written Godot-compatible runtime in Luau: scene tree, signals,
+   2D physics, animation, tweens, tile maps, audio, UI, 2D rendering, multiplayer, and the data
+   of a 3D scene (transforms, meshes, materials, curves).
 4. `src/roblox/` is what is specific to Roblox: the display back end, input devices, the
-   player's saved files.
-5. `tools/assets.py` turns the game's images, sounds and fonts into what the runtime loads.
+   player's saved files, the network between a server and its players, lobbies across servers.
+5. `tools/assets.py` and `tools/models.py` turn the game's images, sounds, fonts and 3D models
+   into what the runtime loads.
 6. `tools/place.py` assembles the runtime, the generated game and the port's own Luau into a
    place file.
 
@@ -46,8 +48,8 @@ godotblox/
   src/engine/render/    canvas traversal, draw commands, software compositor
   src/engine/physics/   2D collision space
   src/engine/gen/       class data taken from Godot (constants, property defaults, signals)
-  src/headless/         Lune platform adapter, PNG reader, runner
-  src/roblox/           display back end, lighting, input devices, profile storage
+  src/headless/         Lune platform adapter, PNG reader, runner, in-memory network
+  src/roblox/           display back end, lighting, input devices, profile storage, network, lobbies
   templates/            Main.client.luau, Main.server.luau, Main.headless.luau to start a port from
   tools/                the Python pipeline, Studio bridge;  tools/bin = lune and luau binaries
   tests/                headless tests of the runtime (Lune)
@@ -129,9 +131,10 @@ ServerScriptService.<Name>Server                  the port's src/Main.server.lua
 StarterPlayer.StarterPlayerScripts.<Name>Client   the port's src/Main.client.luau
 ```
 
-The game runs in each player's client. The server template only keeps the player's `user://`
-files in a DataStore. There is no character, and the 3D world is empty: the game is drawn as
-interface elements.
+With the templates the game runs in each player's client, and the server only keeps the
+player's `user://` files in a DataStore: a game for one player. A multiplayer game runs on the
+server too (see "Multiplayer"). There is no character, and the 3D world is empty: a 2D game is
+drawn as interface elements.
 
 ## Value representation
 
@@ -275,6 +278,34 @@ same res path, takes the place of a generated one.
   `Main.frame(dt)` runs one frame. `opts.beforeTree(root, autoloads)` is called when everything
   exists but nothing has entered the tree: the place for a port to adjust the game's singletons.
 
+## Multiplayer
+
+Godot's high-level multiplayer runs as the game wrote it: `MultiplayerAPI`, `@rpc` methods,
+authority, `MultiplayerSpawner`, `MultiplayerSynchronizer` and `SceneReplicationConfig`
+(`scene/Multiplayer.luau`, `scene/Replication.luau`; their headers say how entries travel and
+what is left out). What a game changes is the peer it creates: a `RobloxMultiplayerPeer` where
+Godot would use ENet or Steam. That peer works over any link the platform gives through
+`Platform.net`:
+
+* On Roblox (`src/roblox/Net.luau`) a link is a RemoteEvent for what must arrive and an
+  UnreliableRemoteEvent for what may be lost. The server of the place is the session's server,
+  peer 1, and every player's client links to it; clients reach each other through it.
+* Headless (`src/headless/Loopback.luau`) it is a network in memory, one server and any number
+  of clients in one process: how the tests run a session.
+
+So on Roblox no player hosts. The same generated game boots on the server and on every client
+(`Session.server`, `Session.client` in `src/roblox/Session.luau`, before `Main.boot`), and the
+server is a host with no player of its own: `OS.has_feature("dedicated_server")` is true there,
+and the game has to allow for a host that nobody plays on.
+
+Every server of an experience is one lobby (`src/roblox/Lobbies.luau`). Friends reach it the
+way Roblox offers; anyone else joins by the lobby's id or finds it on a public list that the
+servers share through memory stores, and is teleported to its server. The game's scripts use
+this through the `Roblox` singleton (`Engine.get_singleton("Roblox")`), as they use Steam
+through GodotSteam's `Steam`: the header of `src/roblox/Api.luau` lists its methods and
+signals. `Lobbies` and `Api` hold the logic and call no Roblox API, so the tests run several
+servers against one simulated store (`tests/roblox/`).
+
 ## Rendering
 
 * The base size defines world and UI coordinates. `render/Renderer.luau` walks the canvas items
@@ -306,9 +337,10 @@ same res path, takes the place of a generated one.
 
 ## Known limits
 
-* Nothing draws or simulates 3D yet: the 3D classes hold and compute data. What they tell a
-  back end is listed at the top of `scene/Node3D.luau`, `scene/MeshInstance3D.luau` and
-  `scene/graphics/Materials.luau`. The other classes below `Node3D` are stubs.
+* Nothing draws or simulates 3D yet: the 3D classes hold and compute data (transforms, meshes
+  and their arrays, materials, curves and paths). What they tell a back end is listed at the
+  top of `scene/Node3D.luau`, `scene/MeshInstance3D.luau` and `scene/graphics/Materials.luau`.
+  3D physics, skeletons, lights, cameras that draw and navigation are stubs.
 * The 3D value types are complete for Vector3(i), Basis, Transform3D, Quaternion, AABB and
   Plane; Vector4 has only `abs`, `dot`, `is_equal_approx`, `length`, `length_squared`, `lerp`
   and `normalized`, and Projection only its constructors, `*`, `==` and `str`. A missing method
@@ -323,8 +355,12 @@ same res path, takes the place of a generated one.
   fraction is an int to `str` and `var_to_str` unless the transpiler knows it is a float.
   Division of a Vector2i or Vector3i by a number does not truncate, and `str` prints them with
   decimals (`(1.0, 2.0, 3.0)` for Godot's `(1, 2, 3)`).
-* One player per running game: the game runs in the client, and the server stores files.
-  Godot's multiplayer API is not implemented.
+* Multiplayer: packet-level access to a peer, authentication callbacks, channels, the
+  visibility of spawned nodes and `spawn_limit` are missing. The Roblox side (`Net`, `Session`,
+  `LobbyServices`) is tested with stand-ins only, not yet in a running experience.
+* A class of Godot's that the runtime does not implement still exists, with its constants,
+  property defaults and signals (`scene/Natives.luau`): its properties can be set and read, and
+  a method of it that nothing implements warns once and returns the default of its return type.
 * Text is drawn for `RichTextLabel` only. `Label`, `Button` text, `LineEdit` and the other
   text controls exist as stubs, so their text is not shown.
 * Drawing into another item by its RID (`Texture2D.draw`, `StyleBox.draw`, `Font.draw_string`
