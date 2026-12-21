@@ -458,4 +458,39 @@ function Faces.bounds(glyphData, outline: number): (number, number, number, numb
 	return g[6] * k - 1, g[7] * k - 1, g[4] * k + 2, g[5] * k + 2
 end
 
+-- Where a glyph's picture is: the texture of its page, the number of the page, and the
+-- rectangle in it that Faces.bounds is drawn from. nil for a glyph without a picture.
+function Faces.picture(glyphData, outline: number)
+	local g = rectangle(glyphData, 0, outline)
+	if not g or g[1] == 0 then
+		return nil
+	end
+	local k = glyphData.scale
+	return page(glyphData.data, g[1], k ~= 1), g[1], g[2] - 1 / k, g[3] - 1 / k, g[4] + 2 / k, g[5] + 2 / k
+end
+
+local function unitsOf(font)
+	local entry = entryOf(font)
+	return entry and entry.units and loadModule(entry.units)
+end
+
+function Faces.family(font): string
+	local units = unitsOf(font)
+	return units and units.family or ""
+end
+
+-- The characters of the font's own file that the build took over, in order.
+function Faces.characters(font): { string }
+	local units = unitsOf(font)
+	local codes = {}
+	for cp in units and units.advances or {} do
+		codes[#codes + 1] = cp
+	end
+	table.sort(codes)
+	for i, cp in codes do
+		codes[i] = utf8.char(cp)
+	end
+	return codes
+end
+
 return Faces

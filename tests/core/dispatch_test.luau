@@ -28,6 +28,7 @@ include(Dictionary.methods, {})
 for _, name in {
 	"call", "callv", "bind", "bindv", "unbind", "is_valid", "is_null", "is_custom", "is_standard",
 	"get_object", "get_method", "call_deferred", "get_bound_arguments", "get_bound_arguments_count",
+	"get_id",
 } do
 	expected[name] = true
 end
@@ -272,6 +273,11 @@ do
 	eq(M.rotated(x, 0).origin, V(3, -5))
 	eq(M.get_origin(x), V(3, -5))
 end
+
+T.section("RIDs are numbers")
+ok(M.is_valid(7))
+no(M.is_valid(0))
+eq(M.get_id(7), 7)
 
 T.section("missing implementations")
 for _, row in {

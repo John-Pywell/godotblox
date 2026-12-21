@@ -1097,7 +1097,15 @@ end
 ---------------------------------------------------------------------------------------------
 -- Texture2D.draw*
 ---------------------------------------------------------------------------------------------
+-- What the RIDs of textures stand for, once a script asked for them.
+Draw.textures = setmetatable({}, { __mode = "v" })
+
 function Draw.installTexture(Texture2D)
+	function Texture2D.get_rid(self): number
+		Draw.textures[self._id] = self
+		return self._id
+	end
+
 	function Texture2D.draw(self, rid, position, modulate, transpose: boolean?)
 		if not Draw.target(rid) then
 			return

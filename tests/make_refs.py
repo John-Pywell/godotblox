@@ -151,7 +151,7 @@ def suite_resources3d(exe: Path) -> None:
 # The cases of tests/ui/project that each reference file holds.
 UI_CASES = {
 	"drawing": ["redraw_order"],
-	"text": ["text_metrics", "text_lines"],
+	"text": ["text_metrics", "text_lines", "text_server"],
 	"layout": ["layout", "containers"],
 	"theme": ["themes", "boxes"],
 	"ranges": ["ranges"],

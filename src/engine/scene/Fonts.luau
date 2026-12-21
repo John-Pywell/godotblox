@@ -251,6 +251,10 @@ function Font.get_rids(self)
 	return out
 end
 
+function Font.get_supported_chars(self): string
+	return table.concat(Faces.characters(live(self)))
+end
+
 local SPACINGS = { [0] = "spacing_glyph", "spacing_space", "spacing_top", "spacing_bottom" }
 function Font.get_spacing(self, which: number): number
 	return self[SPACINGS[which]] or 0
@@ -261,8 +265,7 @@ function FontVariation.set_spacing(self, which: number, value: number)
 end
 
 function Font.get_font_name(self): string
-	local first = Faces.of(live(self), DEFAULT_SIZE).data.faces[1]
-	return first and first.name or ""
+	return Faces.family(live(self))
 end
 
 function Font.set_cache_capacity(_self, _single, _multi) end

@@ -1541,6 +1541,7 @@ def run(args, assets_module) -> int:
 			name += "_"
 		units_names[sha] = name
 		L = [A.HEADER % "fonts", f"-- {d.key.split('#')[0]}: metrics in font units. See docs/ASSETS.md (Fonts).\n", "return {\n"]
+		L.append(f"\tfamily = {A.lua_str((face.face.family_name or b'').decode('utf-8', 'replace'))},\n")
 		L.append(f"\tupem = {face.face.units_per_EM},\n\tascender = {face.face.ascender},\n\tdescender = {face.face.descender},\n")
 		L.append(f"\tround = {A.lua_num(bool(tt['head'].flags & 8))},\n\tadvances = {{\n")
 		for cp in sorted(sources):

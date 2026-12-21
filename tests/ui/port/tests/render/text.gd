@@ -60,6 +60,14 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2(x, 290) + server.font_get_glyph_offset(rid, Vector2i(24, 0), index), server.font_get_glyph_size(rid, Vector2i(24, 0), index)), Color(0, 0.4, 0.4))
 		server.font_draw_glyph(rid, get_canvas_item(), 24, Vector2(x, 290), index, Color.WHITE)
 		x += 30.0
+	var key := Vector2i(24, 0)
+	x = 660.0
+	for c in "Regions":
+		var index := server.font_get_glyph_index(rid, 24, c.unicode_at(0), 0)
+		server.font_render_glyph(rid, key, index)
+		RenderingServer.canvas_item_add_texture_rect_region(get_canvas_item(), Rect2(Vector2(x, 290) + server.font_get_glyph_offset(rid, key, index),
+			server.font_get_glyph_size(rid, key, index)), server.font_get_glyph_texture_rid(rid, key, index), server.font_get_glyph_uv_rect(rid, key, index), Color(1, 0.8, 0.3))
+		x += 24.0
 	x = 460.0
 	for c in "chars":
 		draw_char_outline(font, Vector2(x, 330), c, 24, 4, Color.BLUE)
