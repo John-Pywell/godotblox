@@ -3,6 +3,10 @@ that names the uploads (see cloud_assets.py).
 
     python tools/upload_assets.py [--port DIR] --map MAP.json [--only images|audio] [--limit N]
                                   [--workers N] [--group ID]
+    python tools/upload_assets.py [--port DIR] --map MAP.json --recheck
+
+Roblox reviews most uploads after they are made: --recheck asks it again for every recorded upload
+not approved yet, records the answers, and names the files of any it rejected.
 
 The files are the ones Studio's content folder holds for a Studio build (tools/assets.py copies
 them there). The API key is read from the environment variable ROBLOX_API_KEY, or else from the
@@ -53,6 +57,8 @@ POLL, PATIENCE = 2.0, 600
 TRIES, LONGEST_WAIT = 8, 120
 # Seconds between saves of the map while uploading.
 SAVE_EVERY = 15
+# Seconds between questions about one upload's moderation.
+RECHECK_PAUSE = 0.2
 
 
 class Refused(RuntimeError):
@@ -125,6 +131,29 @@ class Cloud:
             raise Refused(f"Roblox rejected the upload of {name} (asset {operation['response'].get('assetId')})")
         return operation["response"]
 
+    def moderation(self, asset_id: str) -> str:
+        """The asset's moderation state now (Approved, Reviewing or Rejected)."""
+        asset = self.request("GET", f"/assets/v1/assets/{asset_id}?readMask=moderationResult")
+        return asset.get("moderationResult", {}).get("moderationState", "")
+
+
+def recheck(cloud: Cloud, record: dict, ids: dict) -> int:
+    """Ask Roblox for the state of each upload not approved yet; 1 when it rejected any."""
+    waiting = [r for r in record.values() if r.get("moderation") != "Approved"]
+    print(f"Asking about {len(waiting)} uploads not approved yet.", flush=True)
+    for r in waiting:
+        r["moderation"] = cloud.moderation(r["id"])
+        time.sleep(RECHECK_PAUSE)
+    states = {}
+    for r in record.values():
+        states[r.get("moderation") or "?"] = states.get(r.get("moderation") or "?", 0) + 1
+    print(f"States: {states}")
+    rejected = {r["id"] for r in record.values() if r.get("moderation") == "Rejected"}
+    for path, held in sorted(ids.items()):
+        if held in rejected:
+            print(f"  rejected: {path} (asset {held})")
+    return 1 if rejected else 0
+
 
 def transparent(path: Path) -> bool:
     from PIL import Image
@@ -145,8 +174,16 @@ def main(argv=None) -> int:
     ap.add_argument("--pause", type=float, default=1.0, help="seconds each worker waits after an upload")
     ap.add_argument("--group", type=int, help="upload for this group instead of the key's user")
     ap.add_argument("--content", help="Studio's content folder")
+    ap.add_argument("--recheck", action="store_true", help="only ask again about uploads not approved yet")
     args = ap.parse_args(argv)
     port = project.load(args.port)
+    if args.recheck:
+        record_path = port.build / "uploads.json"
+        record = json.loads(record_path.read_text(encoding="utf-8")) if record_path.is_file() else {}
+        ids = json.loads(args.map.read_text(encoding="utf-8")) if args.map.is_file() else {}
+        status = recheck(Cloud(api_key()), record, ids)
+        write_text(str(record_path), json.dumps(record, indent=1, sort_keys=True) + "\n")
+        return status
     content = find_content_dir(args.content)
     if content is None:
         raise SystemExit("Roblox Studio's content folder not found: pass --content")

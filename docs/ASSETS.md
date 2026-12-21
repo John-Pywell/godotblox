@@ -111,7 +111,8 @@ The upload tools fill in an asset map of the same form:
 2. `python tools/upload_assets.py --port <port> --map map.json` uploads the pictures and sounds
    through Open Cloud, with an API key that may write assets (`ROBLOX_API_KEY`, or the file
    `~/.roblox-api-key`). It sends only pictures the check passed, one at a time with a pause, and
-   stops at the first request Roblox refuses.
+   stops at the first request Roblox refuses. Roblox reviews most of them afterwards: run it again
+   later with `--recheck` to record the verdicts, and to see the files of any upload it rejected.
 3. `python tools/upload_meshes.py --port <port> --map map.json` uploads the meshes from a Studio
    open in Edit mode (Open Cloud takes no meshes in Roblox's own form), bones and all.
 
