@@ -1451,8 +1451,12 @@ function Node.duplicate(self, flags: number?)
 	return root
 end
 
-function Node.create_tween(_self)
-	error("Tween is not supported by this runtime", 2)
+function Node.create_tween(self)
+	local tree = self._tree
+	if tree == nil then
+		error("Can't create Tween when not inside scene tree.", 2)
+	end
+	return tree:create_tween():bind_node(self)
 end
 
 return Node

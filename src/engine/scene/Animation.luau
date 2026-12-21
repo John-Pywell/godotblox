@@ -3708,4 +3708,6 @@ return {
 	AnimationLibrary = AnimationLibrary,
 	AnimationMixer = AnimationMixer,
 	AnimationPlayer = AnimationPlayer,
+	interpolateVariant = interpolateVariant,
+	intProps = INT_PROPS,
 }

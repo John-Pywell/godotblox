@@ -126,7 +126,7 @@ function Roblox.peer_user(self, peer: number)
 	return dictionary({ { "id", player and player.user or 0 }, { "name", player and player.name or "" } })
 end
 
-function Roblox.lobby_members(self, peers, maxPlayers: number, running: boolean)
+function Roblox.lobby_members(self, peers, maxPlayers: number, _running: boolean)
 	if not self._server then
 		return
 	end
@@ -137,7 +137,6 @@ function Roblox.lobby_members(self, peers, maxPlayers: number, running: boolean)
 			table.insert(users, player.user)
 		end
 	end
-	self._running = running and true or false
 	local backend = self._backend
 	backend.run(function()
 		backend.lobbies:publish({ users = users, players = #users, max_players = maxPlayers })

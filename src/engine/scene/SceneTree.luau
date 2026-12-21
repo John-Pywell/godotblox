@@ -937,12 +937,23 @@ function SceneTree.set_multiplayer(self, multiplayer, rootPath: string?)
 	end
 end
 
-function SceneTree.create_tween(_self)
-	error("Tween is not supported by this runtime", 2)
+-- Tweens (scene/Tween.luau fills in the hooks)
+SceneTree._tweens = {
+	create = function(_tree)
+		error("Tween is not loaded", 2)
+	end,
+	process = function(_tree, _delta: number, _physics: boolean) end,
+	all = function(_tree)
+		return {}
+	end,
+}
+
+function SceneTree.create_tween(self)
+	return SceneTree._tweens.create(self)
 end
 
-function SceneTree.get_processed_tweens(_self)
-	return Array.new()
+function SceneTree.get_processed_tweens(self)
+	return Array.from(SceneTree._tweens.all(self))
 end
 
 function SceneTree.set_auto_accept_quit(self, v)
@@ -971,6 +982,7 @@ function SceneTree._physics_step(self)
 	physicsProcessNodes(self, scaled)
 	flushDeferred()
 	processTimers(self, scaled, true)
+	SceneTree._tweens.process(self, scaled, true)
 	flushDeleteQueue(self)
 	if physics then
 		safeCall(physics.step, physics, scaled)
@@ -988,6 +1000,7 @@ function SceneTree._process_step(self, delta: number)
 	processNodes(self, scaled)
 	flushDeferred()
 	processTimers(self, scaled, false)
+	SceneTree._tweens.process(self, scaled, false)
 	flushDeleteQueue(self)
 	flushDeferred()
 	self._frames += 1
