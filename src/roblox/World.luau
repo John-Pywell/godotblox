@@ -335,6 +335,8 @@ function World.driver(root)
 	--   template      or nil while it is being made
 	--   waiting       the parts that want it
 	local appearances = {} -- key -> {template, waiting}
+	-- The same for pictures that scripts paint, which come and go: forgotten with the picture.
+	local ofPainted = setmetatable({}, { __mode = "k" }) -- Texture2D -> {key -> {template, waiting}}
 	local white = nil
 
 	local function whiteContent()
@@ -382,10 +384,18 @@ function World.driver(root)
 		local texture = if look.glowTexture then look.glowTexture else look.texture
 		local name = fileOf(texture, look, density)
 		local key = (name or numberOf(texture)) .. (if glowing then " glow" else "")
-		local held = appearances[key]
+		local shelf = appearances
+		if name == nil then
+			shelf = ofPainted[texture]
+			if shelf == nil then
+				shelf = {}
+				ofPainted[texture] = shelf
+			end
+		end
+		local held = shelf[key]
 		if held == nil then
 			held = { template = nil, waiting = {} }
-			appearances[key] = held
+			shelf[key] = held
 			if name and surfaces[name] and not glowing then
 				held.template = surfaces[name]
 			else
@@ -713,7 +723,15 @@ function World.driver(root)
 			end
 		end
 		for texture, held in painted do
-			if held.version ~= texture._pixVer then
+			if texture._refresh then
+				local from, to = texture:_refresh()
+				if from then
+					local w, rows = texture._pw, to - from + 1
+					local part = buffer.create(w * rows * 4)
+					buffer.copy(part, 0, texture._pix, from * w * 4, w * rows * 4)
+					held.edit:WritePixelsBuffer(Vector2.new(0, from), Vector2.new(w, rows), part)
+				end
+			elseif held.version ~= texture._pixVer then
 				held.version = texture._pixVer
 				local pixels, w, h = texture:_pixels()
 				if held.edit.Size == Vector2.new(w, h) then

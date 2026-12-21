@@ -380,6 +380,11 @@ is one that keeps what it is told, for tests and for counting what a level needs
   tint, a glow, how alpha is used (`render3d/Looks.luau`). A shader is a program that nothing can be
   read off, so the game says what it looks like (`Hooks.looks`). A look also has the size that a
   texel should have on the surface: the build makes coarser copies of the pictures for that.
+* **Painted surfaces** (`render3d/Baked.luau`). What a shader puts over a surface from a mask (dirt,
+  burns, snow) has no counterpart, but where the mask is in the mesh's second layout the game can
+  work it and the texture into one picture in that layout: a look with `bake` is drawn with UV2,
+  and the game's `refresh` paints the picture while something shows it. Only the rows that it
+  painted are sent on.
 * **Particles** (`render3d/Particles.luau`). A CPUParticles3D or GPUParticles3D whose particles are
   pictures that face the camera, or little plain balls, is drawn by emitters of the platform: what the node
   and its material say is put under one set of names (`Recipe.luau`) and turned into the few terms
@@ -556,7 +561,8 @@ To be verified in Studio, since tests only have stand-ins for Roblox's instances
 * which way wedges lie, and the sign of a hinge's angle (`HINGE_SIGN` in `PhysicsJoints.luau`);
 * hulls through `CreateMeshPartAsync` collide as the hull of their points;
 * `Touched` fires between a massless welded part and an anchored one;
-* anchoring a body and letting it go again keeps no velocity but the one it is given.
+* anchoring a body and letting it go again keeps no velocity but the one it is given;
+* a SurfaceAppearance made from an EditableImage shows what is written to the image later.
 
 ## Known limits
 

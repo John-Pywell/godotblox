@@ -229,6 +229,12 @@ function Gfx.requestPixels(tex)
 	end
 	return nil
 end
+-- Calls `ready` once the pixels of a texture are there (requestPixels gives them then).
+function Gfx.whenPixels(tex, ready)
+	task.spawn(function()
+		if pcall(Gfx.textureImage, tex) then ready() end
+	end)
+end
 local function loadPixelsDirect(path, t)
 	if not t or not t.pages then
 		local uri = imageUri(path)

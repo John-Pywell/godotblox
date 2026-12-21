@@ -105,7 +105,7 @@ local round, log = math.round, math.log
 
 local ZERO = vcreate(0, 0, 0)
 local FLIP = vcreate(-1, 1, 1)
-local ARRAY_VERTEX, ARRAY_NORMAL, ARRAY_COLOR, ARRAY_TEX_UV, ARRAY_INDEX = 0, 1, 3, 4, 12
+local ARRAY_VERTEX, ARRAY_NORMAL, ARRAY_COLOR, ARRAY_TEX_UV, ARRAY_TEX_UV2, ARRAY_INDEX = 0, 1, 3, 4, 5, 12
 local PRIMITIVE_TRIANGLES, PRIMITIVE_TRIANGLE_STRIP = 3, 4
 local SHADOWS_OFF, SHADOWS_ONLY = 0, 3
 local BILLBOARD_FIXED_Y = 2
@@ -220,10 +220,13 @@ local function shapeOf(arrays, primitive: number, look, inverted: boolean)
 			end
 		end
 	end
-	from = arrays[ARRAY_TEX_UV]
+	from = arrays[if look.bake then ARRAY_TEX_UV2 else ARRAY_TEX_UV]
 	if from then
 		uvs = table.create(n)
 		local factor, offset = look.uvScale, look.uvOffset
+		if look.bake then
+			factor, offset = vcreate(1, 1, 1), vcreate(0, 0, 0)
+		end
 		for i = 0, n - 1 do
 			uvs[i + 1] = from[i] * factor + offset
 		end
@@ -281,6 +284,9 @@ Stage.shapeOf = shapeOf
 
 -- What of a look and of its node is worked into the shape itself.
 local function variantOf(look, inverted: boolean): string
+	if look.bake then
+		return "baked " .. tostring(inverted)
+	end
 	return string.format("%s %s %s %s", tostring(look.vertexColors), tostring(look.uvScale), tostring(look.uvOffset), tostring(inverted))
 end
 
@@ -651,7 +657,7 @@ end
 local function shapesOf(mesh, surface: number, look, inverted: boolean)
 	local held = mesh._surfaces
 	held = held and held[surface + 1]
-	local files = held and held.file and manifest[held.file]
+	local files = held and held.file and not look.bake and manifest[held.file]
 	local out = {}
 	if files then
 		for i, f in files do
@@ -727,6 +733,12 @@ local function build(state)
 				continue
 			end
 			look = withoutPicture(look)
+			if look.bake then
+				local arrays = mesh:_arrays(surface)
+				if arrays and arrays[ARRAY_TEX_UV2] then
+					look.bake:cover(arrays)
+				end
+			end
 			for _, shape in shapesOf(mesh, surface, look, inverted) do
 				local f = shape.file
 				local rig = f and reference and rigOf(f)
@@ -1099,6 +1111,12 @@ local function materialChanged(material)
 			ask(state, LOOK)
 		end
 	end
+end
+
+-- The looks of the surfaces with this material are worked out anew: for a hook whose answer depends on more than
+-- the material.
+function Stage.touch(material)
+	materialChanged(material)
 end
 
 ---------------------------------------------------------------------------------------------

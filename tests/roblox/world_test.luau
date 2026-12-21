@@ -149,8 +149,9 @@ local services = {
 		end,
 		CreateEditableImage = function(_self, options)
 			local image = { Size = options.Size, writes = 0 }
-			function image:WritePixelsBuffer(_at, _size, _pixels)
+			function image:WritePixelsBuffer(at, size, pixels)
 				self.writes += 1
+				self.at, self.size, self.pixels = at, size, pixels
 			end
 			function image:DrawRectangle() end
 			made.image = image
@@ -366,6 +367,34 @@ do
 	frame()
 	T.eq(#parts(), 0)
 	T.ok(made.meshes[1].gone, "the mesh goes with the last that shows it")
+	clean()
+end
+
+T.section("a picture that the game paints while it's shown")
+do
+	local from, to = nil, nil
+	local picture = require("../../src/engine/render3d/Baked").texture(8, 6, function()
+		return from, to
+	end)
+	local material = make("StandardMaterial3D")
+	material:set_albedo_texture(picture)
+	add("MeshInstance3D", { mesh = make("QuadMesh"), material_override = material })
+	frame()
+	local image = made.image
+	T.eq(image.Size.X, 8)
+	local before = image.writes
+	frame()
+	T.eq(image.writes, before, "nothing's changed")
+	from, to = 2, 4
+	buffer.writeu32(picture._pix, 2 * 8 * 4, 7)
+	frame()
+	T.ok(image.writes > before, "painted")
+	T.eq(image.at.Y, 2, "only the rows that it painted")
+	T.eq(image.size.Y, 3)
+	T.eq(image.size.X, 8)
+	T.eq(buffer.len(image.pixels), 8 * 3 * 4)
+	T.eq(buffer.readu32(image.pixels, 0), 7)
+	from = nil
 	clean()
 end
 

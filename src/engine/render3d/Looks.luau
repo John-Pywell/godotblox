@@ -21,6 +21,7 @@
 --   sheet          of a particle's picture: its frames across and down, and 1 if they repeat; nil
 --                  unless the billboard mode is that of particles
 --   srgbVertices   the mesh's colours are sRGB, not plain numbers of light
+--   bake           the picture is in the mesh's second layout (Baked.luau)
 --   hidden         nothing of it is seen
 --
 -- A shader is a program of the GPU, and what it draws cannot be read off it. A game says it in
@@ -53,7 +54,7 @@ local Looks = {}
 local FIELDS = {
 	"texture", "color", "alpha", "mode", "glow", "glowEnergy", "glowTexture", "unshaded", "doubleSided",
 	"nearest", "add", "vertexColors", "metallic", "roughness", "normalTexture", "billboard", "uvScale",
-	"uvOffset", "hidden", "texel", "keepScale", "sheet", "srgbVertices",
+	"uvOffset", "hidden", "texel", "keepScale", "sheet", "srgbVertices", "bake",
 }
 
 local function fresh()
