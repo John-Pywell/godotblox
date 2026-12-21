@@ -306,18 +306,24 @@ def image_info(path: Path):
 
 
 def scan_texture_references(files: list[str]):
-	"""Finds res:// references to image files in scenes, resources and scripts."""
+	"""Finds res:// references to image files in scenes, resources, scripts and the models as the
+	build exported them (an imported model names its pictures only there). The icon of the
+	desktop window (project.godot) is not counted: it isn't a texture of the game."""
 	known = set(files)
 	img_ref = re.compile(r"""res://([^"'\r\n]+?\.(?:png|""" + "|".join(NON_PNG_EXTS) + r"""))(?=["'\r\n]|$)""", re.I)
 	refs: dict[str, set[str]] = {}
-	for f in files:
-		low = f.lower()
-		if not low.endswith((".tscn", ".tres", ".gd", ".godot", ".cfg", ".gdshader")):
-			continue
+	sources = [(f, PORT.source(f)) for f in files
+		if f.lower().endswith((".tscn", ".tres", ".gd", ".godot", ".cfg", ".gdshader"))]
+	if PORT.models.is_dir():
+		sources += [(path.relative_to(PORT.models).as_posix(), path) for path in sorted(PORT.models.rglob("*.t*"))
+			if path.suffix in (".tscn", ".tres")]
+	for f, path in sources:
 		try:
-			text = PORT.source(f).read_text(encoding="utf-8", errors="replace")
+			text = path.read_text(encoding="utf-8", errors="replace")
 		except OSError:
 			continue
+		if f == "project.godot":
+			text = re.sub(r"(?m)^config/icon=.*$", "", text)
 		for m in img_ref.finditer(text):
 			refs.setdefault(m.group(1), set()).add(f)
 	non_png_used = {p: sorted(s) for p, s in refs.items() if not p.lower().endswith(".png")}

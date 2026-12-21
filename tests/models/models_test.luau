@@ -290,6 +290,14 @@ for i, expected in ref.holder.meshes do
 	sameMesh(holderMeshes[i], expected, "holder mesh " .. i)
 end
 
+T.section("a picture that is no PNG and that only a model names")
+do
+	local plate = crate:surface_get_material(1).albedo_texture
+	T.eq(plate and plate.resource_path, "res://plate.jpg")
+	T.eq(plate and plate:get_width(), 16, "its width")
+	T.eq(plate and plate:get_height(), 8, "its height")
+end
+
 T.section("a binary scene with pictures and shapes of its own")
 local yard = GD.G.load("res://yard.scn")
 T.eq(yard and yard:get_class(), "PackedScene", "what load gives")

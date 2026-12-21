@@ -113,6 +113,12 @@ def suite_animation(exe: Path) -> None:
 def suite_astar(exe: Path) -> None:
 	ref = TESTS / "astar" / "ref"
 	write(ref / "astar_ref.json", record(exe, "astar_ref", [ref / "gen_astar_ref.gd"], "gen_astar_ref.gd"))
+	write(ref / "astar_points_ref.json", record(exe, "astar_points_ref", [ref / "gen_astar_points_ref.gd"], "gen_astar_points_ref.gd"))
+
+
+def suite_geometry3d(exe: Path) -> None:
+	ref = TESTS / "geometry3d" / "ref"
+	write(ref / "geometry3d_ref.json", record(exe, "geometry3d_ref", [ref / "gen_geometry3d_ref.gd"], "gen_geometry3d_ref.gd"))
 
 
 def suite_tween(exe: Path) -> None:
@@ -170,6 +176,8 @@ def suite_models(exe: Path) -> None:
 	folder = TESTS / "models"
 	project = folder / "project"
 	subprocess.run([sys.executable, str(folder / "make_models.py")], check=True)
+	# (Godot imports an .obj again only when the .obj itself changed, not its materials)
+	shutil.rmtree(project / ".godot", ignore_errors=True)
 	with tempfile.TemporaryDirectory(prefix="godotblox_ref_") as tmp:
 		out = Path(tmp) / "out.json"
 		recorder = folder / "ref" / "gen_models_ref.gd"
@@ -190,6 +198,7 @@ SUITES = {
 	"physics": suite_physics,
 	"animation": suite_animation,
 	"astar": suite_astar,
+	"geometry3d": suite_geometry3d,
 	"tween": suite_tween,
 	"node3d": suite_node3d,
 	"math": suite_math,

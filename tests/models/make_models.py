@@ -4,7 +4,9 @@
     python tests/models/make_models.py
 
     checker.png   8 by 8 pixels, two colours in 2 by 2 squares
-    crate.obj     a box in two materials (crate.mtl): its sides textured, its lids plain
+    crate.obj     a box in two materials (crate.mtl): its sides textured with
+                  checker.png, its lids with plate.jpg (16 by 8 pixels, kept as a file: this
+                  library writes no JPEG)
     tower.gltf    three nodes that share two meshes: one mesh has two surfaces (one textured, one
                   with a colour for each vertex), one node is moved, turned and scaled
 
@@ -55,7 +57,7 @@ def crate() -> tuple[str, str]:
         for face, normal in faces:
             lines.append("f " + " ".join("%d/%d/%d" % (v, i + 1, normal) for i, v in enumerate(face)))
     mtl = ["# written by tests/models/make_models.py", "newmtl wood", "Kd 1 1 1", "map_Kd checker.png", "",
-           "newmtl metal", "Kd 0.3 0.35 0.4", ""]
+           "newmtl metal", "Kd 0.3 0.35 0.4", "map_Kd plate.jpg", ""]
     return "\n".join(lines) + "\n", "\n".join(mtl)
 
 

@@ -588,8 +588,11 @@
 						1.0
 					],
 					"albedo_pixels": [],
-					"albedo_size": [],
-					"albedo_texture": "",
+					"albedo_size": [
+						16,
+						8
+					],
+					"albedo_texture": "res://plate.jpg",
 					"class": "StandardMaterial3D",
 					"cull_mode": 0,
 					"metallic": 0.0,
@@ -1551,8 +1554,11 @@
 								1.0
 							],
 							"albedo_pixels": [],
-							"albedo_size": [],
-							"albedo_texture": "",
+							"albedo_size": [
+								16,
+								8
+							],
+							"albedo_texture": "res://plate.jpg",
 							"class": "StandardMaterial3D",
 							"cull_mode": 0,
 							"metallic": 0.0,

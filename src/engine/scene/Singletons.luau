@@ -12,6 +12,7 @@ local Platform = require("../core/Platform")
 local GD = require("../core/GD")
 local ObjectModule = require("./Object")
 local Threads = require("./Threads")
+local Geometry3D = require("./Geometry3D")
 
 local vcreate = vector.create
 local G = GD.G
@@ -866,6 +867,7 @@ function S.install()
 	G.ProjectSettings = ProjectSettings
 	G.ClassDB = ClassDB
 	G.Performance = Performance
+	G.Geometry3D = Geometry3D
 end
 
 return S
