@@ -1,0 +1,834 @@
+--!nonstrict
+--!native
+-- The 3D world as a list of parts: what a platform draws that has models and lights of its own
+-- instead of a GPU to program. The stage listens to the nodes (Node3D.world), works out which
+-- parts show them, with which looks (Looks.luau) and where, and tells a driver only what
+-- changed. It knows nothing of the platform.
+--
+--     Stage.install(driver)      before Main.boot
+--     Stage.frame(tree)          once a frame, after the scripts (Main does it)
+--
+-- A MeshInstance3D is a part for each surface, a MultiMeshInstance3D one for each surface of
+-- each visible instance, a Label3D its mesh of glyphs. A node that isn't seen (hidden, or on no layer that the
+-- camera of its world draws) has no parts until it is seen for the first time.
+--
+-- Where the geometry of a part comes from is a `source`:
+--   * a surface of a model file is one or more mesh files that the build made
+--     (tools/assets_meshes.py; Platform.loadAsset("meshes")): `driver.file(name)`;
+--   * any other surface is handed over as it is: `driver.build(shape)`, see `shapeOf`.
+--
+-- A part has a place and a size, and cannot be turned inside out. A node that is mirrored (a
+-- scale with one or three negative numbers) needs geometry that is mirrored itself: the build
+-- makes such files for the models that godotblox.json lists ("mirrored"), and a shape that is
+-- handed over is mirrored here. Any other model is drawn unmirrored, with a warning.
+--
+-- The driver, a table of functions. Positions and sizes are in the platform's units (metres
+-- times `Stage.scale`), directions and colours are vectors.
+--   file(name) -> source      build(shape) -> source      drop(source)
+--       a source may be made in the background: its `ready` is false until then, and whoever
+--       finishes it sets it true and calls Stage.sourceReady(source)
+--   stage(world3d, isMain) -> container      where the parts of a World3D go
+--   part(source, container) -> part          free(part)          show(part, on)
+--   look(part, look, alpha, shadow)          alpha counts the node's own transparency in
+--   frame(position, right, up, back) -> frame
+--   move(parts, frames, count)               from 1 to count
+--   resize(part, size)
+--   light(kind, container) -> light          kind "omni", "spot" or "sun"
+--   setLight(light, values)                  {color, energy, range, angle, attenuation, shadow, on}
+--   moveLight(light, frame)                  freeLight(light)
+--   camera(world3d, camera, transform)       every frame, for each world with a camera (nil: none)
+--   environment(world3d, environment, sun)   every frame for the main world; either may be nil
+--   finish()                                 the frame is complete
+
+local Class = require("../core/Class")
+local Types = require("../core/Types")
+local Platform = require("../core/Platform")
+local Node3DModule = require("../scene/Node3D")
+local Materials = require("../scene/graphics/Materials")
+local Looks = require("./Looks")
+
+local Node3D = Node3DModule.Node3D
+local Camera3D = Node3DModule.Camera3D
+local world = Node3DModule.world
+local Transform3D, Basis = Types.Transform3D, Types.Basis
+local vcreate, cross, dot, magnitude = vector.create, vector.cross, vector.dot, vector.magnitude
+local vmin, vmax = vector.min, vector.max
+local band = bit32.band
+
+local ZERO = vcreate(0, 0, 0)
+local FLIP = vcreate(-1, 1, 1)
+local ARRAY_VERTEX, ARRAY_NORMAL, ARRAY_COLOR, ARRAY_TEX_UV, ARRAY_INDEX = 0, 1, 3, 4, 12
+local PRIMITIVE_TRIANGLES, PRIMITIVE_TRIANGLE_STRIP = 3, 4
+local SHADOWS_OFF, SHADOWS_ONLY = 0, 3
+local BILLBOARD_FIXED_Y = 2
+-- A part thinner than this along one of its axes shows nothing (metres).
+local NOTHING = 1e-6
+
+-- What has to be done for a node, in bits.
+local BUILD, LOOK, PLACE, SHOW = 1, 2, 4, 8
+local ALL = 15
+local WORK = {
+	mesh = BUILD, multimesh = BUILD, text = BUILD, text_colors = BUILD, -- (a glyph has its colour in its corners)
+	materials = LOOK, look = LOOK + SHOW, instance_params = LOOK,
+	instances = PLACE + LOOK, visible = SHOW,
+}
+
+local Stage = {
+	scale = 1,
+	-- parts, lights: how many there are; placed: how many moved in the last frame;
+	-- unmirrored: how many were made that should be mirrored and are not
+	stats = { parts = 0, lights = 0, placed = 0, unmirrored = 0 },
+}
+
+local driver = nil
+local manifest = {}
+local states = {} -- node -> its state
+local queue, queued = {}, 0 -- states with work to do
+local facing = {} -- states of nodes that turn to the camera
+local withMaterial = setmetatable({}, { __mode = "k" }) -- material -> { [state] = true }
+local worlds = {} -- World3D -> { container, main, mask, camera }
+local builtFor = setmetatable({}, { __mode = "k" }) -- surface or arrays -> { [variant] = source }
+local suns = {} -- states of DirectionalLight3Ds
+local waiting = {} -- source that is not ready -> { [state] = true }
+local mainWorld = nil
+
+---------------------------------------------------------------------------------------------
+-- Work
+---------------------------------------------------------------------------------------------
+local function ask(state, work: number)
+	if state.work == 0 then
+		queued += 1
+		queue[queued] = state
+	end
+	state.work = bit32.bor(state.work, work)
+end
+
+local function worldOf(node)
+	local vp = node:get_viewport()
+	local w = vp and vp:find_world_3d()
+	if w == nil then
+		return nil
+	end
+	local held = worlds[w]
+	if held == nil then
+		held = { world = w, main = w == mainWorld, mask = 0xFFFFFFFF, container = driver.stage(w, w == mainWorld) }
+		worlds[w] = held
+	end
+	return held
+end
+
+---------------------------------------------------------------------------------------------
+-- Sources
+---------------------------------------------------------------------------------------------
+-- The triangles of a surface for `driver.build`:
+--   points, normals, uvs, colors, alphas   1-based lists, one entry for each vertex; `normals`,
+--                                          `uvs`, `colors` and `alphas` may be nil
+--   corners    1-based list of vertex numbers, three for each triangle, counter-clockwise when
+--              seen from the front (Godot's are the other way round)
+--   middle     of its box, in metres; the points are relative to it and in the platform's units
+--   size       of its box, in metres
+-- `inverted`: mirrored along x, around the middle.
+local function shapeOf(arrays, primitive: number, look, inverted: boolean)
+	local vertices = arrays and arrays[ARRAY_VERTEX]
+	if vertices == nil or vertices.n == 0 then
+		return nil
+	end
+	local lo, hi = vertices[0], vertices[0]
+	for i = 1, vertices.n - 1 do
+		local p = vertices[i]
+		lo, hi = vmin(lo, p), vmax(hi, p)
+	end
+	local middle = (lo + hi) / 2
+	local n = vertices.n
+	local scale = Stage.scale
+	local points = table.create(n)
+	for i = 0, n - 1 do
+		points[i + 1] = (vertices[i] - middle) * scale
+	end
+	if inverted then
+		for i, p in points do
+			points[i] = p * FLIP
+		end
+	end
+	local normals, uvs, colors, alphas = nil, nil, nil, nil
+	local from = arrays[ARRAY_NORMAL]
+	if from then
+		normals = table.move(from, 0, n - 1, 1, table.create(n))
+		if inverted then
+			for i, p in normals do
+				normals[i] = p * FLIP
+			end
+		end
+	end
+	from = arrays[ARRAY_TEX_UV]
+	if from then
+		uvs = table.create(n)
+		local factor, offset = look.uvScale, look.uvOffset
+		for i = 0, n - 1 do
+			uvs[i + 1] = from[i] * factor + offset
+		end
+	end
+	from = arrays[ARRAY_COLOR]
+	if from and look.vertexColors then
+		colors, alphas = table.create(n), table.create(n)
+		for i = 0, n - 1 do
+			local c = from[i]
+			colors[i + 1], alphas[i + 1] = vcreate(c.r, c.g, c.b), c.a
+		end
+	end
+	local index = arrays[ARRAY_INDEX]
+	local total = if index and index.n > 0 then index.n else n
+	local corners = {}
+	local function triangle(a: number, b: number, c: number)
+		if index and index.n > 0 then
+			a, b, c = index[a], index[b], index[c]
+		end
+		if magnitude(cross(vertices[b] - vertices[a], vertices[c] - vertices[a])) > 0 then
+			local at = #corners
+			if inverted then
+				b, c = c, b
+			end
+			corners[at + 1], corners[at + 2], corners[at + 3] = a + 1, c + 1, b + 1
+		end
+	end
+	if primitive == PRIMITIVE_TRIANGLES then
+		for i = 0, total - 3, 3 do
+			triangle(i, i + 1, i + 2)
+		end
+	else
+		for i = 0, total - 3 do
+			if i % 2 == 0 then
+				triangle(i, i + 1, i + 2)
+			else
+				triangle(i, i + 2, i + 1)
+			end
+		end
+	end
+	if #corners == 0 then
+		return nil
+	end
+	return { points = points, normals = normals, uvs = uvs, colors = colors, alphas = alphas, corners = corners,
+		middle = middle, size = hi - lo }
+end
+Stage.shapeOf = shapeOf
+
+-- What of a look and of its node is worked into the shape itself.
+local function variantOf(look, inverted: boolean): string
+	return string.format("%s %s %s %s", tostring(look.vertexColors), tostring(look.uvScale), tostring(look.uvOffset), tostring(inverted))
+end
+
+-- The source of a surface that no file has, shared by everything that shows it the same way.
+local function builtSource(mesh, surface: number, look, inverted: boolean)
+	local primitive = mesh:surface_get_primitive_type(surface)
+	if primitive ~= PRIMITIVE_TRIANGLES and primitive ~= PRIMITIVE_TRIANGLE_STRIP then
+		return nil
+	end
+	local arrays = mesh:_arrays(surface)
+	if arrays == nil then
+		return nil
+	end
+	local variants = builtFor[arrays]
+	if variants == nil then
+		variants = {}
+		builtFor[arrays] = variants
+	end
+	local variant = variantOf(look, inverted)
+	local source = variants[variant]
+	if source == nil then
+		local shape = shapeOf(arrays, primitive, look, inverted)
+		if shape == nil then
+			variants[variant] = false
+			return nil
+		end
+		source = driver.build(shape)
+		source.middle, source.size = shape.middle, shape.size
+		source.users, source.variant = 0, variant
+		source.forget = function()
+			if variants[variant] == source then
+				variants[variant] = nil
+			end
+		end
+		variants[variant] = source
+	end
+	return source or nil
+end
+
+local function release(source)
+	if source.users then
+		source.users -= 1
+		if source.users == 0 then
+			source.forget()
+			waiting[source] = nil
+			driver.drop(source)
+		end
+	end
+end
+
+-- A source that was made in the background can be used now.
+function Stage.sourceReady(source)
+	local held = waiting[source]
+	waiting[source] = nil
+	for state in held or {} do
+		if states[state.node] == state then
+			ask(state, BUILD)
+		end
+	end
+end
+
+---------------------------------------------------------------------------------------------
+-- Parts of a node
+---------------------------------------------------------------------------------------------
+local function clear(state)
+	for _, piece in state.pieces do
+		if piece.part then
+			driver.free(piece.part)
+			Stage.stats.parts -= 1
+		end
+		release(piece.source)
+	end
+	state.pieces = {}
+end
+
+local function materialOf(state, node, mesh, surface: number)
+	local material
+	if state.active == nil then
+		state.active = Class.isInstance(node, Class.byName.MeshInstance3D)
+	end
+	if state.active and rawget(node, "_base") == nil then
+		material = node:get_active_material(surface)
+	else
+		material = node.material_override or mesh:surface_get_material(surface)
+	end
+	if material and not state.materials[material] then
+		state.materials[material] = true
+		local users = withMaterial[material]
+		if users == nil then
+			users = setmetatable({}, { __mode = "k" })
+			withMaterial[material] = users
+		end
+		users[state] = true
+	end
+	return material
+end
+
+local function addPiece(state, source, surface: number, instance: number?, middle, size)
+	if source.users then
+		source.users += 1
+	end
+	local piece = { source = source, surface = surface, instance = instance, middle = middle, size = size,
+		part = nil, look = nil, alpha = nil, drawn = nil }
+	if source.ready == false then
+		local held = waiting[source]
+		if held == nil then
+			held = {}
+			waiting[source] = held
+		end
+		held[state] = true
+	else
+		piece.part = driver.part(source, state.world.container)
+		Stage.stats.parts += 1
+	end
+	table.insert(state.pieces, piece)
+end
+
+local function instanceCount(multimesh): number
+	local visible = multimesh.visible_instance_count
+	return if visible < 0 then multimesh.instance_count else visible
+end
+
+local function forgetMaterials(state)
+	for material in state.materials do
+		local users = withMaterial[material]
+		if users then
+			users[state] = nil
+		end
+	end
+	state.materials = {}
+end
+
+local told = {} -- surfaces that were warned about
+
+local function unmirrored(file: string)
+	Stage.stats.unmirrored += 1
+	if not told[file] then
+		told[file] = true
+		Platform.warn(`Stage: {file} is shown mirrored, and godotblox.json does not list it under "mirrored"`)
+	end
+end
+
+local function build(state)
+	local old = state.pieces
+	state.pieces = {}
+	forgetMaterials(state)
+	local node = state.node
+	local base = node:get_base()
+	local basis = Node3D.get_global_transform(node).basis
+	local inverted = dot(cross(basis.x, basis.y), basis.z) < 0
+	state.inverted = inverted
+	local multimesh, mesh = nil, base
+	if state.kind == "multimesh" then
+		multimesh = base
+		mesh = base and base.mesh
+	end
+	if mesh then
+		local instances = if multimesh then instanceCount(multimesh) else 1
+		for surface = 0, mesh:get_surface_count() - 1 do
+			local look = Looks.of(materialOf(state, node, mesh, surface), node)
+			local held = mesh._surfaces
+			held = held and held[surface + 1]
+			local files = held and held.file and manifest[held.file]
+			for i = 0, instances - 1 do
+				local instance = if multimesh then i else nil
+				if files then
+					for _, f in files do
+						if inverted and f[8] == nil then
+							unmirrored(held.file)
+						end
+						addPiece(state, driver.file(inverted and f[8] or f[1]), surface, instance, vcreate(f[2], f[3], f[4]), vcreate(f[5], f[6], f[7]))
+					end
+				else
+					local source = builtSource(mesh, surface, look, inverted)
+					if source then
+						addPiece(state, source, surface, instance, source.middle, source.size)
+					end
+				end
+			end
+		end
+	end
+	-- (after the new ones exist, so that a source both have stays)
+	local new = state.pieces
+	state.pieces = old
+	clear(state)
+	state.pieces = new
+end
+
+local function paint(state)
+	local node = state.node
+	local base = node:get_base()
+	local multimesh = if state.kind == "multimesh" then base else nil
+	local mesh = if multimesh then multimesh.mesh else base
+	if mesh == nil then
+		return
+	end
+	local solid = 1 - node.transparency
+	local shadow = node.cast_shadow ~= SHADOWS_OFF
+	local turns = false
+	local looks = {}
+	for _, piece in state.pieces do
+		local surface = piece.surface
+		local look = looks[surface]
+		if look == nil then
+			look = Looks.of(materialOf(state, node, mesh, surface), node)
+			looks[surface] = look
+			if piece.source.variant and piece.source.variant ~= variantOf(look, state.inverted) then
+				ask(state, BUILD)
+			end
+		end
+		if look.billboard > 0 then
+			turns = true
+		end
+		if multimesh and multimesh.use_colors and look.vertexColors then
+			look = Looks.tinted(look, multimesh:get_instance_color(piece.instance))
+		end
+		local alpha = look.alpha * solid
+		if piece.part and (piece.look ~= look or piece.alpha ~= alpha or piece.shadow ~= shadow) then
+			piece.look, piece.alpha, piece.shadow = look, alpha, shadow
+			driver.look(piece.part, look, alpha, shadow)
+		end
+	end
+	facing[state] = if turns then true else nil
+end
+
+local moving, frames, moved = {}, {}, 0
+
+-- Where a part goes whose axes are the columns x, y, z: its frame, or nil if it shows nothing.
+local function put(piece, x, y, z, origin)
+	local a, b, c = magnitude(x), magnitude(y), magnitude(z)
+	local size = piece.size
+	-- (a flat part has no thickness to scale)
+	if (a < NOTHING and size.x > 0) or (b < NOTHING and size.y > 0) or (c < NOTHING and size.z > 0) then
+		return nil
+	end
+	local middle, scale = piece.middle, Stage.scale
+	local position = (origin + x * middle.x + y * middle.y + z * middle.z) * scale
+	local extent = vcreate(size.x * a, size.y * b, size.z * c) * scale
+	-- Axes of length 1 at right angles, whatever the node's are.
+	local up = if b > 0 then y / b else vcreate(0, 1, 0)
+	local back = if c > 0 then z / c else vcreate(0, 0, 1)
+	local right = cross(up, back)
+	if magnitude(right) < NOTHING then
+		return nil
+	end
+	right = vector.normalize(right)
+	back = cross(right, up)
+	local last = piece.extent
+	if last == nil or magnitude(last - extent) > 1e-5 * (1 + magnitude(extent)) then
+		piece.extent = extent
+		driver.resize(piece.part, extent)
+	end
+	return driver.frame(position, right, up, back)
+end
+
+local function place(state)
+	local node = state.node
+	local t = Node3D.get_global_transform(node)
+	local basis, origin = t.basis, t.origin
+	if (dot(cross(basis.x, basis.y), basis.z) < 0) ~= state.inverted and basis.x ~= ZERO and basis.y ~= ZERO and basis.z ~= ZERO then
+		ask(state, BUILD) -- turned inside out since its parts were made
+		return
+	end
+	local eye = nil
+	if facing[state] then
+		local camera = state.world.camera
+		eye = camera and Camera3D.get_camera_transform(camera).basis
+	end
+	local transforms = nil
+	if state.kind == "multimesh" then
+		local multimesh = node:get_base()
+		transforms = multimesh and multimesh._transforms
+	end
+	local visible = state.shown
+	for _, piece in state.pieces do
+		local part = piece.part
+		if part == nil then
+			continue
+		end
+		local x, y, z, o = basis.x, basis.y, basis.z, origin
+		if transforms then
+			local own = transforms[piece.instance]
+			if own == nil then
+				x, y, z = ZERO, ZERO, ZERO
+			elseif own.basis then
+				local whole = Transform3D.mul(t, own)
+				x, y, z, o = whole.basis.x, whole.basis.y, whole.basis.z, whole.origin
+			else -- (a Transform2D: flat, facing z)
+				local whole = Transform3D.mul(t, Transform3D.raw(Basis.raw(own.x, own.y, vcreate(0, 0, 1)), own.origin))
+				x, y, z, o = whole.basis.x, whole.basis.y, whole.basis.z, whole.origin
+			end
+		end
+		local look = piece.look
+		if eye and look and look.billboard > 0 then
+			local a, b, c = magnitude(x), magnitude(y), magnitude(z)
+			if look.billboard == BILLBOARD_FIXED_Y then
+				local side = vector.normalize(cross(vcreate(0, 1, 0), eye.z))
+				x, y, z = side * a, vcreate(0, b, 0), cross(side, vcreate(0, 1, 0)) * c
+			else
+				x, y, z = eye.x * a, eye.y * b, eye.z * c
+			end
+		end
+		local frame = put(piece, x, y, z, o)
+		if frame then
+			moved += 1
+			moving[moved], frames[moved] = part, frame
+		end
+		local drawn = visible and frame ~= nil and not (look and look.hidden) and (look == nil or piece.alpha > 0)
+		if piece.drawn ~= drawn then
+			piece.drawn = drawn
+			driver.show(part, drawn)
+		end
+	end
+end
+
+local function seen(state): boolean
+	local node = state.node
+	return node:is_visible_in_tree() and band(node.layers, state.world.mask) ~= 0 and node.cast_shadow ~= SHADOWS_ONLY
+end
+
+local function hide(state)
+	state.shown = false
+	for _, piece in state.pieces do
+		if piece.part and piece.drawn ~= false then
+			piece.drawn = false
+			driver.show(piece.part, false)
+		end
+	end
+end
+
+---------------------------------------------------------------------------------------------
+-- Lights
+---------------------------------------------------------------------------------------------
+local function doLight(state, work: number)
+	local node = state.node
+	local on = node:is_visible_in_tree() and node.light_energy > 0
+	if state.light == nil then
+		if not on then
+			state.on = false
+			return
+		end
+		state.light = driver.light(node._light, state.world.container)
+		Stage.stats.lights += 1
+		work = ALL
+	end
+	if work ~= PLACE then
+		local spot, omni = node._light == "spot", node._light == "omni"
+		driver.setLight(state.light, {
+			color = Looks.rgb(node.light_color), energy = node.light_energy, on = on, shadow = node.shadow_enabled,
+			range = (if spot then node.spot_range elseif omni then node.omni_range else 0) * Stage.scale,
+			attenuation = if spot then node.spot_attenuation elseif omni then node.omni_attenuation else 1,
+			angle = if spot then node.spot_angle else 0,
+		})
+	end
+	state.on = on
+	if on then
+		local t = Transform3D.orthonormalized(Node3D.get_global_transform(node))
+		driver.moveLight(state.light, driver.frame(t.origin * Stage.scale, t.basis.x, t.basis.y, t.basis.z))
+	end
+end
+
+---------------------------------------------------------------------------------------------
+-- What the nodes tell
+---------------------------------------------------------------------------------------------
+local kinds = {} -- class of a node -> what the stage does with it, false: nothing
+
+local function kindOf(node)
+	local class = getmetatable(node)
+	local kind = kinds[class]
+	if kind == nil then
+		local C = Class.byName
+		kind = if node._light then "light"
+			elseif Class.isInstance(node, C.MultiMeshInstance3D) then "multimesh"
+			elseif Class.isInstance(node, C.MeshInstance3D) or Class.isInstance(node, C.Label3D) then "mesh"
+			else false
+		kinds[class] = kind
+	end
+	return kind
+end
+
+local function entered(node)
+	local kind = kindOf(node)
+	if not kind then
+		return
+	end
+	local held = worldOf(node)
+	if held == nil then
+		return
+	end
+	local state = { node = node, kind = kind, world = held, work = 0, late = ALL, pieces = {}, materials = {}, shown = false }
+	states[node] = state
+	if node._light == "sun" then
+		suns[state] = true
+	end
+	ask(state, ALL)
+end
+
+local function exited(node)
+	local state = states[node]
+	if state == nil then
+		return
+	end
+	states[node] = nil
+	suns[state] = nil
+	facing[state] = nil
+	if state.light then
+		driver.freeLight(state.light)
+		Stage.stats.lights -= 1
+	end
+	clear(state)
+	forgetMaterials(state)
+end
+
+local function onMoved(node)
+	local state = states[node]
+	if state then
+		ask(state, PLACE)
+	end
+end
+
+local function changed(node, what: string)
+	local state = states[node]
+	if state then
+		if state.kind == "light" then
+			ask(state, LOOK)
+			return
+		end
+		local work = WORK[what]
+		if work then
+			ask(state, work)
+		end
+	end
+end
+
+local function materialChanged(material)
+	Looks.forget(material)
+	local users = withMaterial[material]
+	if users then
+		for state in users do
+			ask(state, LOOK)
+		end
+	end
+end
+
+---------------------------------------------------------------------------------------------
+-- The frame
+---------------------------------------------------------------------------------------------
+local function run(state)
+	local work = state.work
+	state.work = 0
+	local node = state.node
+	if states[node] ~= state then
+		return
+	end
+	if state.kind == "light" then
+		doLight(state, work)
+		return
+	end
+	-- What a node that isn't seen would need done is kept for when it is.
+	work = bit32.bor(work, state.late)
+	if not seen(state) then
+		state.late = band(work, BUILD + LOOK)
+		if state.shown then
+			hide(state)
+		end
+		return
+	end
+	state.late = 0
+	if not state.shown then
+		state.shown = true
+		work = bit32.bor(work, PLACE)
+	end
+	if band(work, BUILD) ~= 0 then
+		build(state)
+		work = ALL
+	end
+	if band(work, LOOK) ~= 0 then
+		paint(state)
+		if state.work ~= 0 then
+			return -- its parts are made anew, later in this frame
+		end
+	end
+	if state.kind == "multimesh" then
+		local multimesh = node:get_base()
+		if multimesh then
+			multimesh._read = true
+		end
+	end
+	place(state)
+end
+
+local function watch(tree)
+	local root = tree.root
+	for w, held in worlds do
+		held.camera = nil
+	end
+	-- The camera of each world: that of the viewport that has it.
+	local function look(vp)
+		local camera = rawget(vp, "_camera3d")
+		if camera then
+			local held = worlds[vp:find_world_3d()]
+			if held and held.camera == nil then
+				held.camera = camera
+			end
+		end
+	end
+	look(root)
+	for vp in Stage.viewports do
+		if vp._tree then
+			look(vp)
+		else
+			Stage.viewports[vp] = nil
+		end
+	end
+	for _, held in worlds do
+		local camera = held.camera
+		local mask = if camera then camera.cull_mask else held.mask
+		if mask ~= held.mask then
+			held.mask = mask
+			for _, state in states do
+				if state.world == held then
+					ask(state, SHOW)
+				end
+			end
+		end
+	end
+end
+
+-- Viewports besides the root that have a camera (kept by the hook of `current`).
+Stage.viewports = setmetatable({}, { __mode = "k" })
+
+function Stage.frame(tree)
+	if driver == nil then
+		return
+	end
+	watch(tree)
+	moved = 0
+	-- (a source that is ready at once asks for more work while the queue runs)
+	local i = 1
+	while i <= queued do
+		local state = queue[i]
+		queue[i] = nil
+		run(state)
+		i += 1
+	end
+	queued = 0
+	for state in facing do
+		if state.shown then
+			place(state)
+		end
+	end
+	if moved > 0 then
+		driver.move(moving, frames, moved)
+	end
+	Stage.stats.placed = moved
+	for w, held in worlds do
+		local camera = held.camera
+		driver.camera(w, camera, camera and Camera3D.get_camera_transform(camera))
+	end
+	local main = mainWorld and worlds[mainWorld]
+	if main then
+		local sun = nil
+		for state in suns do
+			if state.world == main and state.on then
+				sun = state.node
+				break
+			end
+		end
+		local camera = main.camera
+		local holder = rawget(tree.root, "_worldEnvironment")
+		driver.environment(mainWorld, (camera and camera.environment) or (holder and holder.environment) or mainWorld.environment, sun)
+	end
+	driver.finish()
+end
+
+-- The tree exists, and nothing is in it yet.
+function Stage.attach(tree)
+	if driver == nil then
+		return
+	end
+	mainWorld = tree.root:find_world_3d()
+	local held = worlds[mainWorld]
+	if held then
+		held.main = true
+	else
+		worlds[mainWorld] = { world = mainWorld, main = true, mask = 0xFFFFFFFF, container = driver.stage(mainWorld, true) }
+	end
+end
+
+function Stage.install(use)
+	driver = use
+	local data = Platform.loadAsset and Platform.loadAsset("meshes")
+	Stage.scale = data and data.studsPerMetre or 1
+	manifest = data and data.meshes or {}
+	world.entered, world.exited, world.moved = entered, exited, onMoved
+	world.changed = function(node, what)
+		if what == "camera" then
+			Stage.viewports[node] = true
+		else
+			changed(node, what)
+		end
+	end
+	Materials.world.changed = materialChanged
+end
+
+-- For tests: nothing is drawn any more.
+function Stage.uninstall()
+	driver = nil
+	states, queue, queued, facing, worlds, waiting, suns = {}, {}, 0, {}, {}, {}, {}
+	withMaterial, builtFor = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
+	Stage.viewports = setmetatable({}, { __mode = "k" })
+	Stage.stats = { parts = 0, lights = 0, placed = 0, unmirrored = 0 }
+	mainWorld = nil
+	world.entered, world.exited, world.moved, world.changed = nil, nil, nil, nil
+	Materials.world.changed = nil
+end
+
+return Stage

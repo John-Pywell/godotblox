@@ -24,6 +24,14 @@ Hooks.shaders = {}
 -- shader's source -> material handler.
 Hooks.embeddedShaders = {}
 
+-- The same in the 3D world, where a platform without shaders draws a picture with a tint: the
+-- path of a .gdshader file -> function(material, look, node) that fills in what a surface with
+-- this material looks like (render3d/Looks.luau lists the fields). It is asked once for each
+-- change of the material. `node` tells nodes with the same material apart, for a shader with
+-- values of single instances, and is given to it only if `nodeLooks[path]` is true.
+Hooks.looks = {}
+Hooks.nodeLooks = {}
+
 -- layeredViewport(viewport) -> boolean. A SubViewport whose picture depends only on the
 -- texture, visibility and modulate of its direct children (a sprite sheet composed of layers).
 -- It is redrawn when one of those changes instead of every frame. Cached per viewport.

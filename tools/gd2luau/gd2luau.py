@@ -2075,6 +2075,10 @@ class Emitter:
         elif name in prog.script_signals or name in prog.native_signal_names:
             # both a property and a signal somewhere: resolve at runtime
             return Ex(f"sig({obj.c}, {lua_str(name)})", None)
+        elif name in prog.vars_by_name and name in prog.funcs_by_name:
+            # a variable of one script and a method of another: the same
+            self.rep("dyn_member_or_method", name, node)
+            return Ex(f"GD.member({obj.c}, {lua_str(name)})", None)
         t = prog.prop_type_by_name.get(name)
         if t is None and name in prog.vars_by_name and name not in prog.native_prop_names:
             ts = {prog.member_type(m) for m in prog.vars_by_name[name]}
@@ -2709,7 +2713,22 @@ class Emitter:
             if kind is not None:
                 return Ex(mcall(pre(obj), name, lua_str(kind)), "Array")
             self.rep("packed_kind_unknown", self.where(n))
+        if name == "resize" and len(args) == 1 and obj.t in ("Array", None):
+            zero = self.zero_element(f.obj, obj)
+            if zero is not None:
+                return Ex(mcall(pre(obj), name, f"{al}, {zero}"), "int")
+            self.rep("resize_unfilled", self.where(n))
         return self.method_call(obj, name, args, n)
+
+    def zero_element(self, node, obj: Ex) -> Optional[str]:
+        """What `resize` puts into the new places of the array `node`: the zero of a packed or typed
+        array's elements, or None when it leaves null, or the source does not say."""
+        kind = self.packed_kind(node, 0)
+        el = PACKED_ELEMENTS[kind] if kind is not None else obj.el
+        if el is None:
+            return None
+        zero, mutable = self.type_default(P.TypeRef(name=el))
+        return None if mutable else zero
 
     def packed_kind(self, node, depth: int) -> Optional[str]:
         """The packed array type (`PackedFloat32Array` ...) the expression `node` is declared
@@ -2732,9 +2751,14 @@ class Emitter:
                 return declared(loc.decl) if loc.decl is not None else None
             m = self.prog.find_member(self.cls, node.id)
             return declared(m.decl) if m is not None and m.kind in ("var", "const") else None
-        if isinstance(node, P.Attr) and isinstance(node.obj, P.SelfExpr):
-            m = self.prog.find_member(self.cls, node.name)
-            return declared(m.decl) if m is not None and m.kind in ("var", "const") else None
+        if isinstance(node, P.Attr):
+            sc = self.cls if isinstance(node.obj, P.SelfExpr) else self.prog.script_of(self.e(node.obj).t)
+            if sc is not None:
+                m = self.prog.find_member(sc, node.name)
+                return declared(m.decl) if m is not None and m.kind in ("var", "const") else None
+            # of an object the source says nothing about: what every variable of that name is
+            kinds = {declared(m.decl) for m in self.prog.vars_by_name.get(node.name, ())}
+            return next(iter(kinds)) if len(kinds) == 1 else None
         if isinstance(node, P.Call):
             if isinstance(node.func, P.Name) and node.func.id in PACKED_TYPES:
                 return node.func.id

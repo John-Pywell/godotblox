@@ -1,5 +1,6 @@
 {
 	"name": "ModelTests",
 	"project": "../project",
-	"files": "all"
+	"files": "all",
+	"meshes": {"mirrored": ["crate.obj"]}
 }

@@ -785,6 +785,16 @@ function Variant.callable(obj, method)
 	return Callable.new(obj, method)
 end
 
+-- `obj.name` for a receiver of unknown type when the name is a variable of one script and a
+-- method of another: what the object holds under it, or else the method, bound.
+function Variant.member(obj, name)
+	local held = Variant.getp(obj, name)
+	if type(held) ~= "function" or rawget(obj, name) ~= nil then
+		return held -- (a lambda in a variable is the object's own)
+	end
+	return Callable.new(obj, name)
+end
+
 Variant.call = Callable.invoke
 
 ---------------------------------------------------------------------------------------------

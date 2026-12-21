@@ -966,6 +966,7 @@ function ArrayMesh._imported(self, record)
 			ilen = described.indices,
 			material = described.material,
 			name = described.name,
+			file = `{record.data}#{i}`,
 			load = function(s)
 				if read == nil then
 					local data = ResourceLoader.loadBlob(path)

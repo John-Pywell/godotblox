@@ -18,6 +18,12 @@ What is changed on the way:
 * A surface with more triangles than Roblox accepts in one mesh, or longer than a part can be,
   becomes several files. A triangle that is too long itself is cut.
 
+A part cannot be turned inside out, so a model that the game shows mirrored (a scale with one or
+three negative numbers) needs a second file with its geometry mirrored along x around the
+middle. "meshes": {"mirrored": [...]} of godotblox.json names those models, by file or folder,
+or single meshes of one ("street.blend.mesh1");
+the runtime warns about one that is missing there.
+
 Left out, and counted in the output: surfaces of lines or points, and those that hang on a
 skeleton or have blend shapes, whose vertices move.
 """
@@ -30,6 +36,8 @@ import time
 from pathlib import Path
 
 import numpy as np
+
+import project
 
 MAX_TRIANGLES = 20000 # in one mesh
 MAX_STUDS = 2048.0 # of a part along an axis
@@ -203,6 +211,18 @@ def convert(arrays: dict[int, np.ndarray], material: dict, studs: float) -> list
 	return out
 
 
+def mirrored(content: bytes) -> bytes:
+	"""A mesh file with everything mirrored along x."""
+	head = len(b"version 2.00\n")
+	size, _, _, vertices, faces = struct.unpack_from("<HBBII", content, head)
+	at = head + size
+	table = np.frombuffer(content, VERTEX_TYPE, vertices, at).copy()
+	table["position"][:, 0] *= -1
+	table["normal"][:, 0] *= -1
+	corners = np.frombuffer(content, "<u4", faces * 3, at + table.nbytes).reshape(-1, 3)
+	return content[:at] + table.tobytes() + corners[:, [0, 2, 1]].tobytes()
+
+
 def number(value: float) -> str:
 	return f"{value:.6g}"
 
@@ -218,6 +238,7 @@ def run(args, assets) -> int:
 	copier = A.DevCopier(args, "meshes")
 	table: dict[str, list] = {}
 	written: dict[str, int] = {}
+	inverted = project._prefixes((port.config.get("meshes") or {}).get("mirrored"), "meshes.mirrored")
 	skipped = {"moving": 0, "lines": 0, "empty": 0}
 	errors = []
 
@@ -226,6 +247,16 @@ def run(args, assets) -> int:
 			if path.is_file():
 				return path.read_text(encoding="utf-8", errors="replace")
 		return None
+
+	def write(content: bytes) -> str:
+		name = hashlib.sha256(content).hexdigest()[:20]
+		if name not in written:
+			path = folder / (name + ".mesh")
+			if not path.is_file(): # (named by its content)
+				A.write_if_changed(path, content)
+			copier.copy(path, "_meshes/" + path.name)
+			written[name] = len(content)
+		return name
 
 	texts = sorted(p for p in port.models.rglob("*.t*") if p.suffix in (".tscn", ".tres")) if port.models.is_dir() else []
 	for text in texts:
@@ -244,14 +275,10 @@ def run(args, assets) -> int:
 					continue
 				files = []
 				for content, middle, size in convert(arrays, surface["material"], studs):
-					name = hashlib.sha256(content).hexdigest()[:20]
-					if name not in written:
-						path = folder / (name + ".mesh")
-						if not path.is_file(): # (named by its content)
-							A.write_if_changed(path, content)
-						copier.copy(path, "_meshes/" + path.name)
-						written[name] = len(content)
-					files.append([name, *(round(float(v), 6) for v in (*middle, *size))])
+					entry = [write(content), *(round(float(v), 6) for v in (*middle, *size))]
+					if any(project._matches(rel, inverted) for rel in (data, re.sub(r"\.mesh\d+$", "", data))):
+						entry.append(write(mirrored(content)))
+					files.append(entry)
 				if files:
 					table[f"{data}#{i}"] = files
 				else:
@@ -262,10 +289,10 @@ def run(args, assets) -> int:
 		path.unlink()
 	A.write_if_changed(A.GEN / "meshes.json", A.dump_json({"studs_per_metre": studs, "meshes": table}))
 	lines = [A.HEADER % "meshes",
-		"-- [model mesh#surface] = its files: {file, middle x, y, z, size x, y, z} (metres)\n",
+		"-- [model mesh#surface] = its files: {file, middle x, y, z, size x, y, z (metres), mirrored file}\n",
 		f"return {{\n\tstudsPerMetre = {number(studs)},\n\tmeshes = {{\n"]
 	for key in sorted(table):
-		files = ", ".join('{"%s", %s}' % (f[0], ", ".join(number(v) for v in f[1:])) for f in table[key])
+		files = ", ".join('{"%s", %s}' % (f[0], ", ".join(number(v) if isinstance(v, float) else '"%s"' % v for v in f[1:])) for f in table[key])
 		lines.append(f"\t\t[{A.lua_str(key)}] = {{{files}}},\n")
 	lines.append("\t},\n}\n")
 	A.write_if_changed(A.GEN / "meshes.luau", "".join(lines))

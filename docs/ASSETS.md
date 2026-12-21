@@ -67,7 +67,9 @@ files a surface has and where they go: `["<model>.mesh<N>#<surface>"] = {{file, 
 size x, y, z}, ...}` in metres. The head of the tool lists what it changes on the way: units
 (`studs_per_metre` of `godotblox.json`, 4 unless set), winding, colours, the texture transform of
 the material, and the splitting of surfaces that are too big for one part. Surfaces on a
-skeleton are left out so far. The
+skeleton are left out so far. Models that the game shows mirrored (a negative scale) have to be
+named in `{"meshes": {"mirrored": ["models/lamp.blend"]}}`; a mirrored file is added to the
+entries of their surfaces. The
 meshes are not in the upload list of `cloud_assets.py` yet.
 
 ## Published builds

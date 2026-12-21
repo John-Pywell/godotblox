@@ -18,6 +18,7 @@ local ResourceLoader = require("./scene/ResourceLoader")
 local Singletons = require("./scene/Singletons")
 local Natives = require("./scene/Natives")
 local Renderer = require("./render/Renderer")
+local Stage = require("./render3d/Stage")
 local Classes = require("./scene/Classes")
 local Variant = require("./core/Variant")
 
@@ -101,6 +102,7 @@ function Main.boot(opts)
 	root.canvas_item_default_texture_filter = rendering["textures/canvas_textures/default_texture_filter"] or 1
 	Singletons.DisplayServer._windowSize = size
 	Classes.attach(tree, root)
+	Stage.attach(tree)
 
 	-- autoloads: every singleton is created first, then all are added to the root
 	local created = {}
@@ -198,6 +200,7 @@ function Main.frame(dt: number, beforeRender)
 			interleaveDt += dt
 			Main.logicTime = 0
 			Renderer.flushOnly()
+			Stage.frame(tree)
 			return
 		end
 	end
@@ -210,6 +213,7 @@ function Main.frame(dt: number, beforeRender)
 	-- Platform HUD elements need the result of this frame's input.
 	if beforeRender then beforeRender(G, tree.current_scene) end
 	Classes.endFrame(tree, dt)
+	Stage.frame(tree)
 end
 
 return Main

@@ -62,6 +62,7 @@ GD.fmt = Variant.fmt
 GD.co = Co.run
 GD.await = Co.await
 GD.callable = Variant.callable
+GD.member = Variant.member
 GD.is = Variant.is
 GD.as = Variant.as
 GD.call = Callable.invoke
@@ -301,6 +302,7 @@ function GD.class(path: string, className: string?, extends: string)
 	C.__path = path
 	C.__script = true
 	C.resource_path = path
+	C.source_code = "" -- (as in an exported game)
 	scripts[path] = C
 	if className then
 		Class.byName[className] = C

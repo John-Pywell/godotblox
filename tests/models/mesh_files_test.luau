@@ -135,6 +135,21 @@ do
 	T.ok(uvOff < 1e-2, `texture coordinates: off by {uvOff}`)
 end
 
+T.section("mirrored files")
+do
+	local entry = manifest.meshes["crate.obj.mesh0#0"][1]
+	local plain, turned = read(entry[1]), read(entry[8])
+	T.eq(#turned, #plain)
+	local FLIP = vector.create(-1, 1, 1)
+	local off = 0
+	for i, corner in turned do
+		local from = plain[(i - 1) // 3 * 3 + ({ 1, 3, 2 })[(i - 1) % 3 + 1]]
+		off = math.max(off, vector.magnitude(corner.position - from.position * FLIP), vector.magnitude(corner.normal - from.normal * FLIP), vector.magnitude(corner.uv - from.uv))
+	end
+	T.eq(off, 0, "every corner of the crate, mirrored, the triangles turned round")
+	T.eq(manifest.meshes["tower.gltf.mesh1#0"][1][8], nil, "only for the models that are named")
+end
+
 T.section("a mesh without normals")
 local badge = read(manifest.meshes["badge.tres.mesh0#0"][1][1])
 for i, corner in badge do

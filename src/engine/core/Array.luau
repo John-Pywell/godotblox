@@ -276,13 +276,19 @@ function Array.clear(t)
 	t.n = 0
 end
 
-function Array.resize(t, size: number): number
+-- New places hold nil, or `zero`: the transpiler passes it for a packed or typed array.
+function Array.resize(t, size: number, zero): number
 	if size < 0 then
 		return 31 -- ERR_INVALID_PARAMETER
 	end
 	local n = t.n
 	for i = size, n - 1 do
 		rawset(t, i, nil)
+	end
+	if zero ~= nil then
+		for i = n, size - 1 do
+			rawset(t, i, zero)
+		end
 	end
 	t.n = size
 	return 0 -- OK
