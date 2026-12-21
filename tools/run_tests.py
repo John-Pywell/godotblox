@@ -27,7 +27,7 @@ import project  # noqa: E402
 
 # What turns a folder's `project` into its `port`: the scripts, scenes and translations alone,
 # or everything a game's build makes but its assets and place file.
-CONVERT = (("gd2luau/gd2luau.py",), ("tscn2lua.py", "--quiet"), ("gen_translations.py",))
+CONVERT = (("gd2luau/gd2luau.py",), ("tscn2lua.py", "--quiet"), ("gen_files.py",), ("gen_translations.py",))
 BUILD = (("build.py", "--no-assets", "--no-place"),)
 # Tests of the toolkit that run scripts of their own: each folder has a `project` and a `port`.
 SCRIPTED = {

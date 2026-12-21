@@ -4,9 +4,9 @@
 --
 -- Virtual file system
 --   res://   read only. Existence and listings come from `Platform.files` (the manifest of the
---            original project); file contents only through the optional
---            `Platform.readResFile(path) -> string?` (text resources are loaded by the
---            ResourceLoader, not through FileAccess), otherwise a res:// file reads as empty.
+--            original project). The content of a data file (tools/gen_files.py) is what its
+--            generated module returns; `Platform.readResFile(path) -> string?` is asked first,
+--            where a platform sets it. Any other res:// file reads as empty, with a warning.
 --   user://  in-memory tree persisted by the platform:
 --              Platform.storageLoad() -> { [path] = contentString } | nil   (first use)
 --              Platform.storageSave(store, changedPath)                     (after every change)
@@ -203,6 +203,7 @@ local function dirExists(full: string, scheme): boolean
 	return false
 end
 
+local unread = {} -- the res:// files that were asked for and are not in the build, each once
 -- raw content of a file (nil when missing)
 local function readFile(full: string, scheme): string?
 	if scheme == "user://" then
@@ -213,7 +214,17 @@ local function readFile(full: string, scheme): string?
 		end
 		local f = Platform.readResFile
 		local s = f and f(full)
-		return type(s) == "string" and s or ""
+		if type(s) ~= "string" then
+			s = Platform.loadModule(full)
+		end
+		if type(s) ~= "string" then
+			if not unread[full] then
+				unread[full] = true
+				Platform.warn(full .. " is not in the build as a data file: it reads as empty (`data` in godotblox.json)")
+			end
+			return ""
+		end
+		return s
 	end
 	return nil
 end

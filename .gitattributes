@@ -9,3 +9,4 @@
 *.wav binary
 *.ttf binary
 *.otf binary
+tests/gd2luau/project/facts/* -text

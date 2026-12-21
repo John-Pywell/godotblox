@@ -141,6 +141,7 @@ uses; `docs/ENGINE_GUIDE.md` is the guide to adding it.
 | `exclude` | `["addons/"]` | res-relative folders (ending in `/`) and files that are not part of the port |
 | `include` | `[]` | Exceptions to `exclude` |
 | `files` | git if the project is in a repository | `"git"`: the files Git tracks or would track. `"all"`: every file in the project folder |
+| `data` | what the first export preset adds (`include_filter`) | Wildcards of the files that scripts read with `FileAccess`, such as `"*.json"`: their content goes into the build |
 | `skip_autoloads` | `[]` | Autoloads of `project.godot` that are not created (platform services, say) |
 | `skip_class_scan` | `[]` | Scripts that are mostly text (translation tables): their words are not taken for class names |
 | `hooks` | none | A Python module of build hooks, relative to the port directory (below) |

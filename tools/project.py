@@ -15,6 +15,8 @@ directory, and without that the nearest godotblox.json at or above the current d
 """
 from __future__ import annotations
 
+import configparser
+import fnmatch
 import importlib.util
 import json
 import os
@@ -29,6 +31,8 @@ CONFIG_NAME = "godotblox.json"
 PICTURE = re.compile(r"\.image\d+\.png$")
 # How a text resource says that it stores the surfaces of a mesh, in a form that only Godot reads.
 SURFACES = b"\n_surfaces = ["
+# Files that load() reads: the build converts them, and a script does not read them as data.
+RESOURCES = (".gd", ".tscn", ".tres", ".scn", ".res", ".gdshader", ".gdshaderinc", ".import", ".uid")
 # Godot versions whose API and text formats the tools follow.
 GODOT_VERSION = "4.5"
 
@@ -185,6 +189,35 @@ class Port:
                         pass
             self._mesh_resources = found
         return self._mesh_resources
+
+    def data_files(self) -> list[str]:
+        """The res-relative paths of the files that scripts read themselves (FileAccess), sorted:
+        those that the wildcards of the configuration key "data" name, or, without it, the
+        files that are no resources and that the project's first export preset adds to an
+        exported game (its include_filter, less its exclude_filter)."""
+        wanted, unwanted = self.config.get("data"), []
+        if wanted is None:
+            wanted = []
+            presets = configparser.RawConfigParser(strict=False)
+            try:
+                presets.read_string((self.project / "export_presets.cfg").read_text(encoding="utf-8"))
+            except (OSError, configparser.Error):
+                pass
+            if presets.has_section("preset.0"):
+                wanted, unwanted = (
+                    [f.strip() for f in presets.get("preset.0", key, fallback="").strip('"').split(",") if f.strip()]
+                    for key in ("include_filter", "exclude_filter"))
+        elif not isinstance(wanted, list) or not all(isinstance(v, str) for v in wanted):
+            raise SystemExit(f"{CONFIG_NAME}: data must be a list of wildcards, such as \"*.json\"")
+
+        def named(rel: str, filters: list[str]) -> bool:
+            # (as Godot matches them: * goes across folders, letter case is ignored, [ is a plain character)
+            low = rel.lower()
+            return any(fnmatch.fnmatchcase(low, f.removeprefix("res://").lower().replace("[", "[[]")) for f in filters)
+
+        return [rel for rel in self.files()
+                if named(rel, wanted) and not named(rel, unwanted) and not rel.lower().endswith(RESOURCES)
+                and not Path(str(self.source(rel)) + ".import").is_file()]
 
     def pictures(self) -> list[str]:
         """The res-relative paths of the pictures that the game's models hold, sorted:
