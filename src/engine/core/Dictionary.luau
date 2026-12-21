@@ -7,7 +7,10 @@
 -- Keys of a value type held in a table (Color, Rect2, Transform2D, Basis, Transform3D,
 -- Quaternion, AABB, Plane, Projection, Vector4; registered in `Dictionary.valueTypes` by
 -- Variant) are compared by value: each is replaced by one canonical instance per value
--- before it is used as a raw key.
+-- before it is used as a raw key. So are arrays and dictionaries, by what they hold (the order
+-- of a dictionary's keys counts); an object in them counts as itself. As in Godot, an array
+-- that is changed after it became a key is no longer found by what it holds now. Unlike in
+-- Godot, it is still found by what it held then.
 
 local Dictionary = {}
 Dictionary.__type = "Dictionary"
@@ -35,13 +38,47 @@ local function numText(n: number): string
 	return string.format("%.17g", n)
 end
 
+-- Objects have no value: each has a number of its own.
+local numbers = setmetatable({}, { __mode = "k" })
+local lastNumber = 0
+
+local function identity(x): string
+	local n = numbers[x]
+	if n == nil then
+		lastNumber += 1
+		n = lastNumber
+		numbers[x] = n
+	end
+	return "@" .. n
+end
+
 local function valueText(x): string
 	local t = type(x)
 	if t == "number" then
 		return numText(x)
 	elseif t == "vector" then
 		return "(" .. numText(x.x) .. "," .. numText(x.y) .. "," .. numText(x.z) .. ")"
+	elseif t == "string" then
+		return string.format("%q", x)
 	elseif t == "table" then
+		local meta = getmetatable(x)
+		if meta == Variant.Array then
+			local parts = table.create(x.n)
+			for i = 0, x.n - 1 do
+				parts[i + 1] = valueText(x[i])
+			end
+			return "[" .. table.concat(parts, ",") .. "]"
+		elseif meta == Dictionary then
+			local vals = rawget(x, VALS)
+			local parts = {}
+			for i, key in rawget(x, KEYS) do
+				local v = vals[key]
+				parts[i] = valueText(key) .. ":" .. (if v == NIL then "nil" else valueText(v))
+			end
+			return "<" .. table.concat(parts, ",") .. ">"
+		elseif not valueTypes[meta] then
+			return identity(x)
+		end
 		local names = {}
 		for name in next, x do
 			table.insert(names, name)
@@ -51,19 +88,34 @@ local function valueText(x): string
 		for i, name in names do
 			parts[i] = name .. "=" .. valueText(rawget(x, name))
 		end
-		local mt = getmetatable(x)
-		return (mt and tostring(rawget(mt, "__type")) or "") .. "{" .. table.concat(parts, ",") .. "}"
+		return tostring(rawget(meta, "__type")) .. "{" .. table.concat(parts, ",") .. "}"
+	elseif t == "function" or t == "userdata" then
+		return identity(x)
 	end
 	return tostring(x)
 end
 
+-- array or dictionary that is a canonical key -> its text when it became one
+local texts = setmetatable({}, { __mode = "k" })
+
 local function canon(k)
-	if type(k) ~= "table" or not valueTypes[getmetatable(k)] then
+	if type(k) ~= "table" then
+		return k
+	end
+	local meta = getmetatable(k)
+	if not valueTypes[meta] then
 		return k
 	end
 	local text = valueText(k)
 	local c = interned[text]
 	if c == nil then
+		if meta == Dictionary or meta == Variant.Array then
+			if texts[k] then
+				-- it was another key before it was changed, and still is that one
+				k = k:duplicate()
+			end
+			texts[k] = text
+		end
 		interned[text] = k
 		return k
 	end

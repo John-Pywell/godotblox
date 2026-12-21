@@ -24,6 +24,8 @@ end
 Dictionary.valueTypes[Color] = true
 Dictionary.valueTypes[Rect2] = true
 Dictionary.valueTypes[Transform2D] = true
+Dictionary.valueTypes[Array] = true
+Dictionary.valueTypes[Dictionary] = true
 local INDEXED, COMPONENT -- below, with Variant.seti
 local numstr = Types.numstr
 
