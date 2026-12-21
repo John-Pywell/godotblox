@@ -1,0 +1,5 @@
+# Everything a build makes, but what Godot exported of the models: tools/models.py reads that
+# in place of running Godot while the models stay as they are (tests/make_refs.py models).
+generated/*
+!generated/models/
+generated/models/_seen.json

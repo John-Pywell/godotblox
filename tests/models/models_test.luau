@@ -1,0 +1,245 @@
+--!nonstrict
+-- Models that Godot imports (tests/models/project: a .gltf scene and an .obj mesh, written by
+-- make_models.py), as the build exports them (tools/models.py: tests/models/port/generated,
+-- which tools/run_tests.py builds before this test) and the runtime loads them, against what
+-- Godot 4.5.1 loads of the same files (ref/models_ref.json, see tests/make_refs.py).
+--
+-- The export itself is kept in the repository (port/generated/models), so this test needs no
+-- Godot: it is made again together with the reference.
+local fs = require("@lune/fs")
+local serde = require("@lune/serde")
+local process = require("@lune/process")
+local T = require("../core/testkit")
+local Headless = require("../../src/headless/Platform")
+local root = string.gsub(process.cwd, "\\", "/")
+root = string.gsub(root, "/$", "")
+Headless.install(root .. "/tests/models/port")
+Headless.prime()
+local Platform = require("../../src/engine/core/Platform")
+local Classes = require("../../src/engine/scene/Classes")
+local Natives = require("../../src/engine/scene/Natives")
+Classes.load()
+Natives.install()
+local GD = require("../../src/engine/core/GD")
+local Types = require("../../src/engine/core/Types")
+local Array = require("../../src/engine/core/Array")
+local index = Platform.loadModule("res://_index")
+assert(index, "tests/models/port/generated is missing: run python tools/run_tests.py models")
+GD.setIndex(index)
+
+local ref = serde.decode("json", fs.readFile("tests/models/ref/models_ref.json"))
+
+-- Both sides read the same 32-bit numbers; Godot's record prints them in 15 digits.
+local TOLERANCE = 1e-6
+
+-- The modules of mesh arrays that were asked for, in order.
+local arraysRead = {}
+local loadModule = Platform.loadModule
+Platform.loadModule = function(path: string)
+	if string.find(path, "%.mesh%d+$") then
+		table.insert(arraysRead, path)
+	end
+	return loadModule(path)
+end
+
+-- The numbers of a value, one after another (as the recorder's `numbers`).
+local function numbers(value, out)
+	out = out or {}
+	local kind = type(value)
+	if kind == "number" then
+		table.insert(out, value)
+	elseif kind == "vector" then
+		table.insert(out, value.x)
+		table.insert(out, value.y)
+		table.insert(out, value.z)
+	elseif getmetatable(value) == Types.Color then
+		for _, key in { "r", "g", "b", "a" } do
+			table.insert(out, value[key])
+		end
+	elseif getmetatable(value) == Types.Transform3D then
+		for _, v in { value.basis.x, value.basis.y, value.basis.z, value.origin } do
+			numbers(v, out)
+		end
+	elseif getmetatable(value) == Types.AABB then
+		numbers(value.position, out)
+		numbers(value.size, out)
+	elseif Array.is(value) then
+		for i = 0, value.n - 1 do
+			numbers(value[i], out)
+		end
+	else
+		error("numbers: " .. tostring(value))
+	end
+	return out
+end
+
+-- `per`: numbers of each element in Godot's record where the value here has one more (a
+-- Vector2 is a vector with a third number here).
+local function sameNumbers(got, expected, label: string, per: number?)
+	local mine = numbers(got)
+	if per == 2 then
+		local flat = {}
+		for i = 1, #mine, 3 do
+			table.insert(flat, mine[i])
+			table.insert(flat, mine[i + 1])
+		end
+		mine = flat
+	end
+	if #mine ~= #expected then
+		T.ok(false, `{label}: {#mine} numbers, Godot has {#expected}`)
+		return
+	end
+	for i = 1, #mine do
+		if math.abs(mine[i] - expected[i]) > TOLERANCE then
+			T.ok(false, `{label}: number {i} is {mine[i]}, Godot has {expected[i]}`)
+			return
+		end
+	end
+	T.ok(true, label)
+end
+
+local ARRAY_TEX_UV, ARRAY_TEX_UV2 = 4, 5
+
+local function sameMaterial(material, expected, label: string)
+	if next(expected) == nil then
+		T.eq(material, nil, label .. ": no material")
+		return
+	end
+	T.eq(material:get_class(), expected.class, label .. ": class")
+	T.eq(material.resource_name, expected.name, label .. ": name")
+	sameNumbers(material.albedo_color, expected.albedo_color, label .. ": albedo_color")
+	local texture = material.albedo_texture
+	T.eq(if texture then texture.resource_path else "", expected.albedo_texture, label .. ": albedo_texture")
+	for _, key in { "cull_mode", "roughness", "metallic", "vertex_color_use_as_albedo", "texture_filter" } do
+		local value = material[key]
+		if type(value) == "number" then
+			T.near(value, expected[key], TOLERANCE, `{label}: {key}`)
+		else
+			T.eq(value, expected[key], `{label}: {key}`)
+		end
+	end
+end
+
+local function sameMesh(mesh, expected, label: string)
+	T.eq(mesh.resource_name, expected.name, label .. ": name")
+	T.eq(mesh:get_surface_count(), #expected.surfaces, label .. ": surfaces")
+	sameNumbers(mesh:get_aabb(), expected.aabb, label .. ": aabb")
+	for i, surface in expected.surfaces do
+		local at = `{label} surface {i - 1}`
+		T.eq(mesh:surface_get_primitive_type(i - 1), surface.primitive, at .. ": primitive")
+		T.eq(mesh:surface_get_format(i - 1), surface.format, at .. ": format")
+		T.eq(mesh:surface_get_array_len(i - 1), surface.vertices, at .. ": vertices")
+		T.eq(mesh:surface_get_array_index_len(i - 1), surface.indices, at .. ": indices")
+		T.eq(mesh:surface_get_name(i - 1), surface.name, at .. ": name")
+		sameMaterial(mesh:surface_get_material(i - 1), surface.material, at .. " material")
+	end
+end
+
+local function sameArrays(mesh, expected, label: string)
+	for i, surface in expected.surfaces do
+		local arrays = mesh:surface_get_arrays(i - 1)
+		local slots = 0
+		for slot = 0, arrays.n - 1 do
+			local array = arrays[slot]
+			local theirs = surface.arrays[tostring(slot)]
+			if array ~= nil then
+				slots += 1
+			end
+			if array == nil or theirs == nil then
+				T.ok(array == nil and theirs == nil, `{label} surface {i - 1} array {slot}: here {array ~= nil}, in Godot {theirs ~= nil}`)
+			else
+				local per = if slot == ARRAY_TEX_UV or slot == ARRAY_TEX_UV2 then 2 else nil
+				sameNumbers(array, theirs, `{label} surface {i - 1} array {slot}`, per)
+			end
+		end
+		T.ok(slots > 0, `{label} surface {i - 1} has arrays`)
+	end
+	sameNumbers(mesh:get_faces(), expected.faces, label .. ": faces")
+end
+
+-- The nodes under `root` as the recorder lists them, and the meshes they show, each once.
+local function listed(rootNode)
+	local nodes, meshes = {}, {}
+	local function visit(node)
+		local record = { node = node, path = tostring(rootNode:get_path_to(node)) }
+		local mesh = if node:get_class() == "MeshInstance3D" then node.mesh else nil
+		if mesh then
+			record.mesh = table.find(meshes, mesh)
+			if record.mesh == nil then
+				table.insert(meshes, mesh)
+				record.mesh = #meshes
+			end
+		end
+		table.insert(nodes, record)
+		local children = node:get_children()
+		for i = 0, children.n - 1 do
+			visit(children[i])
+		end
+	end
+	visit(rootNode)
+	return nodes, meshes
+end
+
+local function sameScene(rootNode, expected, label: string)
+	local nodes, meshes = listed(rootNode)
+	T.eq(#nodes, #expected.nodes, label .. ": nodes")
+	for i, theirs in expected.nodes do
+		local mine = nodes[i]
+		if mine == nil then
+			break
+		end
+		local at = `{label} node {theirs.path}`
+		T.eq(mine.path, theirs.path, at .. ": path")
+		T.eq(mine.node:get_class(), theirs.class, at .. ": class")
+		T.eq(mine.node:get_meta("price", -1), theirs.price, at .. ": metadata")
+		if theirs.transform then
+			sameNumbers(mine.node:get_transform(), theirs.transform, at .. ": transform")
+			T.eq(mine.node:is_visible(), theirs.visible, at .. ": visible")
+		end
+		T.eq(if mine.mesh then mine.mesh - 1 else nil, theirs.mesh, at .. ": which mesh")
+	end
+	T.eq(#meshes, #expected.meshes, label .. ": meshes")
+	return meshes
+end
+
+T.section("a model that is a scene")
+local tower = GD.G.load("res://tower.gltf")
+T.eq(tower and tower:get_class(), ref.tower_class, "what load gives")
+local towerMeshes = sameScene(tower:instantiate(), ref.tower, "tower")
+for i, expected in ref.tower.meshes do
+	sameMesh(towerMeshes[i], expected, "tower mesh " .. i)
+end
+
+T.section("the arrays of a mesh are read when they are asked for")
+T.eq(#arraysRead, 0, "none so far")
+towerMeshes[1]:surface_get_arrays(0)
+T.eq(#arraysRead, 1, "the first surface's arrays: the mesh's module")
+towerMeshes[1]:surface_get_arrays(1)
+towerMeshes[1]:get_faces()
+T.eq(#arraysRead, 1, "its other surface comes from the same read")
+for i, expected in ref.tower.meshes do
+	sameArrays(towerMeshes[i], expected, "tower mesh " .. i)
+end
+T.eq(#arraysRead, #ref.tower.meshes, "one module for each mesh")
+
+T.section("a model that is a mesh")
+local crate = GD.G.load("res://crate.obj")
+T.eq(crate and crate:get_class(), ref.crate_class, "what load gives")
+sameMesh(crate, ref.crate, "crate")
+sameArrays(crate, ref.crate, "crate")
+
+T.section("a scene of the project that uses models")
+local holder = GD.G.load("res://holder.tscn"):instantiate()
+local holderMeshes = sameScene(holder, ref.holder, "holder")
+T.ok(holder:get_node("Crate").mesh == crate, "a mesh file is one resource wherever it is used")
+T.ok(holder:get_node("Keep/Tower/Base").mesh == towerMeshes[1], "the meshes of a model are shared by its instances")
+for i, expected in ref.holder.meshes do
+	sameMesh(holderMeshes[i], expected, "holder mesh " .. i)
+end
+
+T.section("a copy of an imported mesh")
+local copy = crate:duplicate()
+sameMesh(copy, ref.crate, "copy")
+sameArrays(copy, ref.crate, "copy")
+
+T.finish("models_test")

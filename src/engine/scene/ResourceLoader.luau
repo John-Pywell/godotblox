@@ -7,7 +7,8 @@
 -- resources (`X"id"`, `S"id"`) stay symbolic until the file is compiled.
 --
 -- Property application (`applyProp`): setter if the class declares one, else the optional
--- `_setprop(self, key, value)` hook (return true when handled), else a raw field write â€”
+-- `_setprop(self, key, value)` hook (return true when handled), else metadata for a
+-- "metadata/<name>" key (`get_meta` finds it), else a raw field write â€”
 -- slash keys such as "theme_override_fonts/normal_font" are simply stored under that name.
 -- After all properties of a resource are applied its optional `_loaded(self)` hook runs.
 
@@ -247,6 +248,11 @@ function Bytes.buffer(self): buffer
 	return b
 end
 
+-- The bytes of a binary file the build carries along (the arrays of a model's mesh).
+function Enc.bin(b64): buffer
+	return Base64.decode(b64)
+end
+
 function Enc.obj(className, props)
 	local o = setmetatable({ class = className, props = props }, ObjSpec)
 	return o
@@ -273,6 +279,10 @@ ResourceLoader.Enc = Enc
 ResourceLoader.Ref = Ref
 ResourceLoader.Bytes = Bytes
 ResourceLoader.NIL = NIL
+
+-- Files Godot imports or keeps in its binary format, which the build exports as text scenes and
+-- resources (tools/models.py): they load as those do.
+local EXPORTED = { blend = true, glb = true, gltf = true, fbx = true, dae = true, obj = true, scn = true, res = true }
 
 local cache = {} -- path -> resource
 local missing = {}
@@ -306,7 +316,7 @@ function ResourceLoader.load(path: string, _typeHint: string?, cacheMode: number
 	local ext = string.lower(string.match(path, "%.([%w_]+)$") or "")
 	if ext == "gd" then
 		r = GD.loadScript(path)
-	elseif ext == "tscn" or ext == "tres" then
+	elseif ext == "tscn" or ext == "tres" or EXPORTED[ext] then
 		r = loadText(path)
 	else
 		local h = handlers[ext]
@@ -491,6 +501,15 @@ end
 
 ResourceLoader._resolve = resolve
 
+-- A property that no setter and no `_setprop` took.
+local function store(obj, key: string, value)
+	if string.byte(key, 9) == 47 and string.sub(key, 1, 9) == "metadata/" then
+		Object.set_meta(obj, string.sub(key, 10), value)
+	else
+		obj[key] = value
+	end
+end
+
 function applyProp(obj, key, value)
 	local f = obj.__setters[key]
 	if f then
@@ -501,7 +520,7 @@ function applyProp(obj, key, value)
 	if sp and sp(obj, key, value) then
 		return
 	end
-	obj[key] = value
+	store(obj, key, value)
 end
 ResourceLoader.applyProp = applyProp
 
@@ -771,7 +790,7 @@ function PackedScene.instantiate(self, _editState: number?)
 				if f then
 					f(node, v)
 				elseif not (sp and sp(node, key, v)) then
-					node[key] = v
+					store(node, key, v)
 				end
 			end
 		end

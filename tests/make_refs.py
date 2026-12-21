@@ -19,14 +19,18 @@ Suites (default: all):
 	random     tests/random/ref/random_ref.json: RandomNumberGenerator and the global random functions
 	resources3d  tests/resources3d/ref: one file per scenario script of tests/resources3d/project
 	ui         tests/ui/ref/<name>_ref.json, from the cases of tests/ui/project (UI_CASES)
+	models     tests/models/ref/models_ref.json, and the export of the models of
+	           tests/models/project that tools/models.py makes (tests/models/port/generated/models)
 
 Every driver runs in a new project in a temporary folder, which also holds Godot's user data.
-Godot never runs on a game project.
+Godot never runs on a game project. The models suite alone runs Godot where its project is,
+tests/models/project: Godot imports the models into the project's `.godot` folder.
 """
 from __future__ import annotations
 
 import argparse
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -161,6 +165,23 @@ def suite_ui(exe: Path) -> None:
 			flags=["--fixed-fps", "60"], project_file=project / "project.godot"))
 
 
+def suite_models(exe: Path) -> None:
+	folder = TESTS / "models"
+	project = folder / "project"
+	subprocess.run([sys.executable, str(folder / "make_models.py")], check=True)
+	with tempfile.TemporaryDirectory(prefix="godotblox_ref_") as tmp:
+		out = Path(tmp) / "out.json"
+		recorder = folder / "ref" / "gen_models_ref.gd"
+		for args in (["--import"], ["-s", str(recorder), "--", str(out)]):
+			done = godot_api.run_godot(exe, project, args, home=Path(tmp) / "home")
+			if done.returncode != 0:
+				sys.stderr.write(done.stdout + done.stderr)
+				raise SystemExit(f"Godot failed on {' '.join(args[:2])} in tests/models/project (exit {done.returncode})")
+		write(folder / "ref" / "models_ref.json", out.read_text(encoding="utf-8").replace("\r\n", "\n") + "\n")
+	subprocess.run([sys.executable, str(TESTS.parent / "tools" / "models.py"), "--port", str(folder / "port"),
+		"--godot", str(exe), "--force"], check=True)
+
+
 SUITES = {
 	"input": suite_input,
 	"files": suite_files,
@@ -174,6 +195,7 @@ SUITES = {
 	"random": suite_random,
 	"resources3d": suite_resources3d,
 	"ui": suite_ui,
+	"models": suite_models,
 }
 
 

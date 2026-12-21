@@ -35,8 +35,10 @@ local Signal = require("../core/Signal")
 local Types = require("../core/Types")
 local Variant = require("../core/Variant")
 local ConvexHull = require("../core/ConvexHull")
+local MeshData = require("../core/MeshData")
 local Mikktspace = require("../core/Mikktspace")
 local ObjectModule = require("./Object")
+local ResourceLoader = require("./ResourceLoader")
 local TriangleMesh = require("./TriangleMesh").TriangleMesh
 
 local Resource = ObjectModule.Resource
@@ -765,6 +767,7 @@ end
 function ArrayMesh.surface_get_blend_shape_arrays(self, surface: number)
 	local out = Array.new()
 	if not outOfRange("p_surface", surface, #self._surfaces) then
+		arraysOf(self._surfaces[surface + 1]) -- (an imported surface has its shapes once its arrays are read)
 		for _, shape in self._surfaces[surface + 1].shapes or {} do
 			out:append(copyArrays(shape))
 		end
@@ -937,8 +940,55 @@ function ArrayMesh.regen_normal_maps(self)
 	end
 end
 
--- "surface_N/material" and "surface_N/name"
+-- The surfaces of a mesh that a model file holds, from what the build wrote of it in the
+-- mesh's metadata (tools/models_export.gd): {data, blend_shapes, surfaces = {{primitive,
+-- format, vertices, indices, aabb, name, material}}}. `data` is the res path of the module with
+-- the arrays, which is read when the arrays of one of the surfaces are first asked for.
+function ArrayMesh._imported(self, record)
+	local path = "res://" .. record.data
+	local names = record.blend_shapes
+	if names and names.n > 0 then
+		local shapes = table.create(names.n)
+		for i = 0, names.n - 1 do
+			shapes[i + 1] = names[i]
+		end
+		self._shapes = shapes
+	end
+	local read = nil -- the arrays of every surface, once read
+	local surfaces = record.surfaces
+	for i = 0, surfaces.n - 1 do
+		local described = surfaces[i]
+		ArrayMesh._add_surface(self, {
+			format = described.format,
+			primitive = described.primitive,
+			aabb = described.aabb,
+			len = described.vertices,
+			ilen = described.indices,
+			material = described.material,
+			name = described.name,
+			load = function(s)
+				if read == nil then
+					local data = ResourceLoader.loadData(path)
+					if type(data) ~= "buffer" then
+						error("the arrays of a mesh are missing: " .. path)
+					end
+					read = MeshData.read(data)
+				end
+				s.shapes = read[i + 1].shapes
+				return read[i + 1].arrays
+			end,
+		})
+	end
+end
+
+local IMPORTED = "metadata/godotblox_mesh"
+
+-- "surface_N/material", "surface_N/name", and what the build wrote of an imported mesh
 function ArrayMesh._setprop(self, key: string, value): boolean
+	if key == IMPORTED then
+		ArrayMesh._imported(self, value)
+		return true
+	end
 	local n, what = string.match(key, "^surface_(%d+)/(%a+)$")
 	if n == nil then
 		return false

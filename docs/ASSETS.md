@@ -2,7 +2,8 @@
 
 `tools/assets.py` reads a game's images, sounds and fonts and writes what the runtime needs to
 use them: metadata modules under `<port>/generated/assets/`, and copies of the files where a
-Studio build can load them.
+Studio build can load them. `tools/models.py` does the same for 3D models, through Godot (see
+"Models").
 
 ```
 python -m pip install pillow numpy freetype-py fonttools brotli
@@ -229,6 +230,55 @@ See [Godot's text server](https://github.com/godotengine/godot/blob/4.5.1-stable
 and `layout_line` / `render_previews` in `tools/assets_fonts.py`. The preview pictures under
 `generated/assets/fonts/_preview/` show each module: white for glyphs of the requested font,
 amber for stand-ins, red blocks for characters that nothing covers.
+
+## Models
+
+`tools/models.py` makes the runtime's modules of the files that Godot imports as scenes or
+meshes (`.blend .glb .gltf .fbx .dae .obj`) and of scenes and resources in Godot's binary format
+(`.scn .res`). `tools/build.py` runs it before everything else.
+
+```
+python tools/models.py --port <port>                 # the models that are new or changed
+python tools/models.py --port <port> models/car.glb  # these, changed or not
+python tools/models.py --port <port> --force         # all of them
+```
+
+The runtime reads none of these formats; Godot reads them at build time. The tool starts Godot
+headless on the game's project with `tools/models_export.gd`, which loads each model as the game
+does and saves it as a text scene or resource. So `load("res://models/car.glb")` gives the
+runtime what Godot's importer made of the file under the project's import settings: the same
+nodes, materials, skins and animations, and meshes with the arrays that
+`Mesh.surface_get_arrays` returns in Godot (generated normals, tangents and second UVs
+included). A model is always built from the file in the game's project; nothing is edited by
+hand in between.
+
+| under `<port>/generated/` | is |
+|---|---|
+| `models/<rel>.tscn` or `.tres` | the model as Godot saved it. Each `ArrayMesh` in it has no surfaces, and metadata `godotblox_mesh`: `{data, blend_shapes, surfaces = [{primitive, format, vertices, indices, aabb, name, material}]}` |
+| `models/<rel>.mesh<N>.bin` | the arrays of mesh N (the format is in `tools/models_export.gd`) |
+| `models/<rel>.done.json` | `{kind, meshes, warnings}`, or `{error}` |
+| `models/_stamps.json` | for each model, a hash of what it was exported from |
+| `models/_seen.json` | sizes and times of the files this machine has hashed |
+| `res/<rel>.luau` | the scene or resource, in `tscn2lua.py`'s format |
+| `res/<rel>.mesh<N>.luau` | the arrays as a buffer |
+
+- **When Godot runs.** A model is exported again when the content of its file, of its `.import`
+  file, of a file it names (the `mtllib` of an `.obj`, the buffers of a `.gltf`) or of
+  `models_export.gd` changed. A build with nothing new does not start Godot, and neither does a
+  build on another checkout that has the `models/` folder of an earlier one. A model whose
+  textures alone changed needs no export: its materials name the image files.
+- **What Godot needs.** The project's `.godot/imported` folder: open the project in the editor
+  once, or run `godot --headless --import` in it. A `.blend` file is imported only on a machine
+  that has Blender. Without Godot the tool says so and builds with the exports it has. The
+  export reads Godot's import and not the file: a model that changed since Godot last imported
+  it is reported as an error and keeps its earlier export until the project is imported again.
+- **What starts.** Godot runs the export as it runs any script of the project, so the project's
+  autoloads start. Its user data folder is a temporary one: nothing the game saved is read or
+  written, and nothing in the project is written.
+- **Reading.** The runtime creates each mesh with its surfaces described and reads the arrays
+  of a mesh the first time one of them is asked for (`ArrayMesh._imported` in
+  `scene/Mesh.luau`, `core/MeshData.luau`). A scene that only places a model never reads them.
+- Levels of detail and shadow meshes of an imported mesh are left out.
 
 ## Limits
 

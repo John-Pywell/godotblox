@@ -160,9 +160,10 @@ def find_godot(override: str | None = None) -> Path | None:
 	return None
 
 
-def run_godot(exe: Path, scratch: Path, args: list[str], timeout=300):
-	"""Run Godot on a scratch project with its user data kept inside the scratch folder."""
-	home = str(scratch / "_home")
+def run_godot(exe: Path, scratch: Path, args: list[str], timeout=300, home: Path | None = None):
+	"""Run Godot on the project in `scratch` with its user data in `home` (default: inside the
+	scratch folder)."""
+	home = str(home or scratch / "_home")
 	os.makedirs(home, exist_ok=True)
 	env = dict(os.environ, APPDATA=home, LOCALAPPDATA=home, XDG_DATA_HOME=home, XDG_CONFIG_HOME=home,
 		XDG_CACHE_HOME=home)

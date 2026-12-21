@@ -1,0 +1,7 @@
+; The models of the model export tests (tests/models), written by tests/models/make_models.py.
+
+config_version=5
+
+[application]
+
+config/name="model tests"

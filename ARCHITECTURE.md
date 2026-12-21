@@ -63,6 +63,7 @@ only place that knows the layout.
 
 | step | tool | writes (under `generated/`) |
 |---|---|---|
+| models | `models.py` | `models/**` (what Godot exported of each model file), `res/**/<model>.luau`, `res/**/<model>.mesh<N>.luau` |
 | scripts | `gd2luau/gd2luau.py` | `res/**/*.gd.luau`, `res/_index.luau` (class names, autoloads), `res/_report.json` |
 | scenes | `tscn2lua.py` | `res/**/*.tscn.luau`, `*.tres.luau`, `res/project.godot.luau` |
 | file list | `gen_files.py` | `res/_files.luau` (the project tree, for `DirAccess` and `FileAccess.file_exists`) |
@@ -77,7 +78,12 @@ add to it by path.
 
 Class data needs Godot itself once: `tools/godot_api.py` runs Godot 4.5 headless in a scratch
 folder to dump `extension_api.json`, property defaults and the built-in font, and caches them in
-`.cache/`. Godot is never run on a game project.
+`.cache/`.
+
+Models need Godot on the game's project, the one place where the tools run it there: only
+Godot's importer knows what a `.glb` or `.blend` file is to the game. `models.py` has it save
+every model that is new or changed as a text scene with the mesh arrays beside it
+(`docs/ASSETS.md`, "Models"), and nothing in the project is written.
 
 A port takes part in the build through its hooks module, a Python file with any of
 `patch_script(rel, source)` (GDScript before it is transpiled), `adapt(path, source)` (a
@@ -307,7 +313,8 @@ same res path, takes the place of a generated one.
   Plane; Vector4 has only `abs`, `dot`, `is_equal_approx`, `length`, `length_squared`, `lerp`
   and `normalized`, and Projection only its constructors, `*`, `==` and `str`. A missing method
   of a value type is an error when it is called.
-* `ArrayMesh` surfaces stored in a scene or resource file (`_surfaces`) are not read. A hull
+* `ArrayMesh` surfaces stored in a text scene or resource (`_surfaces`) are not read; those of a
+  model file are, through the model export. A hull
   made with `create_convex_shape(clean, true)` and the levels of `ImporterMesh.generate_lods`
   come from other algorithms than Godot's; the module headers say what differs.
 * A Vector3 whose `z` is 0 is a Vector2 to anything that sees only the value (an untyped

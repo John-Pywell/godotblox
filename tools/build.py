@@ -10,6 +10,7 @@ assets and the place file.
 Every step only rewrites the outputs that changed. The steps, each a tool that also runs on
 its own with --port:
 
+    models.py            imported models, through Godot -> generated/models/, generated/res/**/*.luau
     gd2luau/gd2luau.py   .gd -> generated/res/**/*.gd.luau, _index.luau, _report.json
     tscn2lua.py          .tscn, .tres, project.godot -> generated/res/**/*.luau
     gen_files.py         the res:// tree -> generated/res/_files.luau
@@ -45,6 +46,8 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     port = project.load(args.port)
     where = ("--port", str(port.dir))
+    # (a model that Godot cannot export is reported; the rest of the game is still built)
+    models_failed = subprocess.run([sys.executable, str(TOOLS / "models.py"), *where, "--quiet"]).returncode != 0
     run("gd2luau/gd2luau.py", *where)
     run("tscn2lua.py", *where)
     run("gen_files.py", *where)
@@ -58,6 +61,9 @@ def main(argv=None) -> int:
         run("assets.py", "all", *where, "--no-preview", *(["--no-copy"] if args.no_copy else []))
     if not args.no_place:
         run("place.py", *where, *(["--assets", str(args.assets)] if args.assets else []))
+    if models_failed:
+        print("build: not every model was exported (models.py's lines, first in this output)", file=sys.stderr)
+        return 1
     return 0
 
 

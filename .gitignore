@@ -8,6 +8,9 @@ __pycache__/
 # Godot's API dump and other caches of the tools
 .cache/
 
+# What Godot keeps of a test project it imported
+tests/*/project/.godot/
+
 # Build output of the examples
 examples/*/roblox/generated/
 examples/*/roblox/build/

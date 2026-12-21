@@ -2775,17 +2775,20 @@ class Emitter:
 # driver
 # ------------------------------------------------------------------------------------------
 def scan_scene_types(port):
-    """Native class names used by scenes / resources (node types, resource types)."""
+    """Native class names used by scenes / resources (node types, resource types): the project's
+    text ones, and the models as tools/models.py had Godot write them."""
     used = set()
     pat = re.compile(r'^\[(?:node|sub_resource|ext_resource|gd_resource)[^\]]*?\btype="(\w+)"', re.M)
-    for rel in port.files():
-        if rel.endswith((".tscn", ".tres")):
-            try:
-                with open(port.source(rel), encoding="utf-8", errors="replace") as f:
-                    txt = f.read()
-            except OSError:
-                continue
-            used.update(pat.findall(txt))
+    texts = [port.source(rel) for rel in port.files() if rel.endswith((".tscn", ".tres"))]
+    for base, _dirs, names in os.walk(port.dir / "generated" / "models"):
+        texts += [os.path.join(base, name) for name in names if name.endswith((".tscn", ".tres"))]
+    for path in texts:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                txt = f.read()
+        except OSError:
+            continue
+        used.update(pat.findall(txt))
     return used
 
 

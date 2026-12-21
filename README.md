@@ -27,12 +27,16 @@ missing.
 - Python 3.12 with `pillow`, `numpy`, `freetype-py`, `fonttools` and `brotli`
   (`python -m pip install pillow numpy freetype-py fonttools brotli`)
 - Git (the tools list a project's files with it)
-- Godot 4.5, the console executable: for class data, the default font and reference data. Set
-  `GODOTBLOX_GODOT` if it is not on `PATH` or in a usual install folder
+- Godot 4.5, the console executable: for class data, the default font, a game's 3D models and
+  reference data. Set `GODOTBLOX_GODOT` if it is not on `PATH` or in a usual install folder. Use
+  an official build: class data is read from the executable, so what a modified engine adds
+  would be taken for Godot's
 - Lune 0.11.2 and Luau 0.750: `python tools/fetch_bin.py` downloads them into `tools/bin`
 - Roblox Studio, to open and run the place
 
-Godot is only ever run on scratch projects that the tools create, never on a game.
+Godot runs on scratch projects that the tools create. It runs on a game's own project for one
+thing, to read the game's 3D models (`tools/models.py`), with a temporary user data folder and
+without writing to the project.
 
 ## Try the example
 
@@ -185,7 +189,8 @@ Godot.
 
 | tool | does |
 |---|---|
-| `build.py` | the whole build: scripts, scenes, file list, class data, assets, place (`--no-assets`, `--no-place`, `--no-copy`, `--assets MAP`) |
+| `build.py` | the whole build: models, scripts, scenes, file list, class data, assets, place (`--no-assets`, `--no-place`, `--no-copy`, `--assets MAP`) |
+| `models.py` | 3D model files to Luau data, through Godot (`docs/ASSETS.md`, "Models") |
 | `gd2luau/gd2luau.py` | GDScript to Luau |
 | `tscn2lua.py` | `.tscn`, `.tres`, `project.godot` to Luau data |
 | `gen_files.py` | the project's file tree as a module |
@@ -219,4 +224,4 @@ how they print, and more. They need no game.
 
 - `ARCHITECTURE.md`: how the pieces fit, value representation, class system, generated code
 - `docs/ENGINE_GUIDE.md`: working on the runtime: rules, commands, hooks, rendering interface
-- `docs/ASSETS.md`: images, audio and fonts: formats and configuration
+- `docs/ASSETS.md`: images, audio, fonts and 3D models: formats and configuration
