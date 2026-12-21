@@ -84,4 +84,15 @@ T.eq(typed[1], "az120-=;'/\\ ", "typed")
 T.eq(typed[2], "AZ!@)_+:\"?| ", "typed with Shift")
 T.eq(Keys.typed(4194309, false), 0, "Enter types nothing")
 
+-- A key that stands in for another (Hooks.keys) is itself while the player types.
+local Hooks = require("../../src/engine/core/Hooks")
+local Input = require("../../src/engine/scene/Input")
+Hooks.keys.M = "Escape"
+e:edit()
+T.eq(Input.key_stands_for("M"), "M", "typing: the key itself")
+e:unedit()
+T.eq(Input.key_stands_for("M"), "Escape", "not typing: the other key")
+T.eq(Input.key_stands_for("N"), "N", "a key that stands in for none")
+Hooks.keys.M = nil
+
 H.finish("line_edit_test")

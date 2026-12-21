@@ -238,6 +238,8 @@ local remap = {Return="Enter",KeypadEnter="Kp Enter",LeftControl="Ctrl",RightCon
 	LeftShift="Shift",RightShift="Shift",LeftAlt="Alt",RightAlt="Alt",Backquote="QuoteLeft",Tilde="QuoteLeft"}
 local mouse = {MouseButton1=1,MouseButton2=2,MouseButton3=3}
 local held = {}
+-- What each key that is down was taken for when it went down (Hooks.keys): its release is the same key's.
+local sent = {}
 -- Each finger keeps one InputObject from press to release. The keys must be
 -- strong: Roblox caches an InputObject's userdata weakly, so a weak key is
 -- collected during a long hold and the finger's later events, its release
@@ -249,6 +251,7 @@ local lastTouch = -10
 function Devices.block()
 	Devices.blocked=true
 	table.clear(held)
+	table.clear(sent)
 	table.clear(fingers)
 	Touch.reset()
 	Input.Input.release_pressed_events()
@@ -327,7 +330,13 @@ local function handle(e,pressed,processed)
 	end
 	if kind==Enum.UserInputType.Keyboard then
 		if name=="Escape" then return end -- reserved by Roblox
-		local code = Keys.findKeycode(remap[name] or name)
+		local as = sent[name]
+		if pressed and not as then
+			as = Input.key_stands_for(name)
+		end
+		sent[name] = if pressed then as else nil
+		if as==nil then return end
+		local code = Keys.findKeycode(remap[as] or as)
 		if code==0 or code==8388607 then
 			if key.Value>=32 and key.Value<=126 then code = key.Value else return end
 		end

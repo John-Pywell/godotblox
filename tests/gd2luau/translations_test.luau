@@ -21,6 +21,9 @@ T.eq(TranslationServer.translate("NO_SUCH_KEY"), "NO_SUCH_KEY", "and so does a k
 T.eq(TranslationServer.translate("## a heading: no key"), "## a heading: no key", "a row with no key is not a text")
 T.eq(TranslationServer.translate(""), "", "nothing translates to nothing")
 
+T.eq(TranslationServer.translate("KEY"), "M", "the port's own text takes the place of the game's (port/texts.csv)")
+T.eq(TranslationServer.translate("NOT_THE_GAMES"), "NOT_THE_GAMES", "and adds none")
+
 T.section("another language")
 local changes = 0
 local tree = { root = { propagate_notification = function(_self, what)
@@ -34,6 +37,7 @@ T.eq(changes, 1, "the tree is told the language changed")
 T.eq(TranslationServer.get_locale(), "fr")
 T.eq(TranslationServer.translate("GREETING"), "Bonjour")
 T.eq(TranslationServer.translate("TWO_LINES"), "un\ndeux")
+T.eq(TranslationServer.translate("KEY"), "Échap", "a language the port has no text in keeps the game's")
 T.eq(TranslationServer.translate("ONLY_ENGLISH"), "Only here", "a text the language lacks comes from the fallback")
 T.eq(TranslationServer.translate("QUOTED"), 'She said "hi"', "an empty text too")
 TranslationServer.set_locale("fr")

@@ -89,6 +89,7 @@ file; a port fills them in from a module of its own that its `Main.client.luau` 
 | `distantTrack`, `visualLoopStep` | how looping animations are evaluated far from, and on, the screen |
 | `idleArea`, `areaSkipsTerrain`, `terrain` | physics work that a game's scripts never look at |
 | `music` | which streams are music |
+| `keys` | keys that stand in for ones the platform keeps for itself (Roblox: Escape) |
 
 Related, outside that file: `OS._features` (feature tags for `OS.has_feature`),
 `Main.interleave` (30 Hz logic for parts of a game that can afford it), `Devices.setTouchLayer`

@@ -33,6 +33,7 @@ local Signal = require("../core/Signal")
 local Platform = require("../core/Platform")
 local GD = require("../core/GD")
 local Keys = require("../core/Keys")
+local Hooks = require("../core/Hooks")
 local ObjectMod = require("./Object")
 local Singletons = require("./Singletons")
 local ResourceLoader = require("./ResourceLoader")
@@ -1657,6 +1658,20 @@ end
 ---------------------------------------------------------------------------------------------
 -- platform feed
 ---------------------------------------------------------------------------------------------
+-- The name of the key that a key counts as (Hooks.keys): its own while the player types.
+function ModuleInput.key_stands_for(name: string): string
+	local other = Hooks.keys[name]
+	local tree = Engine._tree
+	if other == nil or tree == nil then
+		return other or name
+	end
+	local at = tree.root:gui_get_focus_owner()
+	if at ~= nil and (at:is_class("TextEdit") or at:is_class("LineEdit") and at:is_editing()) then
+		return name
+	end
+	return other
+end
+
 function ModuleInput.feed_key(keycode: number, physical: number?, pressed: boolean, echo: boolean?, unicode: number?, shift: boolean?, ctrl: boolean?, alt: boolean?, meta: boolean?)
 	local e = Class.instantiate(InputEventKey)
 	e.keycode = keycode or 0

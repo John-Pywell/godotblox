@@ -126,6 +126,15 @@ Hooks.areaSkipsTerrain = nil
 Hooks.terrain = nil
 
 ---------------------------------------------------------------------------------------------
+-- Input
+---------------------------------------------------------------------------------------------
+-- keys[the platform's name of a key] = Godot's name of the key it stands in for. For a key that
+-- the platform keeps for itself, as Roblox does Escape: Hooks.keys.M = "Escape". While the player
+-- types into a LineEdit or a TextEdit the key is itself. (The texts that name the key: texts.csv
+-- of the port directory.)
+Hooks.keys = {}
+
+---------------------------------------------------------------------------------------------
 -- Audio
 ---------------------------------------------------------------------------------------------
 -- music(path) -> boolean. Whether the stream at a res:// path is music. Music starts on the

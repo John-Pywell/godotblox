@@ -126,6 +126,7 @@ uses; `docs/ENGINE_GUIDE.md` is the guide to adding it.
 | `godotblox.json` | configuration (below) |
 | `src/` | the port's own Luau. `Main.client.luau` and `Main.server.luau` become the client and server scripts; other modules are required as `@game/<path>`; modules under `src/server/` go to ServerStorage and are required as `@game/server/<path>` |
 | `overrides/` | hand-written replacements for generated modules, at the same res path (`overrides/ui/menu.gd.luau` replaces the transpiled `res://ui/menu.gd`) |
+| `texts.csv` | texts that differ on Roblox (the name of a key), in the form of the game's translation CSV files: they take the place of the texts with the same keys |
 | `overlay/` | files that replace, or add to, the Godot project's, at the same res path: a substitute for a file that must not ship, a script patched for Roblox |
 | `tests/` | the port's own tests (`*_test.luau`, run by `run_tests.py --port`), `tests/render/*.tscn` for `dev/render_ref.py` |
 | `parity/probe.gd` | the probe of `dev/parity.py` |

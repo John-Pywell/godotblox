@@ -13,6 +13,9 @@ reads the CSV files they come from, by the rules of Godot's CSV translation impo
   * a row with no key is skipped, and so is a key's empty text (the key shows instead)
   * `\\n`, `\\t` and the other C escapes in a key or a text are unescaped
 
+A port may have texts of its own, for what is said differently on Roblox (the name of a key): the
+file `texts.csv` in the port directory, of the same form, whose texts take the place of the game's.
+
 The module is `{ fallback = "en", test = "", locales = { en = { KEY = "text", ... }, ... } }`,
 which TranslationServer reads (src/engine/scene/Singletons.luau).
 """
@@ -36,6 +39,8 @@ DELIMITERS = {0: ",", 1: ";", 2: "\t"}
 UNESCAPES = (("\\a", "\a"), ("\\b", "\b"), ("\\f", "\f"), ("\\n", "\n"), ("\\r", "\r"), ("\\t", "\t"),
              ("\\v", "\v"), ("\\'", "'"), ('\\"', '"'), ("\\\\", "\\"))
 DEFAULT_FALLBACK = "en"
+# The port's own texts, in the port directory.
+OWN_TEXTS = "texts.csv"
 
 
 def unescape(text: str) -> str:
@@ -135,6 +140,14 @@ def collect(port: project.Port) -> tuple[dict[str, dict[str, str]], str, str, li
             warnings.append(f"{res_path}: {source.name} has no column named {locale}")
             continue
         locales.setdefault(locale, {}).update(parsed[source][locale])
+    own = port.dir / OWN_TEXTS
+    if own.is_file():
+        for locale, texts in read_csv(own, ",").items():
+            for key, text in texts.items():
+                if key in locales.get(locale, {}):
+                    locales[locale][key] = text
+                else:
+                    warnings.append(f"{OWN_TEXTS}: the game has no text {key} in {locale}; it is left out")
     return locales, fallback, test, warnings
 
 
