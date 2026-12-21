@@ -214,7 +214,7 @@ def suite_ui(exe: Path) -> None:
 
 
 # The scripts of tests/gd2luau/project with a `cases()`.
-LANGUAGE_CASES = ["captures"]
+LANGUAGE_CASES = ["captures", "members"]
 
 
 def suite_gd2luau(exe: Path) -> None:

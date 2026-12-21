@@ -153,6 +153,8 @@ function Sprite2D.get_rect(self) ... end
   reported and never unwinds engine state. Callables (`Signal.Callable` tables or raw functions) are
   invoked with `Signal.Callable.invoke(c, ...)`.
 * Deferred calls: `Signal.defer(callable_or_function, ...)`; flushed by the main loop.
+* An object's id that scripts get to see comes from `Class.idOf(obj)`, not from `obj._id`: it is
+  what lets `instance_from_id` find the object.
 * Freed objects: `obj._freed == true`. Check it before using stored node references.
 
 ### Node lifecycle hooks (classes are flat: call the parent's hook explicitly)

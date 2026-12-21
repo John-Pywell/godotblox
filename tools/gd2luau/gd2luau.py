@@ -1087,7 +1087,7 @@ class Emitter:
         if n == "Callable":
             return "G.Callable()", False
         if n == "RID":
-            return "0", False
+            return "G.RID()", False
         if n == "Array" or (n.startswith("Packed") and n.endswith("Array")):
             return "A({n = 0})", True
         if n == "Dictionary":
@@ -1557,6 +1557,8 @@ class Emitter:
             return {"kind": "attr", "obj": objex, "objlv": objlv, "name": node.name, "node": node}
         if isinstance(node, P.Index):
             objex, objlv = self.resolve_obj(node.obj, plain)
+            if self.is_member_index(objex, node.index):
+                return {"kind": "attr", "obj": objex, "objlv": objlv, "name": node.index.value, "node": node}
             ix = self.e(node.index)
             if not plain and not self.is_simple(node.index):
                 ix = self.stable(ix)
@@ -1794,6 +1796,10 @@ class Emitter:
                 else:
                     L(f"local _ = {new.c}")
                 return
+            if (self.prog.is_object_type(obj.t) or obj.t in (None, "Variant")) and ix.t not in NUM and \
+                    not self.is_plain_key(ix, self.prog.setp_names):
+                L(f"seti({obj.c}, {ix.c}, {value.c})")
+                return
             L(f"{pre(obj)}[{ix.c}] = {value.c}")
             return
         raise AssertionError(k)
@@ -1875,7 +1881,7 @@ class Emitter:
                     return Ex(f"getp(self, {lua_str(name)})", prog.member_type(m))
                 return Ex(field("self", name), prog.member_type(m))
             if m.kind == "func" and m.decl.static:
-                return self.static_callable("C", name)
+                return self.static_callable("C", m)
             if m.kind == "const":
                 return self.const_read("C", m)
             if m.kind == "enum":
@@ -1909,8 +1915,11 @@ class Emitter:
             return Ex(field("self", name), None)
         return None
 
-    def static_callable(self, ref: str, name: str) -> Ex:
-        return Ex(f"function(...) return {field(ref, name)}(...) end", "Callable", P_ATOM)
+    def static_callable(self, ref: str, m: Member) -> Ex:
+        """A static function as a value. It is looked up when it is called, since its class may
+        still be loading, and takes the parameters it declares (`get_argument_count`)."""
+        args = ", ".join(f"a{i + 1}" for i in range(len(m.decl.params)))
+        return Ex(f"function({args}) return {field(ref, m.name)}({args}) end", "Callable", P_ATOM)
 
     def enclosing_read(self, name, node) -> Optional[Ex]:
         """A name an inner class sees in the classes around it: their constants, enums and inner
@@ -2047,7 +2056,7 @@ class Emitter:
                 if m.kind == "var" and m.decl.static:
                     return Ex(field(self.class_ref(m.owner), name), prog.member_type(m), el=m.el)
                 if m.kind == "func" and m.decl.static:
-                    return self.static_callable(self.class_ref(m.owner), name)
+                    return self.static_callable(self.class_ref(m.owner), m)
                 self.rep("static_script_member", f"{sc.tname}.{name}", node)
                 return Ex(field(obj.c, name), None)
             if name in sc.inners:
@@ -2132,7 +2141,7 @@ class Emitter:
                         return Ex(f"getp({obj.c}, {lua_str(name)})", prog.member_type(m))
                     return Ex(field(o, name), prog.member_type(m))
                 if m.kind == "func" and m.decl.static:
-                    return self.static_callable(self.class_ref(m.owner), name)
+                    return self.static_callable(self.class_ref(m.owner), m)
                 if m.kind == "const":
                     held = prog.const_class(m)
                     if held is not None:
@@ -2187,8 +2196,20 @@ class Emitter:
     # ---- indexing
     def e_Index(self, n: P.Index) -> Ex:
         obj = self.e(n.obj)
+        if self.is_member_index(obj, n.index):
+            return self.attr_read(obj, n.index.value, n)
         ix = self.e(n.index)
         return self.index_read(obj, ix)
+
+    def is_member_index(self, obj: Ex, index) -> bool:
+        """`object["name"]`, which is `object.name`."""
+        return isinstance(index, P.Str) and index.value.isidentifier() and obj.ns is None and \
+            self.prog.is_object_type(obj.t)
+
+    def is_plain_key(self, ix: Ex, names) -> bool:
+        """Whether an index with the key `ix` means the same for a dictionary and for an object of
+        any class: the key is known, and no class has an accessor (`names`) for it."""
+        return isinstance(ix.lit, str) and ix.lit not in names and "/" not in ix.lit and ":" not in ix.lit
 
     def index_read(self, obj: Ex, ix: Ex) -> Ex:
         if obj.t == "String":
@@ -2199,9 +2220,11 @@ class Emitter:
             return Ex(f"idx({obj.c}, {ix.c})", "Vector3")
         if obj.t == "Projection":
             return Ex(f"idx({obj.c}, {ix.c})", "Vector4")
+        if self.prog.is_object_type(obj.t) and ix.t not in NUM:
+            return Ex(f"idx({obj.c}, {ix.c})", None)
         # An untyped local can hold a string, including a save path. Luau
         # string indexing with [0] silently returns nil and can stall a loop.
-        if obj.t in (None, "Variant", "StringName") and ix.t != "String":
+        if obj.t in (None, "Variant", "StringName") and not self.is_plain_key(ix, self.prog.getp_names):
             return Ex(f"idx({obj.c}, {ix.c})", None)
         return Ex(f"{pre(obj)}[{ix.c}]", obj.el if obj.t == "Array" else None)
 

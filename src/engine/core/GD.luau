@@ -476,12 +476,12 @@ function G.type_string(t: number): string
 	return TYPE_NAMES[t] or ""
 end
 
-function G.instance_from_id(_id)
-	return nil
+function G.instance_from_id(id)
+	return Class.fromId(id)
 end
 
-function G.is_instance_id_valid(_id): boolean
-	return false
+function G.is_instance_id_valid(id): boolean
+	return Class.fromId(id) ~= nil
 end
 
 local function joinArgs(sep: string, ...): string

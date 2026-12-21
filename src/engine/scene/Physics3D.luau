@@ -212,7 +212,7 @@ end
 -- The id of the object a body or area belongs to: its node, or what a script has attached to
 -- it (`instance`) through PhysicsServer3D.
 function Physics3D.idOf(handle): number
-	return handle.instance or if alive(handle.owner) then handle.owner._id else 0
+	return handle.instance or if alive(handle.owner) then Class.idOf(handle.owner) else 0
 end
 
 -- What a body calls when its state has changed: `onForces`, then `onState`, each fn(handle).

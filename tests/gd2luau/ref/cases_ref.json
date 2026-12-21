@@ -24,5 +24,15 @@
 		"several": "[[1, 2, 1], [1, 2, 1], 2, 1, 1]",
 		"siblings": "[2, 1, 1]",
 		"made_in_a_loop": "[2, 2]"
+	},
+	"members": {
+		"typed_receiver": "[7, 14, 6, [50, 7]]",
+		"untyped_receiver": "[[6, 12, 6, [50, 6]], [46, \"no\", 6, []]]",
+		"through_names": "[[[10, 10], [21, 21]], [], [[21, 21]], [3, 6, 6, [20, 11, 3]]]",
+		"engine_properties": "[(3.0, 4.0), 90, (20.0, 0.0), \"renamed\"]",
+		"slashed_properties": "[(1.0, 2.0, 3.0), (4.0, 5.0, 6.0), 2.5, 2.5, (1.0, 2.0, 3.0, 4.0), 2.5]",
+		"argument_counts": "[2, 1, 0, 3, 3, 3, 2, 0, 2, 2, 3, 0]",
+		"by_instance_id": "[true, true, 5, true, false, false]",
+		"unset_values": "[false, true, false, true, false, true, true]"
 	}
 }

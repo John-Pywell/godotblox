@@ -228,6 +228,26 @@ function Class.construct(C)
 	return self
 end
 
+-- Objects by instance id: those whose id something was told, which is the only way to come by
+-- one. An object that nothing else holds does not stay for it.
+local byId = setmetatable({}, { __mode = "v" })
+
+-- The instance id of an object, to give away.
+function Class.idOf(obj): number
+	local id = obj._id
+	byId[id] = obj
+	return id
+end
+
+-- The live object with an instance id, or nil.
+function Class.fromId(id)
+	local obj = byId[id]
+	if obj ~= nil and obj._freed then
+		return nil
+	end
+	return obj
+end
+
 function Class.classOf(obj)
 	local mt = getmetatable(obj)
 	return mt and mt.__index

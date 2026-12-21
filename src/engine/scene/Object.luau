@@ -115,7 +115,7 @@ function Object._change_script(self, script)
 end
 
 function Object.get_instance_id(self): number
-	return self._id
+	return Class.idOf(self)
 end
 
 function Object.get(self, name)

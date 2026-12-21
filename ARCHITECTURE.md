@@ -264,6 +264,9 @@ end
   made and fresh in every call, where a closure shares them, so a local that changes after the
   lambda is made is handed to it (`(function(x) return function() ... end end)(x)`) and one the
   lambda assigns gets `local x = x` in its body. Lambdas that could not tell have neither.
+* `object["name"]` is `object.name`. Where the receiver may be an object or a dictionary, a key
+  that some class has an accessor for, or that is not known, goes through `Variant.idx` and
+  `Variant.seti`, which read and write an object as `get` and `set` do.
 * Coroutines: functions containing `await` are wrapped in `GD.co(function() ... end)`;
   `await x` becomes `GD.await(x)` (see `core/Co.luau`).
 * The transpiler infers types over the whole program in several passes, so that a call on a

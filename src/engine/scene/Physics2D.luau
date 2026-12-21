@@ -2322,7 +2322,7 @@ end
 
 local function idOf(co)
 	local n = co.node
-	return n and n._id or 0
+	return if n then Class.idOf(n) else 0
 end
 
 -- The Area2D nodes on `mask` whose bounds meet a box, monitorable or not

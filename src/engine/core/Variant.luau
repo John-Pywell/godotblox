@@ -656,7 +656,8 @@ end
 INDEXED = { [Basis] = true, [Vector4] = true, [Quaternion] = true, [Projection] = true }
 COMPONENT = { [0] = "x", [1] = "y", [2] = "z", [3] = "w" }
 
--- `base[index] = value` for vectors and the indexed 3D types: returns the new base
+-- `base[index] = value` where base may be a vector or an indexed 3D type: returns the new base.
+-- An object takes the value as `set` does, through the property's setter.
 function Variant.seti(base, index, value)
 	if type(base) == "vector" then
 		if index == 0 then
@@ -670,7 +671,11 @@ function Variant.seti(base, index, value)
 	if INDEXED[mt] then
 		return mt.with(base, COMPONENT[index], value)
 	end
-	base[index] = value
+	if mt ~= Dictionary and mt ~= Array and type(index) == "string" and base.__setters then
+		base:set(index, value)
+	else
+		base[index] = value
+	end
 	return base
 end
 
@@ -686,7 +691,8 @@ function Variant.getf(base, field)
 	return Variant.getp(base, field)
 end
 
--- Generic indexed read for receivers that might be strings or vectors.
+-- Generic indexed read for receivers that might be strings, vectors or objects (read as `get`
+-- does, through the property's getter).
 function Variant.idx(base, index)
 	local t = type(base)
 	if t == "string" then
@@ -712,8 +718,15 @@ function Variant.idx(base, index)
 			return base.z
 		end
 		return base.x
-	elseif t == "table" and INDEXED[getmetatable(base)] then
-		return base[COMPONENT[index]]
+	elseif t == "table" then
+		local mt = getmetatable(base)
+		if mt == Dictionary or mt == Array then
+			return base[index]
+		elseif INDEXED[mt] then
+			return base[COMPONENT[index]]
+		elseif type(index) == "string" and base.__getters then
+			return base:get(index)
+		end
 	end
 	return base[index]
 end
