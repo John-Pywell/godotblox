@@ -26,6 +26,7 @@
 --                  the game's with `arrays(bend, arrays)`, which gives the arrays to draw for those of a
 --                  surface, and `version`, another number whenever that is something else. Each
 --                  version is a mesh of its own, made in the background: for what changes rarely
+--   crowd          the game's own code moves the instances of the MultiMesh (Crowds.luau)
 --   hidden         nothing of it is seen
 --
 -- A shader is a program of the GPU, and what it draws cannot be read off it. A game says it in
@@ -58,7 +59,7 @@ local Looks = {}
 local FIELDS = {
 	"texture", "color", "alpha", "mode", "glow", "glowEnergy", "glowTexture", "unshaded", "doubleSided",
 	"nearest", "add", "vertexColors", "metallic", "roughness", "normalTexture", "billboard", "uvScale",
-	"uvOffset", "hidden", "texel", "keepScale", "sheet", "srgbVertices", "bake", "bend",
+	"uvOffset", "hidden", "texel", "keepScale", "sheet", "srgbVertices", "bake", "bend", "crowd",
 }
 
 local function fresh()

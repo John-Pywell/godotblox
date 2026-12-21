@@ -89,6 +89,7 @@ local Node3DModule = require("../scene/Node3D")
 local Materials = require("../scene/graphics/Materials")
 local Renderer = require("../render/Renderer")
 local Looks = require("./Looks")
+local Crowds = require("./Crowds")
 local Particles = require("./Particles")
 local Decals = require("./Decals")
 local Panels = require("./Panels")
@@ -1077,6 +1078,8 @@ local function exited(node)
 		Particles.gone(state)
 	elseif state.kind == "decal" then
 		Decals.gone(state)
+	elseif state.crowd then
+		Crowds.gone(state)
 	else
 		clear(state)
 		forgetLeaving(state)
@@ -1135,6 +1138,17 @@ end
 ---------------------------------------------------------------------------------------------
 -- The frame
 ---------------------------------------------------------------------------------------------
+-- The look and the mesh of a node whose instances the game's code moves.
+local function crowded(state)
+	local multimesh = state.node:get_base()
+	local mesh = multimesh and multimesh.mesh
+	if mesh == nil or mesh:get_surface_count() == 0 then
+		return nil, nil
+	end
+	local look = Looks.of(materialOf(state, state.node, mesh, 0), state.node)
+	return if look.crowd then look else nil, mesh
+end
+
 local function run(state)
 	local work = state.work
 	state.work = 0
@@ -1168,6 +1182,17 @@ local function run(state)
 		state.shown = true
 		Decals.update(state)
 		return
+	end
+	if state.kind == "multimesh" then
+		local look, mesh = crowded(state)
+		if look then
+			state.shown = true
+			Crowds.update(state, mesh, look, look.alpha * (1 - node.transparency) * state.fade, node.cast_shadow ~= SHADOWS_OFF)
+			return
+		elseif state.crowd then
+			Crowds.gone(state)
+			work = ALL
+		end
 	end
 	if not state.shown then
 		state.shown = true
@@ -1276,6 +1301,7 @@ function Stage.frame(tree, delta: number?)
 	queued = 0
 	Particles.frame(delta or tree._processDelta or 0)
 	Decals.frame()
+	Crowds.frame()
 	for state in facing do
 		if state.shown and state.world.looked then
 			place(state)
@@ -1328,6 +1354,7 @@ function Stage.install(use)
 	manifest = data and data.meshes or {}
 	boneData, rigs = data and data.bones or {}, {}
 	Particles.setup(given)
+	Crowds.setup(given)
 	Decals.setup(given)
 	Panels.reset()
 	Ranges.reset()
