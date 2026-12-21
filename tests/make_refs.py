@@ -159,6 +159,7 @@ UI_CASES = {
 	"buttons": ["buttons"],
 	"input": ["routes", "order", "focus", "pressing"],
 	"line_edit": ["typing"],
+	"text_edit": ["editing"],
 	"spin_box": ["spins"],
 	"label3d": ["label3d"],
 	"popups": ["popups", "choosing", "bars"],

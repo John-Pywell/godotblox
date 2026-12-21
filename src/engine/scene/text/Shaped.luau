@@ -13,6 +13,7 @@
 --     times            how often it repeats
 --     soft, hard       a line may / must end behind it
 --     space, tab, punct, hyphen (a soft hyphen), virtual (it stands for no character)
+-- `s.separators`, a set of characters, can take the place of what ends a word besides spaces.
 -- Text from right to left, vertical text and OpenType features other than kerning and standard
 -- ligatures are not shaped.
 
@@ -238,6 +239,7 @@ local function markBreaks(s)
 	end
 	s.broken = true
 	local chars, from = s.text, s.start
+	local separators = s.separators
 	local breaks = Unicode.lineBreaks(chars)
 	local out = {}
 	for _, gl in s.glyphs do
@@ -251,7 +253,11 @@ local function markBreaks(s)
 		if isWhitespace(c) then
 			gl.space = true
 		end
-		gl.punct = isPunct(c) and c ~= 0x5F
+		if separators then
+			gl.punct = separators[c]
+		else
+			gl.punct = isPunct(c) and c ~= 0x5F
+		end
 		local at = breaks[gl.stop - from]
 		if at ~= nil then
 			if at and isLinebreak(c) then
@@ -792,29 +798,29 @@ end
 -- character that ends there, and the one nearest to it: a letter and the marks upon it count as
 -- one character. (shaped_text_next_character_pos and its neighbours)
 function Shaped.nextCharacter(s, position: number): number
-	local text, last = s.text, s.stop
+	local text, from, last = s.text, s.start, s.stop
 	if position >= last then
 		return position
 	end
 	position += 1
-	while position < last and joins(text[position], text[position + 1]) do
+	while position < last and joins(text[position - from], text[position - from + 1]) do
 		position += 1
 	end
 	return position
 end
 
 function Shaped.previousCharacter(s, position: number): number
-	local text = s.text
-	position = max(position - 1, 0)
-	while position > 0 and joins(text[position], text[position + 1]) do
+	local text, from = s.text, s.start
+	position = max(position - 1, from)
+	while position > from and joins(text[position - from], text[position - from + 1]) do
 		position -= 1
 	end
 	return position
 end
 
 function Shaped.closestCharacter(s, position: number): number
-	local text = s.text
-	if position <= 0 or position >= s.stop or not joins(text[position], text[position + 1]) then
+	local text, from = s.text, s.start
+	if position <= from or position >= s.stop or not joins(text[position - from], text[position - from + 1]) then
 		return position
 	end
 	local before, behind = Shaped.previousCharacter(s, position + 1), Shaped.nextCharacter(s, position)
