@@ -13,7 +13,8 @@ Suites (default: all):
 	           (written by ref/make_scenarios.py)
 	astar      tests/astar/ref/astar_ref.json
 	tween      tests/tween/ref/tween_ref.json
-node3d     tests/node3d/ref/node3d_ref.json
+	node3d     tests/node3d/ref/node3d_ref.json
+	ui         tests/ui/ref/<name>_ref.json, from the cases of tests/ui/project (UI_CASES)
 
 Every driver runs in a new project in a temporary folder, which also holds Godot's user data.
 Godot never runs on a game project.
@@ -111,8 +112,24 @@ def suite_node3d(exe: Path) -> None:
 	write(ref / "node3d_ref.json", record(exe, "node3d_ref", [ref / "gen_node3d_ref.gd"], "gen_node3d_ref.gd"))
 
 
+# The cases of tests/ui/project that each reference file holds.
+UI_CASES = {
+	"drawing": ["redraw_order"],
+}
+
+
+def suite_ui(exe: Path) -> None:
+	project = TESTS / "ui" / "project"
+	ref = TESTS / "ui" / "ref"
+	files = [ref / "record.gd", *(p for p in sorted(project.iterdir()) if p.suffix != ".godot")]
+	for name, cases in UI_CASES.items():
+		write(ref / f"{name}_ref.json", record(exe, "ui_ref", files, "record.gd", cases,
+			flags=["--fixed-fps", "60"], project_file=project / "project.godot"))
+
+
 SUITES = {"input": suite_input, "files": suite_files, "physics": suite_physics, "animation": suite_animation,
-	"astar": suite_astar, "tween": suite_tween, "node3d": suite_node3d}
+	"astar": suite_astar, "tween": suite_tween, "node3d": suite_node3d,
+	"ui": suite_ui}
 
 
 def main() -> int:

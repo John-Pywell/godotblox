@@ -8,8 +8,8 @@
 A test passes when its process exits with 0. The last non-empty output line is shown. Tests
 run with the directory that holds `tests/` as the working directory: the toolkit for its own,
 the port directory for a game's (whose .luaurc gives them the @engine, @roblox, @headless and
-@game aliases). The transpiler's tests (tests/gd2luau) run on scripts that are transpiled first,
-from tests/gd2luau/project into tests/gd2luau/port/generated.
+@game aliases). The tests in tests/gd2luau and tests/ui run on scripts that are transpiled first,
+from the folder's project/ into its port/generated.
 """
 from __future__ import annotations
 
@@ -24,8 +24,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import project  # noqa: E402
 
-# The port directory of the transpiler's tests, in the toolkit.
-GD2LUAU_PORT = Path("tests") / "gd2luau" / "port"
+# Tests of the toolkit that run scripts of their own: each folder has a `project` and a `port`.
+SCRIPTED = (Path("tests") / "gd2luau", Path("tests") / "ui")
 
 
 def run(lune: Path, root: Path, test: Path, timeout: int):
@@ -75,12 +75,15 @@ def main(argv=None) -> int:
 	if args.filters:
 		tests = [t for t in tests if any(f in t.relative_to(root).as_posix() for f in args.filters)]
 	lune = project.exe("lune")
-	if not args.port and any(t.is_relative_to(root / GD2LUAU_PORT.parent) for t in tests):
-		p = subprocess.run([sys.executable, str(project.TOOLKIT / "tools" / "gd2luau" / "gd2luau.py"), "--port",
-			str(root / GD2LUAU_PORT)], capture_output=True, text=True, encoding="utf-8", errors="replace")
-		if p.returncode != 0:
-			print(f"FAIL transpiling {GD2LUAU_PORT.parent.as_posix()}/project:\n{p.stdout}{p.stderr}")
-			return 1
+	for folder in SCRIPTED:
+		if args.port or not any(t.is_relative_to(root / folder) for t in tests):
+			continue
+		for tool in ("gd2luau/gd2luau.py", "tscn2lua.py"):
+			p = subprocess.run([sys.executable, str(project.TOOLKIT / "tools" / tool), "--port", str(root / folder / "port")],
+				capture_output=True, text=True, encoding="utf-8", errors="replace")
+			if p.returncode != 0:
+				print(f"FAIL {tool} on {folder.as_posix()}/project:\n{p.stdout}{p.stderr}")
+				return 1
 	failed = 0
 	with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
 		for test, code, last, secs, out in pool.map(lambda t: run(lune, root, t, args.timeout), tests):

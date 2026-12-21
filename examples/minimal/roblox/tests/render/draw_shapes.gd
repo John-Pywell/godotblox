@@ -1,0 +1,80 @@
+extends Node2D
+## Every filled and outlined shape without antialiasing, at whole and broken coordinates.
+
+const INK := Color(0.9, 0.85, 0.3)
+
+func _draw():
+	draw_rect(Rect2(4, 4, 20, 12), INK)
+	draw_rect(Rect2(30.3, 4.6, 20.5, 11.2), Color(0.3, 0.7, 1, 0.5))
+	draw_rect(Rect2(60, 16, -20, -12), Color(1, 0.4, 0.4, 0.5))
+	draw_rect(Rect2(70, 4, 20, 12), INK, false)
+	draw_rect(Rect2(96, 4, 20, 12), INK, false, 1.0)
+	draw_rect(Rect2(122.5, 4.5, 20, 12), INK, false, 1.0)
+	draw_rect(Rect2(150, 5, 20, 12), Color(0.4, 1, 0.5, 0.6), false, 3.0)
+	draw_rect(Rect2(180, 6, 6, 12), INK, false, 8.0)
+
+	draw_line(Vector2(4, 26), Vector2(40, 26), INK)
+	draw_line(Vector2(4, 30.5), Vector2(40, 30.5), INK)
+	draw_line(Vector2(4, 34), Vector2(40, 44), INK)
+	draw_line(Vector2(40, 48), Vector2(4, 38), INK)
+	draw_line(Vector2(48, 24), Vector2(52, 48), INK)
+	draw_line(Vector2(60, 48), Vector2(56, 24), INK)
+	draw_line(Vector2(66, 24), Vector2(66, 48), INK)
+	draw_line(Vector2(74, 26), Vector2(110, 26), INK, 1.0)
+	draw_line(Vector2(74, 30), Vector2(110, 30), INK, 3.0)
+	draw_line(Vector2(74, 36), Vector2(110, 46), INK, 1.0)
+	draw_line(Vector2(116, 26), Vector2(140, 46), Color(1, 1, 1, 0.5), 4.0)
+	draw_line(Vector2(146.5, 24), Vector2(146.5, 48), INK, 2.5)
+
+	draw_circle(Vector2(170, 36), 10, INK)
+	draw_circle(Vector2(190.5, 36.5), 7.5, Color(0.5, 0.9, 1))
+	draw_circle(Vector2(206, 36), 3, INK)
+	draw_circle(Vector2(214, 36), 1, INK)
+	draw_circle(Vector2(230, 36), 9, INK, false)
+	draw_circle(Vector2(252, 36), 9, INK, false, 1.0)
+	draw_circle(Vector2(276, 36), 9, Color(1, 0.5, 0.8, 0.5), false, 4.0)
+	draw_circle(Vector2(300, 36), 3, INK, false, 7.0)
+
+	draw_arc(Vector2(20, 72), 12, 0.0, PI, 16, INK)
+	draw_arc(Vector2(50, 72), 12, -PI * 0.5, PI * 0.75, 24, INK, 2.0)
+	draw_arc(Vector2(80, 72), 12, 0.0, TAU, 32, INK, 3.0)
+	draw_arc(Vector2(110, 72), 12, 0.0, -PI, 6, INK, 1.0)
+
+	draw_polyline(PackedVector2Array([Vector2(130, 60), Vector2(150, 64), Vector2(140, 84), Vector2(160, 80)]), INK)
+	draw_polyline(PackedVector2Array([Vector2(166, 60), Vector2(186, 64), Vector2(176, 84), Vector2(196, 80)]), INK, 1.0)
+	draw_polyline(PackedVector2Array([Vector2(204, 60), Vector2(224, 64), Vector2(214, 84), Vector2(234, 80)]), INK, 4.0)
+	draw_polyline(PackedVector2Array([Vector2(244, 60), Vector2(264, 64), Vector2(254, 84), Vector2(244, 60)]), Color(0.4, 1, 0.6, 0.7), 3.0)
+	draw_polyline_colors(PackedVector2Array([Vector2(272, 62), Vector2(290, 62), Vector2(290, 82), Vector2(312, 82)]),
+			PackedColorArray([Color.RED, Color.GREEN, Color.BLUE, Color.WHITE]), 5.0)
+
+	draw_colored_polygon(PackedVector2Array([Vector2(6, 100), Vector2(26, 94), Vector2(32, 112), Vector2(14, 120)]), INK)
+	draw_colored_polygon(PackedVector2Array([Vector2(40, 94), Vector2(66, 94), Vector2(66, 120), Vector2(54, 104), Vector2(40, 118)]), Color(1, 0.6, 0.2, 0.6))
+	draw_polygon(PackedVector2Array([Vector2(74, 94), Vector2(100, 96), Vector2(98, 120), Vector2(76, 116)]),
+			PackedColorArray([Color.RED, Color.GREEN, Color.BLUE, Color.YELLOW]))
+	draw_primitive(PackedVector2Array([Vector2(108, 94), Vector2(130, 100), Vector2(112, 118)]), PackedColorArray([INK]), PackedVector2Array())
+	draw_primitive(PackedVector2Array([Vector2(138, 94), Vector2(160, 94), Vector2(156, 118), Vector2(142, 114)]),
+			PackedColorArray([Color.RED, Color.GREEN, Color.BLUE, Color.WHITE]), PackedVector2Array())
+	draw_primitive(PackedVector2Array([Vector2(168, 94), Vector2(180, 118)]), PackedColorArray([INK]), PackedVector2Array())
+	draw_primitive(PackedVector2Array([Vector2(186, 100)]), PackedColorArray([INK]), PackedVector2Array())
+
+	draw_multiline(PackedVector2Array([Vector2(194, 94), Vector2(214, 100), Vector2(194, 104), Vector2(214, 118)]), INK)
+	draw_multiline(PackedVector2Array([Vector2(220, 94), Vector2(240, 100), Vector2(220, 104), Vector2(240, 118)]), INK, 2.0)
+	draw_dashed_line(Vector2(246, 96), Vector2(312, 96), INK)
+	draw_dashed_line(Vector2(246, 100), Vector2(312, 104), INK, 1.0, 5.0)
+	draw_dashed_line(Vector2(246, 110), Vector2(312, 110), INK, 3.0, 7.0, false)
+	draw_dashed_line(Vector2(246, 116), Vector2(300, 120), Color(1, 1, 1, 0.5), 2.0, 9.0)
+
+	draw_set_transform(Vector2(30, 148), 0.4, Vector2(1.5, 1))
+	draw_rect(Rect2(-10, -8, 20, 16), INK)
+	draw_rect(Rect2(-8, -6, 16, 12), Color.BLACK, false, 1.0)
+	draw_set_transform(Vector2(70, 148), 0.0, Vector2(2, 2))
+	draw_rect(Rect2(-5, -5, 10, 10), INK, false, 1.0)
+	draw_circle(Vector2(0, 0), 4, Color(1, 0.3, 0.3))
+	draw_line(Vector2(8, -6), Vector2(14, 6), INK, 1.0)
+	draw_line(Vector2(12, -6), Vector2(18, 6), INK)
+	draw_set_transform_matrix(Transform2D(Vector2(1, 0.2), Vector2(-0.5, 1), Vector2(150, 148)))
+	draw_rect(Rect2(-12, -10, 24, 20), Color(0.4, 0.8, 1, 0.8))
+	draw_circle(Vector2(30, 0), 9, INK)
+	draw_set_transform(Vector2.ZERO)
+	draw_rect(Rect2(210, 136, 24, 24), INK)
+	draw_rect(Rect2(216, 142, 24, 24), Color(0, 0, 0, 0.5))

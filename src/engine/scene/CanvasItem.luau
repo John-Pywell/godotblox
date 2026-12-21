@@ -13,6 +13,8 @@
 -- Rendering reads `visible`, `modulate`, `self_modulate`, `z_index`, `z_as_relative`,
 -- `y_sort_enabled`, `show_behind_parent`, `light_mask`, `material` directly every frame, so
 -- those are plain stored properties without setters.
+--
+-- When an item is drawn and what its draw_* calls record is in CanvasDraw.luau.
 
 local Class = require("../core/Class")
 local Types = require("../core/Types")
@@ -21,6 +23,7 @@ local Signal = require("../core/Signal")
 local Variant = require("../core/Variant")
 local ObjectModule = require("./Object")
 local Node = require("./Node")
+local Draw = require("./CanvasDraw")
 
 local V2 = Types.V2
 local Color = Types.Color
@@ -80,21 +83,35 @@ CanvasItem._xform_changed = false -- optional hook(self), see header
 CanvasItem._layer = nil -- nearest CanvasLayer ancestor (set on tree enter)
 CanvasItem._drawable = false -- true for classes that implement _draw_item
 
-local function propagateVisibility(node, visible)
+-- NOTIFICATION_VISIBILITY_CHANGED: the engine's part emits the signal, then the script is told.
+local function notifyVisibility(node)
 	emit(node, "visibility_changed")
-	if not visible then
-		emit(node, "hidden")
-	end
 	local hook = node._visibility_changed
 	if hook then
 		hook(node)
 	end
+	local f = node._notification
+	if f then
+		Signal.safeCall(f, node, 31)
+	end
+end
+
+-- The node becomes visible or invisible in the tree, and with it its visible descendants.
+local function propagateVisibility(node, visible)
+	notifyVisibility(node)
+	if visible then
+		Draw.queueRedraw(node)
+	else
+		emit(node, "hidden")
+	end
 	local ch = node._children
-	for i = 1, #ch do
+	local i = 1
+	while i <= #ch do
 		local c = ch[i]
-		if c._is_canvas_item and c.visible and not c.top_level then
+		if c._is_canvas_item and c.visible then
 			propagateVisibility(c, visible)
 		end
+		i += 1
 	end
 end
 
@@ -120,8 +137,10 @@ Class.prop(CanvasItem, "visible", true, function(self, v)
 		end
 		if parentVisible then
 			propagateVisibility(self, v)
+			return
 		end
 	end
+	notifyVisibility(self)
 end)
 Class.prop(CanvasItem, "modulate", WHITE, function(self, v)
 	self.modulate = v
@@ -171,32 +190,27 @@ function CanvasItem.hide(self)
 	Variant.setp(self, "visible", false)
 end
 
+-- Whether the item and every CanvasItem above it are visible, and the CanvasLayer the topmost of
+-- them is a child of. A node that is not a CanvasItem ends the chain.
 function CanvasItem.is_visible_in_tree(self): boolean
 	if not rawget(self, "_tree") then
 		return false
 	end
 	local n = self
-	while n do
-		if rawget(n, "_is_canvas_item") then
-			if rawget(n, "visible") == false then
-				return false
-			end
-			if rawget(n, "top_level") then
-				-- still constrained by its canvas layer
-				local layer = rawget(n, "_layer")
-				return layer == nil or rawget(layer, "visible") ~= false
-			end
-		elseif rawget(n, "_is_canvas_layer") then
-			return rawget(n, "visible") ~= false
-		elseif rawget(n, "_is_viewport") then
-			return true
+	while true do
+		if rawget(n, "visible") == false then
+			return false
 		end
-		n = n._parent
+		local p = n._parent
+		if p == nil then
+			return true
+		elseif rawget(p, "_is_canvas_item") then
+			n = p
+		else
+			return not rawget(p, "_is_canvas_layer") or p.visible ~= false
+		end
 	end
-	return true
 end
-
-function CanvasItem.queue_redraw(_self) end
 
 function CanvasItem.move_to_front(self)
 	local p = self._parent
@@ -507,6 +521,12 @@ function CanvasItem._enter_native(self)
 	if hook then
 		hook(self)
 	end
+	self._redrawPending = false
+	Draw.queueRedraw(self)
+	-- An item counts as invisible until it is in the tree.
+	if (rawget(self, "visibility_changed") or self._notification or self._visibility_changed) and CanvasItem.is_visible_in_tree(self) then
+		notifyVisibility(self)
+	end
 end
 
 function CanvasItem._exit_native(self)
@@ -517,16 +537,8 @@ function CanvasItem._parented(self)
 	forceDirty(self)
 end
 
--- no-op drawing API (the game never implements _draw)
-for _, name in
-	{
-		"draw_line", "draw_rect", "draw_circle", "draw_texture", "draw_texture_rect", "draw_texture_rect_region",
-		"draw_string", "draw_polygon", "draw_colored_polygon", "draw_polyline", "draw_arc", "draw_set_transform",
-		"draw_set_transform_matrix", "draw_multiline", "draw_dashed_line", "draw_style_box", "draw_char",
-	}
-do
-	CanvasItem[name] = function() end
-end
+-- queue_redraw and the draw_* methods
+Draw.install(CanvasItem)
 
 ---------------------------------------------------------------------------------------------
 -- Node2D
@@ -880,7 +892,7 @@ Class.prop(Viewport, "transparent_bg", false)
 Class.prop(Viewport, "disable_3d", false)
 Class.prop(Viewport, "snap_2d_transforms_to_pixel", false)
 Class.prop(Viewport, "snap_2d_vertices_to_pixel", false)
-Class.prop(Viewport, "canvas_item_default_texture_filter", 0)
+Class.prop(Viewport, "canvas_item_default_texture_filter", 1)
 Class.prop(Viewport, "gui_disable_input", false)
 Class.prop(Viewport, "world_2d", nil)
 Class.prop(Viewport, "world_3d", nil)

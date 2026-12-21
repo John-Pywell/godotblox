@@ -37,7 +37,10 @@ local function layout(self)
 	local size = V(w,h,0)
 	if self.size ~= size then
 		self.size = size
-		if self._tree then Object._emit(self,"resized") end
+		if self._tree then
+			Object._emit(self,"resized")
+			self:queue_redraw()
+		end
 		for _,child in self._children do
 			if child._ctl then layout(child) end
 		end
