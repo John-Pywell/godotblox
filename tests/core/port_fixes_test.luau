@@ -189,6 +189,14 @@ do
 	end
 end
 
+-- Strings inside arrays and dictionaries are written with escapes.
+do
+	local text = "a'b\"c\nd\te\\f"
+	local want = [["a\'b\"c\nd\te\\f"]]
+	check(Variant.str(Array.from({ text })) == "[" .. want .. "]", "str([text]): " .. Variant.str(Array.from({ text })))
+	check(Variant.str(text) == text, "str(text): " .. Variant.str(text))
+end
+
 -- Transform2D.interpolate_with keeps skew.
 do
 	local T = Types.Transform2D
