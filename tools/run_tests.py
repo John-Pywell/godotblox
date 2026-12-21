@@ -8,8 +8,8 @@
 A test passes when its process exits with 0. The last non-empty output line is shown. Tests
 run with the directory that holds `tests/` as the working directory: the toolkit for its own,
 the port directory for a game's (whose .luaurc gives them the @engine, @roblox, @headless and
-@game aliases). The transpiler's tests (tests/gd2luau) run on scripts that are transpiled first,
-from tests/gd2luau/project into tests/gd2luau/port/generated.
+@game aliases). The transpiler's tests (tests/gd2luau) run on scripts and scenes that are
+transpiled and converted first, from tests/gd2luau/project into tests/gd2luau/port/generated.
 """
 from __future__ import annotations
 
@@ -80,6 +80,11 @@ def main(argv=None) -> int:
 			str(root / GD2LUAU_PORT)], capture_output=True, text=True, encoding="utf-8", errors="replace")
 		if p.returncode != 0:
 			print(f"FAIL transpiling {GD2LUAU_PORT.parent.as_posix()}/project:\n{p.stdout}{p.stderr}")
+			return 1
+		p = subprocess.run([sys.executable, str(project.TOOLKIT / "tools" / "tscn2lua.py"), "--port",
+			str(root / GD2LUAU_PORT), "--quiet"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+		if p.returncode != 0:
+			print(f"FAIL converting the scenes of {GD2LUAU_PORT.parent.as_posix()}/project:\n{p.stdout}{p.stderr}")
 			return 1
 	failed = 0
 	with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:

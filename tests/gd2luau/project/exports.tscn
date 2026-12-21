@@ -1,0 +1,17 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://exports_holder.gd" id="1"]
+
+[node name="Root" type="Node"]
+
+[node name="Holder" type="Node" parent="." node_paths=PackedStringArray("target", "others", "missing", "watched")]
+script = ExtResource("1")
+target = NodePath("../Later")
+others = [NodePath("../Later"), NodePath(".."), NodePath("../Later/Deep")]
+missing = NodePath("../Nowhere")
+label = "holder"
+watched = NodePath("../Later/Deep")
+
+[node name="Later" type="Node" parent="."]
+
+[node name="Deep" type="Node" parent="Later"]
