@@ -128,7 +128,7 @@ ELEMENT_METHODS = {"front", "back", "pop_back", "pop_front", "pop_at", "pick_ran
 SAME_ELEMENTS_METHODS = {"slice", "duplicate", "filter"}
 # Methods of both Vector2 and Vector3 whose result differs for a vector whose z is 0, which is all
 # that tells the two apart when a script does not say what the receiver is.
-VECTOR_KIND_METHODS = {"cross", "angle_to", "inverse", "max_axis_index", "min_axis_index", "maxf", "minf", "clampf"}
+VECTOR_KIND_METHODS = {"cross", "angle_to", "max_axis_index", "min_axis_index", "maxf", "minf", "clampf"}
 VECTOR_TYPES = {"Vector2", "Vector2i", "Vector3", "Vector3i"}
 
 # How many constants `const A = B`, `const B = C` ... are followed to find the class one holds.
