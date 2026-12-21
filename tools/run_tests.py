@@ -8,9 +8,8 @@
 A test passes when its process exits with 0. The last non-empty output line is shown. Tests
 run with the directory that holds `tests/` as the working directory: the toolkit for its own,
 the port directory for a game's (whose .luaurc gives them the @engine, @roblox, @headless and
-@game aliases). The transpiler's tests (tests/gd2luau) run on scripts and scenes that are
-transpiled and converted first, from tests/gd2luau/project into tests/gd2luau/port/generated;
-those of tests/resources3d have their whole port built (scripts, scenes, class table).
+@game aliases). The tests in tests/gd2luau, tests/ui and tests/resources3d run scripts of their
+own: the folder's project/ is transpiled and converted into its port/generated first (SCRIPTED).
 """
 from __future__ import annotations
 
@@ -25,10 +24,16 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import project  # noqa: E402
 
-# The port directory of the transpiler's tests, in the toolkit.
-GD2LUAU_PORT = Path("tests") / "gd2luau" / "port"
-# The port directory of the 3D resource tests.
-RESOURCES3D_PORT = Path("tests") / "resources3d" / "port"
+# What turns a folder's `project` into its `port`: the scripts, scenes and translations alone,
+# or everything a game's build makes but its assets and place file.
+CONVERT = (("gd2luau/gd2luau.py",), ("tscn2lua.py", "--quiet"), ("gen_translations.py",))
+BUILD = (("build.py", "--no-assets", "--no-place"),)
+# Tests of the toolkit that run scripts of their own: each folder has a `project` and a `port`.
+SCRIPTED = {
+	Path("tests") / "gd2luau": CONVERT,
+	Path("tests") / "ui": CONVERT,
+	Path("tests") / "resources3d": BUILD,
+}
 
 
 def run(lune: Path, root: Path, test: Path, timeout: int):
@@ -78,28 +83,15 @@ def main(argv=None) -> int:
 	if args.filters:
 		tests = [t for t in tests if any(f in t.relative_to(root).as_posix() for f in args.filters)]
 	lune = project.exe("lune")
-	if not args.port and any(t.is_relative_to(root / GD2LUAU_PORT.parent) for t in tests):
-		p = subprocess.run([sys.executable, str(project.TOOLKIT / "tools" / "gd2luau" / "gd2luau.py"), "--port",
-			str(root / GD2LUAU_PORT)], capture_output=True, text=True, encoding="utf-8", errors="replace")
-		if p.returncode != 0:
-			print(f"FAIL transpiling {GD2LUAU_PORT.parent.as_posix()}/project:\n{p.stdout}{p.stderr}")
-			return 1
-		p = subprocess.run([sys.executable, str(project.TOOLKIT / "tools" / "tscn2lua.py"), "--port",
-			str(root / GD2LUAU_PORT), "--quiet"], capture_output=True, text=True, encoding="utf-8", errors="replace")
-		if p.returncode != 0:
-			print(f"FAIL converting the scenes of {GD2LUAU_PORT.parent.as_posix()}/project:\n{p.stdout}{p.stderr}")
-			return 1
-		p = subprocess.run([sys.executable, str(project.TOOLKIT / "tools" / "gen_translations.py"), "--port",
-			str(root / GD2LUAU_PORT)], capture_output=True, text=True, encoding="utf-8", errors="replace")
-		if p.returncode != 0:
-			print(f"FAIL reading the translations of {GD2LUAU_PORT.parent.as_posix()}/project:\n{p.stdout}{p.stderr}")
-			return 1
-	if not args.port and any(t.is_relative_to(root / RESOURCES3D_PORT.parent) for t in tests):
-		p = subprocess.run([sys.executable, str(project.TOOLKIT / "tools" / "build.py"), "--port", str(root / RESOURCES3D_PORT),
-			"--no-assets", "--no-place"], capture_output=True, text=True, encoding="utf-8", errors="replace")
-		if p.returncode != 0:
-			print(f"FAIL building {RESOURCES3D_PORT.as_posix()}:\n{p.stdout}{p.stderr}")
-			return 1
+	for folder, tools in SCRIPTED.items():
+		if args.port or not any(t.is_relative_to(root / folder) for t in tests):
+			continue
+		for tool, *flags in tools:
+			p = subprocess.run([sys.executable, str(project.TOOLKIT / "tools" / tool), "--port", str(root / folder / "port"),
+				*flags], capture_output=True, text=True, encoding="utf-8", errors="replace")
+			if p.returncode != 0:
+				print(f"FAIL {tool} on {folder.as_posix()}/project:\n{p.stdout}{p.stderr}")
+				return 1
 	failed = 0
 	with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
 		for test, code, last, secs, out in pool.map(lambda t: run(lune, root, t, args.timeout), tests):

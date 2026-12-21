@@ -18,6 +18,7 @@ Suites (default: all):
 	bytes      tests/bytes/ref/bytes_ref.json: the PackedByteArray methods
 	random     tests/random/ref/random_ref.json: RandomNumberGenerator and the global random functions
 	resources3d  tests/resources3d/ref: one file per scenario script of tests/resources3d/project
+	ui         tests/ui/ref/<name>_ref.json, from the cases of tests/ui/project (UI_CASES)
 
 Every driver runs in a new project in a temporary folder, which also holds Godot's user data.
 Godot never runs on a game project.
@@ -145,6 +146,21 @@ def suite_resources3d(exe: Path) -> None:
 				record(exe, "resources3d", files, "record.gd", [script.stem], flags=["--fixed-fps", "60"]) + "\n")
 
 
+# The cases of tests/ui/project that each reference file holds.
+UI_CASES = {
+	"drawing": ["redraw_order"],
+}
+
+
+def suite_ui(exe: Path) -> None:
+	project = TESTS / "ui" / "project"
+	ref = TESTS / "ui" / "ref"
+	files = [ref / "record.gd", *(p for p in sorted(project.iterdir()) if p.suffix != ".godot")]
+	for name, cases in UI_CASES.items():
+		write(ref / f"{name}_ref.json", record(exe, "ui_ref", files, "record.gd", cases,
+			flags=["--fixed-fps", "60"], project_file=project / "project.godot"))
+
+
 SUITES = {
 	"input": suite_input,
 	"files": suite_files,
@@ -157,6 +173,7 @@ SUITES = {
 	"bytes": suite_bytes,
 	"random": suite_random,
 	"resources3d": suite_resources3d,
+	"ui": suite_ui,
 }
 
 
