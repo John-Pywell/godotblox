@@ -758,8 +758,13 @@ end
 ---------------------------------------------------------------------------------------------
 -- Callables
 ---------------------------------------------------------------------------------------------
--- Bound method reference (`obj.method` used as a value)
+-- Bound method reference (`obj.method` used as a value). The transpiler also writes this for a
+-- receiver of unknown type when some class has a method of the name: of a Dictionary it is the
+-- entry of that name, as in Godot (which never gives a Dictionary's own methods this way).
 function Variant.callable(obj, method)
+	if getmetatable(obj) == Dictionary then
+		return obj[method]
+	end
 	return Callable.new(obj, method)
 end
 
