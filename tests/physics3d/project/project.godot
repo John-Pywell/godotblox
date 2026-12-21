@@ -1,0 +1,7 @@
+; The scenarios of the 3D physics tests (tests/physics3d).
+
+config_version=5
+
+[application]
+
+config/name="physics3d tests"

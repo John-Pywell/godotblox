@@ -181,10 +181,23 @@ end
 -- PhysicsMaterial
 ---------------------------------------------------------------------------------------------
 local PhysicsMaterial = Class.native("PhysicsMaterial", Resource)
-Class.prop(PhysicsMaterial, "friction", 1.0)
-Class.prop(PhysicsMaterial, "rough", false)
-Class.prop(PhysicsMaterial, "bounce", 0.0)
-Class.prop(PhysicsMaterial, "absorbent", false)
+-- Hook(material) for who has given its numbers to something (Physics3D.luau).
+PhysicsMaterial._material_changed = false
+
+local function materialSetter(name)
+	return function(self, v)
+		self[name] = v
+		local hook = PhysicsMaterial._material_changed
+		if hook then
+			hook(self)
+		end
+		emit(self, "changed")
+	end
+end
+Class.prop(PhysicsMaterial, "friction", 1.0, materialSetter("friction"))
+Class.prop(PhysicsMaterial, "rough", false, materialSetter("rough"))
+Class.prop(PhysicsMaterial, "bounce", 0.0, materialSetter("bounce"))
+Class.prop(PhysicsMaterial, "absorbent", false, materialSetter("absorbent"))
 
 function PhysicsMaterial.computed_friction(self)
 	return self.rough and -self.friction or self.friction

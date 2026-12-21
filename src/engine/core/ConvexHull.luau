@@ -61,7 +61,8 @@ local function flatHull(X, Y, Z, count: number, nx: number, ny: number, nz: numb
 end
 
 -- Corners (indices into X, Y, Z) of the hull of `count` different points, at most `limit` of
--- them. With a limit the corner that sticks out furthest is taken each time.
+-- them. With a limit the corner that sticks out furthest is taken each time. The second result
+-- is the set of triangles round a hull that has a volume.
 local function corners(X, Y, Z, count: number, limit: number)
 	if count <= 2 then
 		return if count == 2 then { 1, 2 } else { 1 }
@@ -279,14 +280,13 @@ local function corners(X, Y, Z, count: number, limit: number)
 			end
 		end
 	end
-	return out
+	return out, faces
 end
 
--- The corners of the hull of `points` (an Array of Vector3), as an Array of points on Godot's
--- grid. At most `limit` of them when given: the hull is then a smaller one, inside the whole.
--- nil when there are no points.
-function ConvexHull.compute(points, limit: number?)
-	local n = points.n
+-- The points of an Array of Vector3 on Godot's grid, each once: lists of whole numbers X, Y, Z,
+-- their number, the size of a grid step and the lowest corner. nil when there are no points.
+local function onGrid(points)
+	local n = points and points.n or 0
 	if n == 0 then
 		return nil
 	end
@@ -314,6 +314,17 @@ function ConvexHull.compute(points, limit: number?)
 	if count == 0 then
 		return nil
 	end
+	return X, Y, Z, count, step, low
+end
+
+-- The corners of the hull of `points` (an Array of Vector3), as an Array of points on Godot's
+-- grid. At most `limit` of them when given: the hull is then a smaller one, inside the whole.
+-- nil when there are no points.
+function ConvexHull.compute(points, limit: number?)
+	local X, Y, Z, count, step, low = onGrid(points)
+	if X == nil then
+		return nil
+	end
 	local list = corners(X, Y, Z, count, limit or math.huge)
 	table.sort(list)
 	local out = table.create(#list)
@@ -322,6 +333,119 @@ function ConvexHull.compute(points, limit: number?)
 	end
 	out.n = #list
 	return Array.wrap(out)
+end
+
+-- The hull of `points` as a solid, in Lua lists counted from 1:
+--   vertices   its corners
+--   faces      {normal, d, [1..n] = corners}: a flat side each, its corners in turn round it
+--              and its plane, which looks outwards
+--   edges      {a, b, faceA, faceB}: two corners and the two sides that meet there
+-- Points in one plane give a solid of two sides; fewer than three corners have no sides.
+-- nil when there are no points.
+function ConvexHull.solid(points)
+	local X, Y, Z, count, step, low = onGrid(points)
+	if X == nil then
+		return nil
+	end
+	local list, triangles = corners(X, Y, Z, count, math.huge)
+	local ring = triangles == nil and table.clone(list) or nil
+	table.sort(list)
+	local vertices, numberOf = table.create(#list), {}
+	for k, i in list do
+		vertices[k] = vcreate(X[i], Y[i], Z[i]) * step + low
+		numberOf[i] = k
+	end
+	local rings = {}
+	if ring then
+		if #ring >= 3 then
+			local back = table.create(#ring)
+			for k, i in ring do
+				back[#ring + 1 - k] = i
+			end
+			rings = { ring, back }
+		end
+	else
+		-- Triangles that share an edge and look the same way are one side; what is left of
+		-- their edges runs round it.
+		local inOrder = {}
+		for f in triangles do
+			table.insert(inOrder, f)
+		end
+		-- (The set has no order of its own; the same points always give the same solid.)
+		table.sort(inOrder, function(f, g)
+			if f[1] ~= g[1] then
+				return f[1] < g[1]
+			elseif f[2] ~= g[2] then
+				return f[2] < g[2]
+			end
+			return f[3] < g[3]
+		end)
+		local sideOf = {}
+		for _, first in inOrder do
+			if sideOf[first] == nil then
+				local nx, ny, nz = first.nx / first.length, first.ny / first.length, first.nz / first.length
+				local side = { first }
+				sideOf[first] = side
+				local at = 1
+				while at <= #side do
+					for _, g in side[at].across do
+						if sideOf[g] == nil then
+							local gx, gy, gz = g.nx / g.length, g.ny / g.length, g.nz / g.length
+							local cx, cy, cz = ny * gz - nz * gy, nz * gx - nx * gz, nx * gy - ny * gx
+							if nx * gx + ny * gy + nz * gz > 0 and sqrt(cx * cx + cy * cy + cz * cz) <= FLAT then
+								sideOf[g] = side
+								table.insert(side, g)
+							end
+						end
+					end
+					at += 1
+				end
+				local following, start = {}, nil
+				for _, f in side do
+					for e = 1, 3 do
+						if sideOf[f.across[e]] ~= side then
+							following[f[e]] = f[e % 3 + 1]
+							if numberOf[f[e]] then
+								start = f[e]
+							end
+						end
+					end
+				end
+				local turn, i = {}, start
+				repeat
+					if i ~= nil and numberOf[i] then
+						table.insert(turn, i)
+					end
+					i = following[i]
+				until i == nil or i == start or #turn > #list
+				if #turn >= 3 then
+					table.insert(rings, turn)
+				end
+			end
+		end
+	end
+	local faces, edges, waiting = {}, {}, {}
+	for k, turn in rings do
+		local face = table.create(#turn)
+		local n = #turn
+		-- Newell's sum: the normal of a polygon from all its corners
+		local sum = vcreate(0, 0, 0)
+		for e = 1, n do
+			local a, b = numberOf[turn[e]], numberOf[turn[e % n + 1]]
+			face[e] = a
+			sum += vector.cross(vertices[a] - vertices[numberOf[turn[1]]], vertices[b] - vertices[numberOf[turn[1]]])
+			local other = waiting[b * GRID * GRID + a]
+			if other then
+				table.insert(edges, { b, a, other, k })
+			else
+				waiting[a * GRID * GRID + b] = k
+			end
+		end
+		face.normal = vector.normalize(sum)
+		face.d = vector.dot(face.normal, vertices[face[1]])
+		faces[k] = face
+	end
+	return { vertices = vertices, faces = faces, edges = edges }
 end
 
 return ConvexHull

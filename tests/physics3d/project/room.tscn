@@ -1,0 +1,72 @@
+[gd_scene load_steps=9 format=3]
+
+[sub_resource type="BoxShape3D" id="Floor"]
+size = Vector3(20, 1, 20)
+
+[sub_resource type="CapsuleShape3D" id="Capsule"]
+radius = 0.6
+height = 3.0
+
+[sub_resource type="ConcavePolygonShape3D" id="Mesh"]
+data = PackedVector3Array(-2, 0, -2, 2, 0, -2, 0, 1, 2, -2, 3, -2, 0, 3, 2, 2, 3, -2)
+backface_collision = true
+
+[sub_resource type="ConvexPolygonShape3D" id="Hull"]
+points = PackedVector3Array(-1, -1, -1, 1, -1, -1, 0, -1, 1, 0, 1.5, 0)
+
+[sub_resource type="CylinderShape3D" id="Cylinder"]
+height = 1.0
+radius = 2.0
+
+[sub_resource type="SphereShape3D" id="Ball"]
+radius = 0.4
+
+[node name="Room" type="Node3D"]
+
+[node name="Floor" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+collision_layer = 5
+
+[node name="Shape" type="CollisionShape3D" parent="Floor"]
+shape = SubResource("Floor")
+
+[node name="Pillar" type="StaticBody3D" parent="."]
+transform = Transform3D(0.866, -0.5, 0, 0.5, 0.866, 0, 0, 0, 1, 5, 2, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Pillar"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.25, 0)
+shape = SubResource("Capsule")
+
+[node name="Roof" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 1, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Roof"]
+shape = SubResource("Mesh")
+
+[node name="Off" type="CollisionShape3D" parent="Roof"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0)
+shape = SubResource("Cylinder")
+disabled = true
+
+[node name="Trigger" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 5)
+collision_layer = 2
+
+[node name="Shape" type="CollisionShape3D" parent="Trigger"]
+shape = SubResource("Cylinder")
+
+[node name="Mover" type="AnimatableBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -5)
+
+[node name="Shape" type="CollisionShape3D" parent="Mover"]
+shape = SubResource("Hull")
+
+[node name="Eye" type="RayCast3D" parent="Mover"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+target_position = Vector3(0, -6, 0)
+
+[node name="Feeler" type="ShapeCast3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6, 0)
+shape = SubResource("Ball")
+target_position = Vector3(0, -10, 0)
+max_results = 4
