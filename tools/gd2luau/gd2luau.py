@@ -137,6 +137,9 @@ VECTOR_TYPES = {"Vector2", "Vector2i", "Vector3", "Vector3i"}
 CONST_CLASS_DEPTH = 8
 
 
+LITERAL_TYPES = {P.Bool: "bool", P.ArrayLit: "Array", P.DictLit: "Dictionary"}
+
+
 def join(a, b):
     if a == UNSET:
         return b
@@ -370,6 +373,7 @@ class Program:
         self.native_prop_names: set = set()
         self.native_method_names: set = set()
         self.prop_type_by_name: Dict[str, Any] = {}
+        self.dictionary_keys: set = set()   # the names that key the dictionaries written in the scripts
         self.setp_names: set = set()
         self.getp_names: set = set()
         self.script_setters: set = set()   # script variables with a setter (in any class)
@@ -457,35 +461,53 @@ class Program:
         for b in ("String", "StringName", "Vector2", "Vector2i", "Vector3", "Vector3i", "Callable", "NodePath"):
             self.m_names.update(api.builtins[b].methods.keys())
 
+    def nodes(self):
+        """Every node of the scripts' syntax trees."""
+        left = [sc.ast for sc in self.by_path.values()]
+        while left:
+            item = left.pop()
+            if isinstance(item, (list, tuple)):
+                left.extend(item)
+            elif isinstance(item, dict):
+                left.extend(item.values())
+            elif isinstance(item, P.Node):
+                yield item
+                left.extend(vars(item).values())
+
     def used_as_signal(self) -> set:
         out = set()
+        for node in self.nodes():
+            if isinstance(node, P.Call) and isinstance(node.func, P.Attr) and node.func.name in SIGNAL_METHODS \
+                    and isinstance(node.func.obj, P.Attr):
+                out.add(node.func.obj.name)
+            elif isinstance(node, P.Await) and isinstance(node.expr, P.Attr):
+                out.add(node.expr.name)
+        return out
 
-        def look(node):
-            if isinstance(node, (list, tuple)):
-                for item in node:
-                    look(item)
-            elif isinstance(node, dict):
-                look(list(node.values()))
-            elif isinstance(node, P.Node):
-                if isinstance(node, P.Call) and isinstance(node.func, P.Attr) and node.func.name in SIGNAL_METHODS \
-                        and isinstance(node.func.obj, P.Attr):
-                    out.add(node.func.obj.name)
-                elif isinstance(node, P.Await) and isinstance(node.expr, P.Attr):
-                    out.add(node.expr.name)
-                look(list(vars(node).values()))
-
-        for sc in self.by_path.values():
-            look(sc.ast)
+    def used_as_key(self) -> set:
+        out = set()
+        for node in self.nodes():
+            if isinstance(node, P.DictLit):
+                out.update(key.value for key, _value in node.items if isinstance(key, P.Str))
+            elif isinstance(node, P.Index) and isinstance(node.index, P.Str):
+                out.add(node.index.value)
         return out
 
     def inferred_value_type(self, d):
-        """The type `var x := Ctor(...)` fixes, when Ctor is a value type's constructor."""
+        """The type `var x := value` fixes, when the value is a literal or made by a value type's
+        constructor."""
         if not d.infer or d.type is not None:
             return None
         v = d.value
         if isinstance(v, P.Call) and isinstance(v.func, P.Name) and v.func.id in STATIC_TABLE:
             return norm_type(v.func.id)
-        return None
+        if isinstance(v, P.Unary) and v.op == "-":
+            v = v.operand
+        if isinstance(v, P.Num):
+            return "float" if v.is_float else "int"
+        if isinstance(v, P.Str) and not v.prefix:
+            return "String"
+        return LITERAL_TYPES.get(type(v))
 
     def collect_members(self, sc: ScriptClass):
         for d in sc.ast.members:
@@ -606,6 +628,7 @@ class Program:
             if not (name in self.vars_by_name or name in self.funcs_by_name or name in self.native_prop_names
                     or name in self.native_method_names):
                 self.native_signal_names.add(name)
+        self.dictionary_keys = self.used_as_key()
         for pn, ts in by_name.items():
             if len(ts) == 1 and pn not in self.vars_by_name:
                 self.prop_type_by_name[pn] = next(iter(ts))
@@ -687,8 +710,10 @@ class Program:
         self.acc[k] = join(self.acc.get(k, UNSET), t)
 
     def note_by_name(self, name, t):
+        """Records what an object of unknown type is given for a variable of a script's. (One declared
+        with `:=` keeps its first value's type, whatever others of its name are given.)"""
         for m in self.vars_by_name.get(name, ()):
-            if m.type is None:
+            if m.type is None and not m.decl.infer:
                 self.note(m.decl, t)
 
     def soft_type(self, decl):
@@ -2207,7 +2232,8 @@ class Emitter:
                 return Ex(f"callable({obj.c}, {lua_str(name)})", "Callable")
         # unknown receiver (or a member the static type does not declare)
         if name in prog.getp_names:
-            return Ex(f"getp({obj.c}, {lua_str(name)})", prog.prop_type_by_name.get(name))
+            guess = None if name in prog.dictionary_keys else prog.prop_type_by_name.get(name)
+            return Ex(f"getp({obj.c}, {lua_str(name)})", guess)
         is_var = name in prog.vars_by_name or name in prog.native_prop_names
         if not is_var:
             if name in prog.script_signals or name in prog.native_signal_names:
@@ -2225,6 +2251,8 @@ class Emitter:
             # a variable of one script and a method of another: the same
             self.rep("dyn_member_or_method", name, node)
             return Ex(f"GD.member({obj.c}, {lua_str(name)})", None)
+        if name in prog.dictionary_keys:
+            return Ex(field(o, name), None)  # it may be a dictionary's entry, which can be anything
         t = prog.prop_type_by_name.get(name)
         if t is None and name in prog.vars_by_name and name not in prog.native_prop_names:
             ts = {prog.member_type(m) for m in prog.vars_by_name[name]}
