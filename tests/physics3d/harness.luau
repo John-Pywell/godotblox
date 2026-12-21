@@ -98,13 +98,20 @@ function differ(got, want, path: string, tolerance: number): string?
 			end
 			return nil
 		elseif mt == Dictionary then
+			local held = {}
 			for _, key in Dictionary.rawkeys(got) do
+				held[tostring(key)] = true
 				if key == "any order" then
 					return differAsSets(Dictionary.rawget(got, key), want[key], path, tolerance)
 				end
 				local d = differ(Dictionary.rawget(got, key), want[tostring(key)], `{path}.{key}`, tolerance)
 				if d then
 					return d
+				end
+			end
+			for key, value in want do
+				if not held[key] then
+					return `{path}.{key}: missing, Godot has {show(value)}`
 				end
 			end
 			return nil
@@ -132,7 +139,8 @@ end
 -- options: tolerance (number), fields (for values that are lists: the tolerance of the entries
 -- that have one of their own, by their index), jolt (how many values may be Jolt's alone,
 -- default 0), except (the paths of values, or of entries of values that are lists, which are
--- not compared; the test explains each), tell (print every difference).
+-- not compared; the test explains each), loose (tolerances of the values that have one of their
+-- own, by the name they are written under), tell (print every difference).
 function H.scenario(name: string, options)
 	options = options or {}
 	local tolerance = options.tolerance or TOLERANCE
@@ -173,7 +181,8 @@ function H.scenario(name: string, options)
 		except[path] = true
 	end
 	local fields = options.fields
-	local function compare(path: string, got, want): string?
+	local loose = options.loose or {}
+	local function compare(path: string, got, want, tolerance: number): string?
 		if fields and type(got) == "table" and getmetatable(got) == Array and type(want) == "table" then
 			for i = 0, got.n - 1 do
 				local entry = `{path}[{i}]`
@@ -188,14 +197,15 @@ function H.scenario(name: string, options)
 		end
 		return differ(got, want, path, tolerance)
 	end
-	local function check(path: string, got, a, b)
+	local function check(path: string, got, a, b, key: string)
 		if except[path] then
 			excepted[path] = true
 			return
 		end
 		checked += 1
-		local d = compare(path, got, a)
-		if d and b ~= nil and compare(path, got, b) == nil then
+		local most = loose[key] or tolerance
+		local d = compare(path, got, a, most)
+		if d and b ~= nil and compare(path, got, b, most) == nil then
 			joltAlone += 1
 			if options.tell then
 				print("as Jolt: " .. d)
@@ -221,10 +231,10 @@ function H.scenario(name: string, options)
 		local got, a, b = Dictionary.rawget(scenario.out, key), want[path], jolt[path]
 		if type(got) == "table" and getmetatable(got) == Array and type(a) == "table" and #a == got.n then
 			for i = 1, got.n do
-				check(`{path}[{i - 1}]`, got[i - 1], a[i], if type(b) == "table" then b[i] else nil)
+				check(`{path}[{i - 1}]`, got[i - 1], a[i], if type(b) == "table" then b[i] else nil, path)
 			end
 		else
-			check(path, got, a, b)
+			check(path, got, a, b, path)
 		end
 	end
 	for key in want do

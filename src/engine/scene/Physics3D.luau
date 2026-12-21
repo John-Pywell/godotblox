@@ -53,7 +53,9 @@ local STATIC, KINEMATIC = Backend.STATIC, Backend.KINEMATIC
 -- How far a push out of something may turn a motion before it counts as sliding.
 local SLIDE_PRECISION = 0.001
 
-local Physics3D = {}
+local Physics3D = {
+	lastStep = 0, -- seconds of the last step
+}
 
 local function fail(message: string)
 	Signal.reportError(message, debug.traceback("", 3))
@@ -156,10 +158,12 @@ end
 
 Class.prop(CollisionObject3D, "collision_layer", 1, function(self, v)
 	self.collision_layer = v
+	self._handle.layers = nil
 	server.object_set_layer(self._handle, v)
 end)
 Class.prop(CollisionObject3D, "collision_mask", 1, function(self, v)
 	self.collision_mask = v
+	self._handle.mask = nil
 	server.object_set_mask(self._handle, v)
 end)
 Class.prop(CollisionObject3D, "collision_priority", 1.0, function(self, v)
@@ -206,11 +210,14 @@ function CollisionObject3D.get_collision_mask_value(self, n: number): boolean
 	return bit ~= nil and band(self.collision_mask, bit) ~= 0
 end
 
--- The collision layers of a body or area by its handle; `_layers` is what PhysicsServer3D keeps
--- on one that has no node.
+-- The collision layers and mask of a body or area by its handle. `layers` and `mask` of the
+-- handle are what was set there and not on the node: through PhysicsServer3D or the body's state.
 function Physics3D.layerOf(handle): number
-	local owner = handle.owner
-	return if owner then owner.collision_layer else handle._layers or 1
+	return handle.layers or if handle.owner then handle.owner.collision_layer else 1
+end
+
+function Physics3D.maskOf(handle): number
+	return handle.mask or if handle.owner then handle.owner.collision_mask else 1
 end
 
 -- shape owners -----------------------------------------------------------------------------
@@ -1000,6 +1007,7 @@ function Physics3D.attach(tree, _root)
 			flat:flush_queries()
 		end,
 		step = function(_, dt: number)
+			Physics3D.lastStep = dt
 			if not tree.paused then
 				server.step(dt)
 			end

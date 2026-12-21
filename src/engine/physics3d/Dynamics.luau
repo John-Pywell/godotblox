@@ -328,7 +328,7 @@ function Dynamics.setSpace(object, space)
 		return
 	end
 	if before then
-		wakeNeighbours(object)
+		-- What lies asleep on a body that is taken away goes on sleeping, as in Godot.
 		for _, list in { before._active, before._told } do
 			local at = table.find(list, object)
 			if at then
@@ -1230,7 +1230,8 @@ local function drowsy(body, params, dt: number): boolean
 	end
 	if magnitude(body._angular) < params.sleep_angular and magnitude(body._linear) < params.sleep_linear then
 		body._still += dt
-		return body._still > params.time_to_sleep
+		-- (In Godot's 32-bit floats thirty times 1/60 is a little more than a half.)
+		return body._still > params.time_to_sleep - CMP_EPSILON
 	end
 	body._still = 0
 	return false
@@ -1279,7 +1280,9 @@ function Dynamics.step(space, dt: number)
 	end
 
 	local islands = {}
-	for _, body in list do
+	-- The body that woke last comes first: the order decides which contact is solved first.
+	for i = #list, 1, -1 do
+		local body = list[i]
 		if body._island ~= stamp then
 			local bodies, pairs = {}, {}
 			gather(body, bodies, pairs)
