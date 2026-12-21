@@ -5,11 +5,12 @@
 --
 --     Walker.drive(node, velocity, function(velocity) ... end)
 --
--- once in every _physics_process in which it should move. The node is at its new place, and the
--- function is called with the velocity that is left of the one that was asked for, before
--- anything else of the next physics frame. The body is slowed down by what it runs into and
--- slides along it, and never gets faster than was asked. A tick without a call leaves the node to
--- whoever sets its position; one with a call goes on from wherever that was.
+-- (or `node:_drive(velocity, fn)`, which an override can call without requiring anything) once in
+-- every frame in which it should move, in _physics_process or in _process. Before anything else of
+-- the next physics frame the node is put at its new place and the function is called with the
+-- velocity that is left of the one that was asked for: the body is slowed down by what it runs
+-- into and slides along it, and never gets faster than was asked. A frame without a call leaves
+-- the node to whoever sets its position; one with a call goes on from wherever that was.
 local Backend = require("./Backend")
 local Signal = require("../core/Signal")
 

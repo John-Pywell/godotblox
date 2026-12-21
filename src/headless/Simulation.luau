@@ -174,7 +174,18 @@ function Simulation.new()
 		end
 	end
 
+	local pending = nil -- seconds to run for
+
 	function driver.finish(dt: number)
+		pending = dt
+	end
+
+	function driver.run()
+		local dt = pending
+		if dt == nil then
+			return
+		end
+		pending = nil
 		Dynamics.step(space, dt)
 		for _, body in space._active do
 			for _, contact in body._contacts do

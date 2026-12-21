@@ -91,9 +91,9 @@
 --       or kinematic body it is the constant velocity it gives to what touches it.
 --   body_get_velocity(body): linear, angular
 --   body_drive(body, velocity, onArrived)   only of a back end on a platform's engine: that
---       engine moves the kinematic body in the next step, with this velocity as far as other
---       bodies let it. onArrived(t, velocity) says in the next flush where it is and how it
---       moved. To go on it is called for every step
+--       engine moves the kinematic body until the next flush, with this velocity as far as other
+--       bodies let it. onArrived(t, velocity) says in that flush where it is and how it moved. To
+--       go on it is called in every frame, in the physics part or after it
 --   body_set_sleeping(body, on)   body_is_sleeping(body): boolean
 --   body_apply_impulse(body, impulse, offset?)       offset from the body's origin, in the
 --   body_apply_force(body, force, offset?)           world's directions; nil: at its centre of

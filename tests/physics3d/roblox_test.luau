@@ -6,10 +6,17 @@ local Backend = require("../../src/engine/physics3d/Backend")
 require("../../src/engine/scene/Classes")
 local Acted = require("./acted_roblox")
 local driver = Acted.load("Physics").driver(Acted.Instance.new("Folder"), { scale = 4 })
-local finish = driver.finish
+-- (Roblox's engine runs between two frames.)
+local finish, pending = driver.finish, nil
 driver.finish = function(dt: number)
 	finish(dt)
-	Acted.step(dt)
+	pending = dt
+end
+driver.run = function()
+	if pending then
+		Acted.step(pending)
+		pending = nil
+	end
 end
 Backend.install(require("../../src/engine/physics3d/Delegated").new(driver))
 local H = require("./harness")

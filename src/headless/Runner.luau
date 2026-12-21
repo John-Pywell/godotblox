@@ -89,6 +89,7 @@ end
 -- (beforeTree, skipAutoloads, ...), and may have
 --   prepare()           called when the platform is set up, before the game boots
 --   frame(tree, n)      called before each frame; returns true to end the run
+--   delegated = true    as --delegated, for a port with physics of its own in its overrides
 --   live = true         frames take the time they stand for, and leave room for other threads
 --                       (a session over sockets: LiveSession.luau)
 -- Returns the tree and the number of script errors.
@@ -145,7 +146,7 @@ function Runner.run(o, boot)
 	for k, v in boot do
 		options[k] = v
 	end
-	if o.delegated then
+	if o.delegated or boot.delegated then
 		local Delegated = require("../engine/physics3d/Delegated")
 		require("../engine/physics3d/Backend").install(Delegated.new(require("./Simulation").new()))
 	end

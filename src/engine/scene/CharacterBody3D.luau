@@ -10,6 +10,7 @@ local Types = require("../core/Types")
 local Node3DModule = require("./Node3D")
 local Physics3D = require("./Physics3D")
 local Backend = require("../physics3d/Backend")
+local Walker = require("../physics3d/Walker")
 
 local Node3D = Node3DModule.Node3D
 local PhysicsBody3D = Physics3D.PhysicsBody3D
@@ -599,5 +600,8 @@ function CharacterBody3D.get_last_slide_collision(self)
 	local count = #self._slides
 	return if count > 0 then CharacterBody3D.get_slide_collision(self, count - 1) else nil
 end
+
+-- Not Godot's: for a port's own motion on a platform's physics (physics3d/Walker.luau).
+CharacterBody3D._drive = Walker.drive
 
 return { CharacterBody3D = CharacterBody3D }

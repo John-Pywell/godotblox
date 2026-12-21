@@ -29,8 +29,10 @@
 --                                    whose frames are in the bodies' spaces, or in the world
 --                                    without b
 --   free(handle)                     any of these
---   finish(dt)                       the step has been told; the engine may run
--- The engine runs between `step` and the next `flush`, for as long as the frame took.
+--   finish(dt)                       the step has been told
+--   run()?                           for an engine that doesn't run by itself: it runs now
+-- The engine runs between the frame of a `step` and the next `flush`, for as long as the frame
+-- took.
 --
 -- In a step a body's forces, damping and impulses become the velocity that it is pushed with,
 -- but for the gravity that the engine applies by itself; what the engine made of it is read in
@@ -79,7 +81,14 @@ local MET_GAP = 0.3
 -- newtons as sixty times that and its speed), and how far a script has to move it for the engine
 -- to hear of it.
 local DRIVEN_MASS = 0.02
+-- How much bigger its balls and boxes are for the engine (metres, to every side). An engine lets
+-- what rests sink in a little, and a motion test of a script should find the body beside things,
+-- not in them.
+local DRIVEN_SKIN = 0.01
 local DRIVEN_SAME = 1e-3
+-- Flushes in a row in which a driven body wasn't driven, after which it is a kinematic body like
+-- any other.
+local IDLE = 4
 
 local Delegated = {}
 
@@ -88,7 +97,7 @@ function Delegated.new(driver)
 	-- The bodies that the engine has, and the gravity it was told.
 	local simulated = {}
 	local gravity = nil
-	local tick = 0
+	local tick, lastStep = 0, 1 / 60
 
 	-----------------------------------------------------------------------------------------
 	-- who ignores whom
@@ -134,6 +143,9 @@ function Delegated.new(driver)
 	-- An awake body is coming to one that sleeps: the engine gets it back, and so what stands
 	-- around it, before the two meet.
 	nearby = Nearby.new(driver, made, function(body)
+		if body._driven then
+			return
+		end
 		body._roused = tick
 		if body._dozing then
 			body._dozing = false
@@ -174,6 +186,13 @@ function Delegated.new(driver)
 			end
 		end
 		if body._driven then
+			for _, piece in pieces do
+				if piece.kind == "ball" then
+					piece.radius += DRIVEN_SKIN
+				elseif piece.kind == "box" then
+					piece.size += vector.one * 2 * DRIVEN_SKIN
+				end
+			end
 			return {
 				t = frame, pieces = pieces, mass = DRIVEN_MASS, com = ZERO, axes = Types.Basis.IDENTITY,
 				friction = 0, bounce = 0, layer = body._layer, mask = body._mask, touches = false, fast = false,
@@ -354,6 +373,7 @@ function Delegated.new(driver)
 	local function step(space, dt: number)
 		resume()
 		tick += 1
+		lastStep = dt
 		local params = space._params
 		local down = params.gravity_vector * params.gravity
 		if down ~= gravity then
@@ -378,10 +398,8 @@ function Delegated.new(driver)
 		local list = Bodies.awake(space)
 		nearby:step()
 		for _, body in list do
-			if body._driven and body._wish == nil then
-				-- Nobody drives it any more: a kinematic body like any other.
-				leave(body)
-				body._driven, body._onArrived = false, nil
+			if body._driven then
+				continue -- (body_drive has seen to it)
 			end
 			if body._sim then
 				body._dozing = false
@@ -389,22 +407,15 @@ function Delegated.new(driver)
 				body._engineLinear = body._engineLinear or ZERO
 				body._engineAngular = body._engineAngular or ZERO
 			end
-			if body._driven then
-				nearby:around(body)
-				body._linear = body._wish
-				driver.push(body._sim, body._wish - gravity * dt, ZERO)
-				body._sentLinear, body._sentAngular, body._wish = body._wish, ZERO, nil
+			Bodies.integrateForces(body, dt)
+			Bodies.lock(body)
+			if body._mode == KINEMATIC then
+				Bodies.arrive(body)
+				nearby:moved(body)
+				movePosts(body)
 			else
-				Bodies.integrateForces(body, dt)
-				Bodies.lock(body)
-				if body._mode == KINEMATIC then
-					Bodies.arrive(body)
-					nearby:moved(body)
-					movePosts(body)
-				else
-					nearby:around(body)
-					send(body, dt)
-				end
+				nearby:around(body)
+				send(body, dt)
 			end
 		end
 		space._ran = table.clone(list)
@@ -421,16 +432,6 @@ function Delegated.new(driver)
 		if body._put then
 			t = body._seen
 			driver.place(body._sim, Transform3D.orthonormalized(body._t))
-		end
-		if body._driven then
-			if not body._put then
-				t = Transform3D.raw(body._t.basis, t.origin)
-				body._newT = t
-				Bodies.place(body, t)
-			end
-			body._put = false
-			body._linear = linear
-			return true
 		end
 		local moved = t ~= body._seen
 		if moved then
@@ -507,7 +508,70 @@ function Delegated.new(driver)
 		end
 	end
 
+	-----------------------------------------------------------------------------------------
+	-- driven bodies
+	-----------------------------------------------------------------------------------------
+	local driven = {} -- body -> flushes since it was last driven
+
+	local function release(body)
+		if body._driven then
+			leave(body)
+			body._driven, body._onArrived = false, nil
+			driven[body] = nil
+		end
+	end
+
+	-- (It is sent at once, not in the step: a script may move its body after that, before the
+	-- engine runs.)
+	local function drive(body, velocity, onArrived)
+		if not body._driven then
+			nearby:drop(body)
+			leave(body)
+			body._driven = true
+		end
+		if body._sim == nil then
+			enter(body)
+		end
+		nearby:around(body)
+		driven[body] = 0
+		body._onArrived = onArrived
+		body._linear, body._sentLinear, body._sentAngular = velocity, velocity, ZERO
+		driver.push(body._sim, velocity - (gravity or ZERO) * lastStep, ZERO)
+	end
+
+	-- Where the engine has brought those that were driven. They are put into `list`.
+	local function takeDriven(space, list)
+		local arrived = {}
+		for body, idle in driven do
+			if body._space ~= space then
+				continue
+			elseif idle > 0 then
+				-- (Some flushes may follow each other with no time for a script between them.)
+				driven[body] = idle + 1
+				if idle > IDLE then
+					release(body)
+				end
+				continue
+			end
+			driven[body] = 1
+			local t, linear = driver.read(body._sim)
+			t = Transform3D.raw(body._t.basis, t.origin)
+			body._newT, body._linear = t, linear
+			Bodies.place(body, t)
+			table.insert(arrived, body)
+			table.insert(list, body)
+		end
+		for _, body in arrived do
+			if body._onArrived then
+				body._onArrived(body._t, body._linear)
+			end
+		end
+	end
+
 	local function flush(space)
+		if driver.run then
+			driver.run()
+		end
 		resume()
 		local list = space._ran or {}
 		space._ran = nil
@@ -518,7 +582,7 @@ function Delegated.new(driver)
 		end
 		if tick % DOZE == 0 then
 			for body in simulated do
-				if not body._active and not body._stilled and body._space == space then
+				if not body._active and not body._stilled and not body._driven and body._space == space then
 					if stirred(body) then
 						take(body)
 						Bodies.wake(body)
@@ -529,11 +593,7 @@ function Delegated.new(driver)
 				end
 			end
 		end
-		for _, body in list do
-			if body._driven and body._space == space then
-				body._onArrived(body._t, body._linear)
-			end
-		end
+		takeDriven(space, list)
 		Bodies.updatePairs(space)
 		local stamp = Bodies.newStamp()
 		Bodies.tryMoved(space, stamp)
@@ -604,6 +664,7 @@ function Delegated.new(driver)
 
 	function backend.object_free(object)
 		if object.kind == "body" then
+			release(object)
 			leave(object)
 			unjoin(object)
 			nearby:drop(object)
@@ -613,6 +674,7 @@ function Delegated.new(driver)
 
 	function backend.object_set_space(object, space)
 		if object.kind == "body" and object._space ~= space then
+			release(object)
 			leave(object)
 			unjoin(object)
 			nearby:drop(object)
@@ -629,7 +691,8 @@ function Delegated.new(driver)
 			local far = magnitude(t.origin - object._t.origin) > DRIVEN_SAME
 			Bodies.place(object, t)
 			if far and object._sim then
-				object._put, object._lookedAt = true, nil
+				object._lookedAt = nil
+				driver.push(object._sim, -(gravity or ZERO) * lastStep, ZERO)
 				driver.place(object._sim, Transform3D.orthonormalized(t))
 			end
 		elseif object._sim then
@@ -644,9 +707,9 @@ function Delegated.new(driver)
 
 	function backend.body_set_mode(body, mode: number)
 		if (mode >= RIGID) ~= (body._mode >= RIGID) or mode ~= body._mode then
+			release(body)
 			leave(body)
 			nearby:drop(body)
-			body._driven, body._wish = false, nil
 		end
 		common.body_set_mode(body, mode)
 		-- The joints that end here end at something else now.
@@ -703,14 +766,7 @@ function Delegated.new(driver)
 		end
 	end
 
-	function backend.body_drive(body, velocity, onArrived)
-		if not body._driven then
-			body._driven = true
-			nearby:drop(body)
-		end
-		body._wish, body._onArrived = velocity, onArrived
-		Bodies.setActive(body, true)
-	end
+	backend.body_drive = drive
 
 	function backend.body_set_sleeping(body, on: boolean)
 		common.body_set_sleeping(body, on)

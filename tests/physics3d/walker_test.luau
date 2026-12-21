@@ -106,7 +106,7 @@ T.ok(crate.position.x < 2.05, `it is not carried off: {crate.position}`)
 T.ok(walker.position.x < 1.2, `and holds the walker up: {walker.position}`)
 
 T.section("left alone")
-for _ = 1, 5 do
+for _ = 1, 10 do
 	Main.frame(STEP)
 end
 local at = walker.position
