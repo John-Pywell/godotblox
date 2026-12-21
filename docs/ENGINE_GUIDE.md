@@ -160,6 +160,7 @@ function Sprite2D.get_rect(self) ... end
 | hook | when |
 |---|---|
 | `C._enter_native(self)` | node entered the tree (before the script's `_enter_tree`); `self._tree` is set |
+| `C._post_enter_native(self)` | each time the node and its children have entered the tree (Godot's `NOTIFICATION_POST_ENTER_TREE`) |
 | `C._ready_native(self)` | once, right before the script's `_ready` (children are ready) |
 | `C._exit_native(self)` | leaving the tree (after the script's `_exit_tree`) |
 | `C._parented(self)` / `C._unparented(self)` | after `add_child` / before `remove_child` |
@@ -167,6 +168,7 @@ function Sprite2D.get_rect(self) ... end
 | `C._internal_process(self, delta)` | every idle frame while `Node.set_process_internal(self, true)` |
 | `C._internal_physics_process(self, delta)` | every physics tick while `set_physics_process_internal(self, true)` |
 | `C._moved_in_parent(self)` | after `move_child` |
+| `C._transform_notified(self)` | of a Node3D: with `NOTIFICATION_TRANSFORM_CHANGED`, before the script hears it |
 
 Example: `function Area2D._enter_native(self) CollisionObject2D._enter_native(self) ... end`.
 Processing order is tree order, internal and script processing interleaved per node (like Godot).
@@ -212,9 +214,13 @@ to queue the node in a "moved" list and re-read the transform later; do not comp
 ## Main loop (scene/SceneTree.luau)
 
 Per rendered frame: 0..8 fixed physics steps (60 Hz) then one idle frame. Per physics step:
-`tree._physics:flush_queries()` -> `physics_frame` signal -> `_physics_process` of nodes -> deferred
-calls -> physics timers -> delete queue -> `tree._physics:step(dt)` -> deferred calls. Idle:
-`process_frame` signal -> `_process` of nodes -> deferred calls -> timers -> delete queue.
+`tree._physics:flush_queries()` -> moved nodes -> `physics_frame` signal -> `_physics_process` of
+nodes -> deferred calls -> physics timers and tweens -> moved nodes -> delete queue ->
+`tree._physics:step(dt)` -> deferred calls. Idle: `process_frame` signal -> deferred calls ->
+moved nodes -> `_process` of nodes -> deferred calls -> moved nodes -> timers and tweens -> moved
+nodes -> delete queue. "Moved nodes" is `tree._flush_transforms()`: the Node3Ds that asked for
+`NOTIFICATION_TRANSFORM_CHANGED` hear it. Calls made with `Signal.deferToGroup` (a skeleton's
+update) run right before and right after the nodes are processed.
 The physics module installs `tree._physics = { flush_queries = function(self) end, step =
 function(self, dt) end }` from its `attach(tree, root)` export.
 

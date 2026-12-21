@@ -8,16 +8,18 @@
 --   scene/animation/animation_mixer.cpp    (track caches, _blend_process / _blend_apply)
 --   scene/animation/animation_player.cpp   (playback state machine, signals, queue)
 --
--- Scope: everything a single playing animation does (value / method / audio tracks, all
--- interpolation, update and loop modes, key triggering windows, seek, queue, re-entrancy).
--- Cross-fading between animations (blend times > 0) and capture tracks are not implemented:
--- a blend time > 0 behaves like 0 (warned once). 3D, bezier and animation-playback tracks are
--- ignored (warned once).
+-- Scope: value, method, audio, position, rotation, scale and blend shape tracks, all
+-- interpolation, update and loop modes, key triggering windows, seek, queue, root motion,
+-- cross-fading, re-entrancy. Capture tracks are played as continuous ones (warned once). Bezier
+-- and animation-playback tracks are ignored (warned once). Compressed tracks are not read, and
+-- sounds are not made quieter while their animation fades.
 --
 -- Data layout: an Animation keeps `_tracks` (1-based list of plain track tables, built from the
 -- raw `tracks/N/...` scene properties in `_setprop`). Keys are parallel 1-based Lua arrays
 -- `t` (times, float32 like Godot's real_t), `tr` (transitions) and `v` (values; method keys are
--- {method, args}, audio keys {stream, start_offset, end_offset}). Every structural change bumps
+-- {method, args}, audio keys {stream, start_offset, end_offset}, rotations x, y and z as a vector
+-- with w in a list `w`). Tracks loaded with the same times and no transitions share those two
+-- lists while `shared` is set. Every structural change bumps
 -- `_ver`, which invalidates the per-player bindings (track index -> resolved target cache).
 -- A player resolves the tracks of an animation lazily, the first time it processes it, and
 -- shares one target cache per (track type, path) like Godot's `track_cache`.
@@ -31,6 +33,7 @@ local Variant = require("../core/Variant")
 local Platform = require("../core/Platform")
 local Hooks = require("../core/Hooks")
 local MathFns = require("../core/MathFns")
+local Blend = require("../core/Blend")
 local ObjectModule = require("./Object")
 local Node = require("./Node")
 
@@ -46,6 +49,8 @@ local abs, floor, ceil, fmod, pow = math.abs, math.floor, math.ceil, math.fmod, 
 local unpack = table.unpack
 local cubicInTime = MathFns.cubic_interpolate_in_time
 local cubicAngleInTime = MathFns.cubic_interpolate_angle_in_time
+local vectorCubicInTime = Types.V3.cubic_interpolate_in_time
+local Quaternion = Types.Quaternion
 
 local CMP_EPSILON = 0.00001
 local TAU = math.pi * 2
@@ -254,10 +259,8 @@ local function zeroOf(v)
 			return Array.new()
 		elseif mt == Dictionary then
 			return Dictionary.new()
-		elseif mt == Types.Transform2D then
-			return Types.Transform2D.new()
 		end
-		return nil -- objects: null
+		return Blend.zero[mt] -- objects: null
 	end
 	return nil
 end
@@ -269,7 +272,7 @@ local function isInterpolatable(v): boolean
 		return true
 	elseif t == "table" then
 		local mt = getmetatable(v)
-		return mt == Color or mt == Rect2 or mt == Types.Transform2D or mt == Array
+		return mt == Color or mt == Rect2 or mt == Array or Blend.interpolate[mt] ~= nil
 	end
 	return false
 end
@@ -351,10 +354,14 @@ function interpolateVariant(a, b, c: number, isInt: boolean)
 		elseif mt == Array then
 			return interpolateArrays(a, b, c)
 		end
+		local f = Blend.interpolate[mt]
+		if f then
+			return f(a, b, c)
+		end
 	elseif ta == "nil" then
 		return nil
 	end
-	-- strings, transforms, objects: no blending (Godot: c < 0.5 ? a : b)
+	-- strings, objects: no blending (Godot: c < 0.5 ? a : b)
 	if ta ~= tb then
 		return a
 	end
@@ -370,11 +377,7 @@ local function cubicVariant(pa, a, b, pb, c, preT, toT, postT, isInt)
 		end
 		return r
 	elseif t == "vector" and type(b) == "vector" and type(pa) == "vector" and type(pb) == "vector" then
-		return vcreate(
-			cubicInTime(a.x, b.x, pa.x, pb.x, c, toT, preT, postT),
-			cubicInTime(a.y, b.y, pa.y, pb.y, c, toT, preT, postT),
-			0
-		)
+		return vectorCubicInTime(a, b, pa, pb, c, toT, preT, postT)
 	elseif isColor(a) and isColor(b) and isColor(pa) and isColor(pb) then
 		return Color.raw(
 			cubicInTime(a.r, b.r, pa.r, pb.r, c, toT, preT, postT),
@@ -393,6 +396,13 @@ local function cubicVariant(pa, a, b, pb, c, preT, toT, postT, isInt)
 	end
 	if t ~= type(b) then
 		return a
+	end
+	if t == "table" then
+		local mt = getmetatable(a)
+		local f = Blend.cubic[mt]
+		if f and mt == getmetatable(b) and mt == getmetatable(pa) and mt == getmetatable(pb) then
+			return f(a, b, pa, pb, c, toT, preT, postT)
+		end
 	end
 	return interpolateVariant(a, b, c, isInt)
 end
@@ -496,6 +506,9 @@ local function newTrack(ttype: number)
 		v = {},
 		n = 0,
 	}
+	if ttype == TYPE_ROTATION_3D then
+		tr.w = {}
+	end
 	setTrackPath(tr, "")
 	return tr
 end
@@ -534,18 +547,46 @@ local function checkCaptureIncluded(self)
 	self.capture_included = inc
 end
 
--- Animation::_insert: sorted insert, replacing a key at (approximately) the same time
-local function insertKey(tr, time: number, value, transition: number): number
+-- The keys of position, rotation, scale and blend shape tracks loaded from a file can share
+-- their lists of times and transitions with other tracks. To be called before a change to them.
+local function ownKeys(tr)
+	if tr.shared then
+		tr.t, tr.tr = table.clone(tr.t), table.move(tr.tr, 1, tr.n, 1, table.create(tr.n))
+		tr.shared = nil
+	end
+end
+
+local function removeKey(tr, ki: number)
+	ownKeys(tr)
+	table.remove(tr.t, ki)
+	table.remove(tr.tr, ki)
+	table.remove(tr.v, ki)
+	if tr.w then
+		table.remove(tr.w, ki)
+	end
+	tr.n -= 1
+end
+
+-- Animation::_insert: sorted insert, replacing a key at (approximately) the same time. A key of
+-- a rotation track is x, y and z in `value` and `w`.
+local function insertKey(tr, time: number, value, transition: number, w: number?): number
+	ownKeys(tr)
 	local times = tr.t
 	local idx = tr.n
 	while true do
 		if idx > 0 and isEqualApprox(times[idx], time) then
 			tr.v[idx] = value
+			if w then
+				tr.w[idx] = w
+			end
 			return idx - 1
 		elseif idx == 0 or times[idx] < time then
 			table.insert(times, idx + 1, time)
 			table.insert(tr.tr, idx + 1, transition)
 			table.insert(tr.v, idx + 1, value)
+			if w then
+				table.insert(tr.w, idx + 1, w)
+			end
 			tr.n += 1
 			return idx
 		end
@@ -596,14 +637,84 @@ local function audioKey(d)
 	}
 end
 
--- Animation::_set for "tracks/N/keys"
-local function setTrackKeys(tr, d)
-	if getmetatable(d) ~= Dictionary then
+-- How many numbers a key has in the packed array of a scene: time, transition, value.
+local KEY_SIZE = { [TYPE_POSITION_3D] = 5, [TYPE_ROTATION_3D] = 6, [TYPE_SCALE_3D] = 5, [TYPE_BLEND_SHAPE] = 3 }
+
+-- A list of at least `n` transitions of 1, for all tracks without others.
+local ones = {}
+local function onesUpTo(n: number)
+	for i = #ones + 1, n do
+		ones[i] = 1
+	end
+	return ones
+end
+
+-- The keys of a position, rotation, scale or blend shape track, from an Array of numbers or a
+-- buffer of 32-bit floats. `before` is the track before it, which often has the same times.
+local function setPackedKeys(tr, keys, before): boolean
+	local size = KEY_SIZE[tr.type]
+	local isBuffer = type(keys) == "buffer"
+	if not isBuffer and getmetatable(keys) ~= Array then
 		return false
 	end
+	local count = if isBuffer then buffer.len(keys) // 4 else keys.n
+	if count % size ~= 0 then
+		printError("Animation: the keys of a track of type " .. tr.type .. " have " .. count .. " numbers")
+		return false
+	end
+	local function at(i: number): number
+		return if isBuffer then buffer.readf32(keys, i * 4) else f32(rawget(keys, i))
+	end
+	local n = count // size
+	local times, trans, values = table.create(n), table.create(n), table.create(n)
+	local ws = if tr.w then table.create(n) else nil
+	local plain = true
+	for k = 1, n do
+		local i = (k - 1) * size
+		times[k], trans[k] = at(i), at(i + 1)
+		plain = plain and trans[k] == 1
+		if size == 3 then
+			values[k] = at(i + 2)
+		else
+			values[k] = vcreate(at(i + 2), at(i + 3), at(i + 4))
+			if ws then
+				ws[k] = at(i + 5)
+			end
+		end
+	end
+	if plain then
+		trans = onesUpTo(n)
+		if before and before.n == n then
+			local same, others = true, before.t
+			for k = 1, n do
+				if others[k] ~= times[k] then
+					same = false
+					break
+				end
+			end
+			if same then
+				before.shared = before.shared or (before.tr == ones)
+				if before.shared then
+					times = others
+				end
+			end
+		end
+		tr.shared = true
+	end
+	tr.t, tr.tr, tr.v, tr.w, tr.n = times, trans, values, ws, n
+	return true
+end
+
+-- Animation::_set for "tracks/N/keys"
+local function setTrackKeys(tr, d, before)
 	local ttype = tr.type
 	tr.isInt = nil
 	tr.lenL = nil
+	if KEY_SIZE[ttype] then
+		return setPackedKeys(tr, d, before)
+	elseif getmetatable(d) ~= Dictionary then
+		return false
+	end
 	if ttype == TYPE_VALUE then
 		local cont = dget(d, "cont")
 		if cont ~= nil then
@@ -688,7 +799,7 @@ local function setTrackKeys(tr, d)
 		tr.t, tr.tr, tr.v, tr.n = t, tt, v, nt
 		return true
 	end
-	-- 3D / bezier tracks: keep the raw data, they are not played
+	-- bezier tracks: keep the raw data, they are not played
 	tr.raw = d
 	return true
 end
@@ -727,7 +838,7 @@ function Animation._setprop(self, key: string, value): boolean
 		elseif what == "use_blend" then
 			tr.use_blend = Variant.truthy(value)
 		elseif what == "keys" or what == "key_values" then
-			setTrackKeys(tr, value)
+			setTrackKeys(tr, value, tracks[idx])
 			checkCaptureIncluded(self)
 		else
 			return false
@@ -747,12 +858,19 @@ function Animation._setprop(self, key: string, value): boolean
 end
 
 -- deep-copy the track tables on duplicate() (Resource.duplicate copies fields shallowly)
+local function copyTrack(tr)
+	local c = table.clone(tr)
+	if not tr.shared then
+		c.t, c.tr = table.clone(tr.t), table.clone(tr.tr)
+	end
+	c.v, c.w, c.subs = table.clone(tr.v), tr.w and table.clone(tr.w), table.clone(tr.subs)
+	return c
+end
+
 function Animation._duplicated(self, _src)
 	local copy = {}
 	for i, tr in self._tracks do
-		local c = table.clone(tr)
-		c.t, c.tr, c.v, c.subs = table.clone(tr.t), table.clone(tr.tr), table.clone(tr.v), table.clone(tr.subs)
-		copy[i] = c
+		copy[i] = copyTrack(tr)
 	end
 	self._tracks = copy
 	self._ver = 1
@@ -941,6 +1059,8 @@ function Animation.track_get_key_value(self, i: number, k: number)
 		return Dictionary.fromPairs(2, { "method", v.method, "args", v.args })
 	elseif tr.type == TYPE_AUDIO then
 		return Dictionary.fromPairs(3, { "start_offset", v.start_offset, "end_offset", v.end_offset, "stream", v.stream })
+	elseif tr.w then
+		return Quaternion.new(v.x, v.y, v.z, tr.w[ki])
 	end
 	return v
 end
@@ -967,17 +1087,31 @@ function Animation.track_set_key_transition(self, i: number, k: number, transiti
 	local tr = getTrack(self, i, "track_set_key_transition")
 	local ki = keyIndex(tr, k, "track_set_key_transition")
 	if ki then
+		ownKeys(tr)
 		tr.tr[ki] = f32(transition)
 		bump(self)
 	end
 end
 
+-- How a track keeps a key's value, and its w for a rotation; nil for a value of a wrong type.
 local function makeKeyValue(tr, value)
 	local ttype = tr.type
 	if ttype == TYPE_METHOD then
 		return methodKey(value)
 	elseif ttype == TYPE_AUDIO then
 		return audioKey(value)
+	elseif ttype == TYPE_POSITION_3D or ttype == TYPE_SCALE_3D then
+		return if type(value) == "vector" then value else nil
+	elseif ttype == TYPE_ROTATION_3D then
+		local mt = getmetatable(value)
+		if mt == Types.Basis then
+			value = Quaternion.new(value)
+		elseif mt ~= Quaternion then
+			return nil
+		end
+		return vcreate(value.x, value.y, value.z), value.w
+	elseif ttype == TYPE_BLEND_SHAPE then
+		return if type(value) == "number" then f32(value) else nil
 	end
 	return value
 end
@@ -986,11 +1120,15 @@ function Animation.track_set_key_value(self, i: number, k: number, value)
 	local tr = getTrack(self, i, "track_set_key_value")
 	local ki = keyIndex(tr, k, "track_set_key_value")
 	if ki then
-		local kv = makeKeyValue(tr, value)
+		local kv, w = makeKeyValue(tr, value)
 		if kv == nil and tr.type ~= TYPE_VALUE then
+			printError("Animation.track_set_key_value: invalid value for track type " .. tr.type)
 			return
 		end
 		tr.v[ki] = kv
+		if w then
+			tr.w[ki] = w
+		end
 		tr.isInt = nil
 		bump(self)
 	end
@@ -1000,13 +1138,10 @@ function Animation.track_set_key_time(self, i: number, k: number, time: number)
 	local tr = getTrack(self, i, "track_set_key_time")
 	local ki = keyIndex(tr, k, "track_set_key_time")
 	if ki then
-		local v, trans = tr.v[ki], tr.tr[ki]
+		local v, trans, w = tr.v[ki], tr.tr[ki], tr.w and tr.w[ki]
 		tr.lenL = nil
-		table.remove(tr.t, ki)
-		table.remove(tr.tr, ki)
-		table.remove(tr.v, ki)
-		tr.n -= 1
-		local ix = insertKey(tr, time, v, trans)
+		removeKey(tr, ki)
+		local ix = insertKey(tr, time, v, trans, w)
 		tr.tr[ix + 1] = trans
 		bump(self)
 	end
@@ -1017,26 +1152,52 @@ function Animation.track_insert_key(self, i: number, time: number, key, transiti
 	if not tr then
 		return -1
 	end
-	local kv = makeKeyValue(tr, key)
+	local kv, w = makeKeyValue(tr, key)
 	if kv == nil and tr.type ~= TYPE_VALUE then
 		printError("Animation.track_insert_key: invalid key for track type " .. tr.type)
 		return -1
 	end
-	local ret = insertKey(tr, time, kv, f32(transition or 1))
-	tr.isInt = nil
+	local ret = insertKey(tr, time, kv, f32(transition or 1), w)
+	if KEY_SIZE[tr.type] then
+		tr.tr[ret + 1] = f32(transition or 1) -- (of a key that was replaced as well)
+	end
+	tr.isInt, tr.lenL = nil, nil
 	bump(self)
 	return ret
 end
+
+-- <type>_track_insert_key: a key that takes the place of another keeps its transition
+local function typedInsert(ttype: number, fn: string)
+	return function(self, i: number, time: number, value): number
+		local tr = getTrack(self, i, fn)
+		if not tr then
+			return -1
+		end
+		local kv, w = nil, nil
+		if tr.type == ttype then
+			kv, w = makeKeyValue(tr, value)
+		end
+		if kv == nil then
+			printError("Animation." .. fn .. ": track " .. i .. " has another type")
+			return -1
+		end
+		local ret = insertKey(tr, time, kv, 1, w)
+		tr.lenL = nil
+		bump(self)
+		return ret
+	end
+end
+Animation.position_track_insert_key = typedInsert(TYPE_POSITION_3D, "position_track_insert_key")
+Animation.rotation_track_insert_key = typedInsert(TYPE_ROTATION_3D, "rotation_track_insert_key")
+Animation.scale_track_insert_key = typedInsert(TYPE_SCALE_3D, "scale_track_insert_key")
+Animation.blend_shape_track_insert_key = typedInsert(TYPE_BLEND_SHAPE, "blend_shape_track_insert_key")
 
 function Animation.track_remove_key(self, i: number, k: number)
 	local tr = getTrack(self, i, "track_remove_key")
 	local ki = keyIndex(tr, k, "track_remove_key")
 	if ki then
-		table.remove(tr.t, ki)
-		table.remove(tr.tr, ki)
-		table.remove(tr.v, ki)
-		tr.n -= 1
-		tr.isInt = nil
+		removeKey(tr, ki)
+		tr.isInt, tr.lenL = nil, nil
 		bump(self)
 	end
 end
@@ -1191,12 +1352,45 @@ function Animation.get_marker_names(self)
 	return out
 end
 
+local function swapTracks(self, a: number, b: number)
+	local tracks = self._tracks
+	if a >= 0 and b >= 0 and a < #tracks and b < #tracks then
+		tracks[a + 1], tracks[b + 1] = tracks[b + 1], tracks[a + 1]
+	end
+	bump(self)
+end
+
+function Animation.track_move_up(self, i: number)
+	swapTracks(self, i, i + 1)
+end
+
+function Animation.track_move_down(self, i: number)
+	swapTracks(self, i, i - 1)
+end
+
+function Animation.track_swap(self, i: number, other: number)
+	if getTrack(self, i, "track_swap") and getTrack(self, other, "track_swap") and i ~= other then
+		swapTracks(self, i, other)
+	end
+end
+
+function Animation.track_move_to(self, i: number, to: number)
+	local tracks = self._tracks
+	if not getTrack(self, i, "track_move_to") then
+		return
+	elseif to < 0 or to > #tracks then
+		printError("Animation.track_move_to: index " .. to .. " out of range")
+	elseif i ~= to and i ~= to - 1 then
+		local tr = table.remove(tracks, i + 1)
+		table.insert(tracks, if to > i then to else to + 1, tr)
+		bump(self)
+	end
+end
+
 function Animation.copy_track(self, i: number, to)
 	local tr = getTrack(self, i, "copy_track")
 	if tr and to then
-		local c = table.clone(tr)
-		c.t, c.tr, c.v, c.subs = table.clone(tr.t), table.clone(tr.tr), table.clone(tr.v), table.clone(tr.subs)
-		table.insert(to._tracks, c)
+		table.insert(to._tracks, copyTrack(tr))
 		checkCaptureIncluded(to)
 		bump(to)
 	end
@@ -1419,9 +1613,16 @@ end
 ---------------------------------------------------------------------------------------------
 -- interpolation (Animation::_interpolate<T>)
 ---------------------------------------------------------------------------------------------
--- returns value, ok
-local function trackInterpolate(anim, tr, time: number, interp: number, backward: boolean)
-	local times, values, n = tr.t, tr.v, tr.n
+local function pingpongKey(i: number, len: number): number
+	return roundHalfAway(f32(pingpong(f32(i + 0.5), len)) - 0.5)
+end
+
+-- Where a time falls among the keys of a track: the place of the key before it, the place of the
+-- one after it (nil when the first is the whole answer), how far between the two, and for cubic
+-- interpolation the places of the keys around them and the times of those three relative to the
+-- first. Places count from 1. Nothing for a track without keys.
+local function search(anim, tr, time: number, interp: number, backward: boolean): (number?, number?, number, number, number, number, number, number)
+	local times, n = tr.t, tr.n
 	local length = anim.length
 	-- number of keys up to the animation's length (cached per track)
 	local len = tr.lenN
@@ -1430,9 +1631,9 @@ local function trackInterpolate(anim, tr, time: number, interp: number, backward
 		tr.lenN, tr.lenL, tr.lenK = len, length, n
 	end
 	if len <= 0 then
-		return nil, false
+		return nil, nil, 0, 0, 0, 0, 0, 0
 	elseif len == 1 then
-		return values[1], true
+		return 1, nil, 0, 0, 0, 0, 0, 0
 	end
 	local idx = findKey(times, n, time, backward, false, length)
 	local maxi = len - 1
@@ -1496,15 +1697,12 @@ local function trackInterpolate(anim, tr, time: number, interp: number, backward
 		if isStartEdge then
 			idx = backward and len or -1
 		end
-		local function pp(i)
-			return roundHalfAway(f32(pingpong(f32(i + 0.5), len)) - 0.5)
-		end
-		nxt = pp(idx + (backward and -1 or 1))
+		nxt = pingpongKey(idx + (backward and -1 or 1), len)
 		if useCubic then
-			pre = pp(idx + (backward and 1 or -1))
-			post = pp(idx + (backward and -2 or 2))
+			pre = pingpongKey(idx + (backward and 1 or -1), len)
+			post = pingpongKey(idx + (backward and -2 or 2), len)
 		end
-		idx = pp(idx)
+		idx = pingpongKey(idx, len)
 		if isStartEdge then
 			if not backward then
 				local endtime = times[idx + 1]
@@ -1550,57 +1748,116 @@ local function trackInterpolate(anim, tr, time: number, interp: number, backward
 		c = f32(from / delta)
 	end
 	local trn = tr.tr[idx + 1]
-	if trn == 0 then
-		return values[idx + 1], true
+	if trn == 0 or interp == INTERP_NEAREST then
+		return idx + 1, nil, 0, 0, 0, 0, 0, 0
 	end
 	if trn ~= 1 then
 		c = f32(ease(c, trn))
 	end
-	if interp == INTERP_NEAREST then
-		return values[idx + 1], true
-	elseif interp == INTERP_LINEAR then
-		return interpolateVariant(values[idx + 1], values[nxt + 1], c, trackIsInt(tr)), true
-	elseif interp == INTERP_LINEAR_ANGLE then
-		local a, b = values[idx + 1], values[nxt + 1]
-		if type(a) == "number" and type(b) == "number" then
+	if not useCubic then
+		return idx + 1, nxt + 1, c, 0, 0, 0, 0, 0
+	end
+	local preT, toT, postT
+	local tIdx = times[idx + 1]
+	if not loopWrap or lm == LOOP_NONE then
+		preT = times[pre + 1] - tIdx
+		toT = times[nxt + 1] - tIdx
+		postT = times[post + 1] - tIdx
+	elseif lm == LOOP_LINEAR then
+		preT = pre > idx and -length + times[pre + 1] - tIdx or times[pre + 1] - tIdx
+		toT = nxt < idx and length + times[nxt + 1] - tIdx or times[nxt + 1] - tIdx
+		postT = (nxt < idx or post <= idx) and length + times[post + 1] - tIdx or times[post + 1] - tIdx
+	else
+		preT = times[pre + 1] - tIdx
+		toT = times[nxt + 1] - tIdx
+		postT = times[post + 1] - tIdx
+		if (pre > idx and idx == nxt and post < nxt) or (pre < idx and idx == nxt and post > nxt) then
+			preT = tIdx - times[pre + 1]
+		elseif pre == idx then
+			preT = idx < nxt and -tIdx * 2 or (length - tIdx) * 2
+		end
+		if idx == nxt then
+			toT = pre < idx and (length - tIdx) * 2 or -tIdx * 2
+			postT = times[nxt + 1] - times[post + 1] + toT
+		elseif nxt == post then
+			postT = idx < nxt and (length - times[nxt + 1]) * 2 + toT or -times[nxt + 1] * 2 + toT
+		end
+	end
+	return idx + 1, nxt + 1, c, pre + 1, post + 1, f32(preT), f32(toT), f32(postT)
+end
+
+-- The last answer for a track with a shared list of times.
+local memo: any = { times = nil }
+
+local function locate(anim, tr, time: number, interp: number, backward: boolean)
+	local times, n = tr.t, tr.n
+	local length = anim.length
+	if tr.shared then
+		-- The tracks of a skeleton mostly come one after the other with the same times.
+		local m = memo
+		if m.times == times and m.time == time and m.interp == interp and m.wrap == tr.loop_wrap and m.backward == backward
+			and m.length == length and m.loop == anim.loop_mode then
+			return m.i, m.j, m.c, m.pre, m.post, m.preT, m.toT, m.postT
+		end
+		m.times, m.time, m.interp, m.wrap, m.backward = times, time, interp, tr.loop_wrap, backward
+		m.length, m.loop = length, anim.loop_mode
+		m.i, m.j, m.c, m.pre, m.post, m.preT, m.toT, m.postT = search(anim, tr, time, interp, backward)
+		return m.i, m.j, m.c, m.pre, m.post, m.preT, m.toT, m.postT
+	end
+	return search(anim, tr, time, interp, backward)
+end
+
+-- The value of a track at a time, and whether it has one.
+local function trackInterpolate(anim, tr, time: number, interp: number, backward: boolean)
+	local i, j, c, pre, post, preT, toT, postT = locate(anim, tr, time, interp, backward)
+	if not i then
+		return nil, false
+	end
+	local values = tr.v
+	local a = values[i]
+	if not j then
+		return a, true
+	end
+	local b = values[j]
+	if type(a) == "vector" and pre == 0 and type(b) == "vector" then
+		return a + (b - a) * c, true
+	end
+	local isInt = trackIsInt(tr)
+	local angles = (interp == INTERP_LINEAR_ANGLE or interp == INTERP_CUBIC_ANGLE) and type(a) == "number" and type(b) == "number"
+	if pre == 0 then
+		if angles then
 			return f32(fposmod(f32(lerpAngle(f32(a), f32(b), c)), f32(TAU))), true
 		end
-		return interpolateVariant(a, b, c, trackIsInt(tr)), true
-	elseif interp == INTERP_CUBIC or interp == INTERP_CUBIC_ANGLE then
-		local preT, toT, postT
-		local tIdx = times[idx + 1]
-		if not loopWrap or lm == LOOP_NONE then
-			preT = times[pre + 1] - tIdx
-			toT = times[nxt + 1] - tIdx
-			postT = times[post + 1] - tIdx
-		elseif lm == LOOP_LINEAR then
-			preT = pre > idx and -length + times[pre + 1] - tIdx or times[pre + 1] - tIdx
-			toT = nxt < idx and length + times[nxt + 1] - tIdx or times[nxt + 1] - tIdx
-			postT = (nxt < idx or post <= idx) and length + times[post + 1] - tIdx or times[post + 1] - tIdx
-		else
-			preT = times[pre + 1] - tIdx
-			toT = times[nxt + 1] - tIdx
-			postT = times[post + 1] - tIdx
-			if (pre > idx and idx == nxt and post < nxt) or (pre < idx and idx == nxt and post > nxt) then
-				preT = tIdx - times[pre + 1]
-			elseif pre == idx then
-				preT = idx < nxt and -tIdx * 2 or (length - tIdx) * 2
-			end
-			if idx == nxt then
-				toT = pre < idx and (length - tIdx) * 2 or -tIdx * 2
-				postT = times[nxt + 1] - times[post + 1] + toT
-			elseif nxt == post then
-				postT = idx < nxt and (length - times[nxt + 1]) * 2 + toT or -times[nxt + 1] * 2 + toT
-			end
-		end
-		preT, toT, postT = f32(preT), f32(toT), f32(postT)
-		local pa, a, b, pb = values[pre + 1], values[idx + 1], values[nxt + 1], values[post + 1]
-		if interp == INTERP_CUBIC_ANGLE and type(a) == "number" and type(b) == "number" and type(pa) == "number" and type(pb) == "number" then
-			return f32(fposmod(f32(cubicAngleInTime(a, b, pa, pb, c, toT, preT, postT)), f32(TAU))), true
-		end
-		return cubicVariant(pa, a, b, pb, c, preT, toT, postT, trackIsInt(tr)), true
+		return interpolateVariant(a, b, c, isInt), true
 	end
-	return values[idx + 1], true
+	local pa, pb = values[pre], values[post]
+	if angles and type(pa) == "number" and type(pb) == "number" then
+		return f32(fposmod(f32(cubicAngleInTime(a, b, pa, pb, c, toT, preT, postT)), f32(TAU))), true
+	end
+	return cubicVariant(pa, a, b, pb, c, preT, toT, postT, isInt), true
+end
+
+local function rotationKey(tr, ki: number)
+	local v = tr.v[ki]
+	return Quaternion.new(v.x, v.y, v.z, tr.w[ki])
+end
+
+-- The rotation of a rotation track at a time: x, y and z as a vector, and w. Nothing without keys.
+local function rotationInterpolate(anim, tr, time: number, backward: boolean)
+	local i, j, c, pre, post, preT, toT, postT = locate(anim, tr, time, tr.interp, backward)
+	if not i then
+		return nil, 0
+	end
+	local v, w = tr.v[i], tr.w[i]
+	if not j then
+		return v, w
+	elseif pre == 0 then
+		return Blend.slerp(v, w, tr.v[j], tr.w[j], c)
+	end
+	local q = Quaternion.spherical_cubic_interpolate_in_time(
+		rotationKey(tr, i), rotationKey(tr, j), rotationKey(tr, pre), rotationKey(tr, post), c, toT, preT, postT
+	)
+	return vcreate(q.x, q.y, q.z), q.w
 end
 
 -- Animation::value_track_interpolate
@@ -1620,6 +1877,35 @@ function Animation.value_track_interpolate(self, i: number, time: number, backwa
 	end
 	return valueTrackInterpolate(self, tr, time, backward == true)
 end
+
+-- <type>_track_interpolate
+local function typedInterpolate(ttype: number, fn: string, none)
+	return function(self, i: number, time: number, backward: boolean?)
+		local tr = getTrack(self, i, fn)
+		if not tr then
+			return none
+		end
+		if tr.type == ttype and tr.n > 0 then
+			if tr.w then
+				local v, w = rotationInterpolate(self, tr, time, backward == true)
+				if v then
+					return Quaternion.new(v.x, v.y, v.z, w)
+				end
+			else
+				local v, ok = trackInterpolate(self, tr, time, tr.interp, backward == true)
+				if ok then
+					return v
+				end
+			end
+		end
+		printError("Animation." .. fn .. ": track '" .. tr.path .. "' is unavailable.")
+		return none
+	end
+end
+Animation.position_track_interpolate = typedInterpolate(TYPE_POSITION_3D, "position_track_interpolate", vector.zero)
+Animation.rotation_track_interpolate = typedInterpolate(TYPE_ROTATION_3D, "rotation_track_interpolate", Quaternion.new(0, 0, 0, 1))
+Animation.scale_track_interpolate = typedInterpolate(TYPE_SCALE_3D, "scale_track_interpolate", vector.one)
+Animation.blend_shape_track_interpolate = typedInterpolate(TYPE_BLEND_SHAPE, "blend_shape_track_interpolate", 0)
 
 Animation._findKey = trackFindKey
 Animation._keyIndicesInRange = keyIndicesInRange
@@ -1809,6 +2095,8 @@ AnimationMixer._setVer = 0
 AnimationMixer._setPass = 0
 AnimationMixer._depth = 0
 AnimationMixer._pdepth = 0
+AnimationMixer._merged = nil -- the last answer of applyList for several animations
+AnimationMixer._root_motion = nil -- what the get_root_motion_* methods return, while there is any
 
 function AnimationMixer.__init(self)
 	self._libs = {} -- sorted list of {name, library}
@@ -1898,6 +2186,16 @@ function AnimationMixer.set_reset_on_save_enabled(self, v)
 end
 function AnimationMixer.is_root_motion_local(self): boolean
 	return self.root_motion_local
+end
+
+for name, none in {
+	position = vector.zero, rotation = Quaternion.IDENTITY, scale = vector.zero,
+	position_accumulator = vector.zero, rotation_accumulator = Quaternion.IDENTITY, scale_accumulator = vector.one,
+} do
+	AnimationMixer["get_root_motion_" .. name] = function(self)
+		local motion = self._root_motion
+		return if motion then motion[name] else none
+	end
 end
 
 ---- data lists -----------------------------------------------------------------------------
@@ -2153,6 +2451,8 @@ function clearCaches(self)
 	self._bindings = {}
 	self._cacheValid = false
 	self._cacheGen += 1
+	self._merged = nil
+	self._root_motion = nil
 	emit(self, "caches_cleared")
 end
 AnimationMixer._clear_caches = clearCaches
@@ -2161,24 +2461,39 @@ function AnimationMixer.clear_caches(self)
 	clearCaches(self)
 end
 
--- global insertion order of track caches (Godot: sorted animations, track order)
+-- Which parts of a transform a track moves, as bits.
+local PART = { [TYPE_POSITION_3D] = 1, [TYPE_ROTATION_3D] = 2, [TYPE_SCALE_3D] = 4 }
+
+-- global insertion order of track caches (Godot: sorted animations, track order); `_leads` has
+-- the type of the first track of each, and `_uses` the parts of a transform that any animation
+-- moves
 local function cacheOrder(self)
 	local order = self._order
-	if order == nil or self._orderVer ~= self._setVer then
+	local set = self._set
+	local ver = self._setVer
+	for _, ad in set do
+		ver += ad.animation._ver
+	end
+	if order == nil or self._orderVer ~= ver then
+		local uses, leads = {}, {}
 		order = {}
 		local k = 0
-		local set = self._set
 		for _, name in sortedNames(self) do
 			for _, tr in set[name].animation._tracks do
 				local th = tr.thash
 				if order[th] == nil then
 					k += 1
 					order[th] = k
+					leads[th] = tr.type
+				end
+				local part = PART[tr.type]
+				if part then
+					uses[th] = bit32.bor(uses[th] or 0, part)
 				end
 			end
 		end
-		self._order = order
-		self._orderVer = self._setVer
+		self._order, self._uses, self._leads = order, uses, leads
+		self._orderVer = ver
 	end
 	return order
 end
@@ -2233,14 +2548,14 @@ local function resolveTarget(root, tr)
 	return node, res, left
 end
 
-local function findResetInit(self, tr)
+local function findResetInit(self, tr, ttype: number?)
 	local ad = self._set.RESET
 	if ad == nil then
 		return nil, nil
 	end
 	local reset = ad.animation
 	for _, rt in reset._tracks do
-		if rt.path == tr.path and rt.type == tr.type then
+		if rt.path == tr.path and rt.type == (ttype or tr.type) then
 			if rt.n > 0 then
 				return rt.v[1], rt
 			end
@@ -2261,6 +2576,63 @@ local function usesAngle(self, thash)
 	return false
 end
 
+-- What the position, rotation and scale tracks of one path move together: a bone, or a Node3D.
+-- `loc`, `rot` with `w`, and `scale` add up what the playing animations make of it, starting
+-- from the bone's rest or the RESET animation; `fresh` has the parts nothing is added to yet.
+local function createTransformCache(self, node, animName: string, tr)
+	if not node._is_node3d then
+		printError("AnimationMixer: '" .. animName .. "', transform track does not point to Node3D:  '" .. tr.path .. "'.")
+		return nil
+	end
+	local loc, rot, w, scale = vector.zero, vector.zero, 1, vector.one
+	local bone, isBone = nil, node._is_skeleton3d and #tr.subs == 1
+	if isBone then
+		local index = node:find_bone(tr.subs[1])
+		if index >= 0 then
+			bone = index + 1
+			local rest = node:get_bone_rest(index)
+			local q = Types.Basis.get_rotation_quaternion(rest.basis)
+			loc, rot, w, scale = rest.origin, vcreate(q.x, q.y, q.z), q.w, Types.Basis.get_scale(rest.basis)
+		end
+	end
+	if not bone then
+		-- (As in Godot, only for the first of a path's tracks.)
+		local lead = self._leads[tr.thash]
+		local v, rt = findResetInit(self, tr, lead)
+		if v then
+			if lead == TYPE_POSITION_3D then
+				loc = v
+			elseif lead == TYPE_ROTATION_3D then
+				rot, w = v, rt.w[1]
+			else
+				scale = v
+			end
+		end
+	end
+	return {
+		kind = TYPE_POSITION_3D, obj = node, total = 0, isBone = isBone, bone = bone, uses = self._uses[tr.thash], isRoot = false,
+		initLoc = loc, initRot = rot, initW = w, initScale = scale,
+		loc = loc, rot = rot, w = w, scale = scale, fresh = 7,
+	}
+end
+
+local function createShapeCache(self, node, animName: string, tr)
+	local find = node.find_blend_shape_by_name
+	local index = -1
+	if #tr.subs ~= 1 then
+		printError("AnimationMixer: '" .. animName .. "', blend shape track does not contain a blend shape subname:  '" .. tr.path .. "'.")
+		return nil
+	elseif type(find) == "function" then
+		index = find(node, tr.subs[1])
+	end
+	if index < 0 then
+		printError("AnimationMixer: '" .. animName .. "', blend shape track points to a non-existing name:  '" .. tr.path .. "'.")
+		return nil
+	end
+	local init = findResetInit(self, tr) or 0
+	return { kind = TYPE_BLEND_SHAPE, obj = node, total = 0, shape = index, init = init, value = init }
+end
+
 local function createCache(self, root, anim, animName, tr)
 	local ttype = tr.type
 	if ttype == TYPE_VALUE then
@@ -2271,7 +2643,7 @@ local function createCache(self, root, anim, animName, tr)
 			)
 			return nil
 		end
-	elseif ttype ~= TYPE_METHOD and ttype ~= TYPE_AUDIO then
+	elseif ttype == TYPE_BEZIER or ttype == TYPE_ANIMATION then
 		warnOnce("tracktype|" .. ttype, "AnimationMixer: track type " .. ttype .. " is not supported by this runtime (ignored).")
 		return nil
 	end
@@ -2317,10 +2689,16 @@ local function createCache(self, root, anim, animName, tr)
 		}
 	elseif ttype == TYPE_METHOD then
 		c = { kind = TYPE_METHOD, obj = res or node, total = 0 }
+	elseif PART[ttype] then
+		c = createTransformCache(self, node, animName, tr)
+	elseif ttype == TYPE_BLEND_SHAPE then
+		c = createShapeCache(self, node, animName, tr)
 	else
 		c = { kind = TYPE_AUDIO, obj = node, total = 0, streams = {} }
 	end
-	c.thash = tr.thash
+	if c then
+		c.thash = tr.thash
+	end
 	return c
 end
 
@@ -2344,6 +2722,7 @@ local function getBinding(self, ad)
 	end
 	local tcache = self._tcache
 	local tracks = anim._tracks
+	local order = cacheOrder(self)
 	local caches = table.create(#tracks)
 	local uniq = {}
 	local seen = {}
@@ -2360,6 +2739,8 @@ local function getBinding(self, ad)
 			if c then
 				tcache[th] = c
 			end
+		elseif ctype == TYPE_POSITION_3D then
+			c.uses = self._uses[th]
 		end
 		caches[i] = c or false
 		if c and tr.enabled and not seen[c] then
@@ -2368,7 +2749,6 @@ local function getBinding(self, ad)
 		end
 	end
 	if #uniq > 1 then
-		local order = cacheOrder(self)
 		table.sort(uniq, function(a, b)
 			return (order[a.thash] or 0) < (order[b.thash] or 0)
 		end)
@@ -2432,8 +2812,9 @@ end
 
 -- t.value = blend(t.value, value - init, blend) for blendable types
 local function blendInto(c, value, blend)
-	if c.first and blend == 1 then
+	if c.first and blend == 1 and getmetatable(value) ~= Types.Basis then
 		-- init + (value - init) * 1: exact for the zero init, identical within float error otherwise
+		-- (but not for a Basis, of which Godot adds init⁻¹ * value to init)
 		c.first = false
 		c.value = value
 		return
@@ -2451,7 +2832,174 @@ local function blendInto(c, value, blend)
 	elseif getmetatable(a) == Rect2 and getmetatable(b) == Rect2 and getmetatable(init) == Rect2 then
 		c.value = Rect2.raw(a.position + (b.position - init.position) * blend, a.size + (b.size - init.size) * blend)
 	else
-		c.value = value
+		local mt = getmetatable(a)
+		local f = Blend.blend[mt]
+		if f and getmetatable(b) == mt and getmetatable(init) == mt then
+			c.value = f(a, Blend.difference[mt](b, init), blend)
+		else
+			c.value = value
+		end
+	end
+end
+
+-- AnimationMixer::post_process_key_value: what a script makes of a value about to be blended
+local function postProcess(self, anim, i: number, value, c)
+	return self:_post_process_key_value(anim, i, value, Object.get_instance_id(c.obj), if c.bone then c.bone - 1 elseif c.shape then c.shape else -1)
+end
+
+-- A key value of a transform track at a time: a vector, and w for a rotation.
+local function transformAt(self, anim, i: number, tr, c, time: number)
+	local v, w
+	if tr.w then
+		v, w = rotationInterpolate(anim, tr, time, false)
+	else
+		v = trackInterpolate(anim, tr, time, tr.interp, false)
+	end
+	if v and self._post_process_key_value then
+		if w then
+			local q = postProcess(self, anim, i - 1, Quaternion.new(v.x, v.y, v.z, w), c)
+			return vcreate(q.x, q.y, q.z), q.w
+		end
+		return postProcess(self, anim, i - 1, v, c), nil
+	end
+	if v and c.bone and tr.type == TYPE_POSITION_3D then
+		v *= c.obj.motion_scale
+	end
+	return v, w
+end
+
+-- c.rot turned by the part `blend` of the turn from the initial rotation to (v, w)
+local function blendRotation(c, v, w: number, blend: number)
+	local iv, iw = c.initRot, c.initW
+	if bit32.btest(c.fresh, 2) and blend == 1 and abs(vector.dot(v, v) + w * w - 1) < 0.001 then
+		if vector.dot(iv, v) + iw * w < 0 then
+			v, w = -v, -w
+		end
+	else
+		v, w = Blend.multiply(-iv, iw, v, w)
+		v, w = Blend.slerpFromIdentity(v, w, blend)
+		v, w = Blend.multiply(c.rot, c.w, v, w)
+	end
+	local k = 1 / math.sqrt(vector.dot(v, v) + w * w)
+	c.rot, c.w = v * k, w * k
+end
+
+-- Root motion ---------------------------------------------------------------------------------
+-- What the track that `root_motion_track` names does to its node in a frame: kept for the
+-- get_root_motion_* methods in place of moving the node.
+
+local function table4(v, w)
+	return Quaternion.new(v.x, v.y, v.z, w)
+end
+
+-- Adds the motion of one stretch of time. False for a track without keys.
+local function rootStretch(self, it, i: number, tr, c, blend: number, from: number, to: number, turn): boolean
+	local anim = it.ad.animation
+	local motion = self._motion
+	local a, aw = transformAt(self, anim, i, tr, c, from)
+	if not a then
+		return false
+	end
+	local b, bw = transformAt(self, anim, i, tr, c, to)
+	if aw then
+		local q = Quaternion.inverse(table4(a, aw)) * table4(b, bw)
+		motion.rotation = Quaternion.normalized(motion.rotation * Quaternion.slerp(Quaternion.IDENTITY, q, blend))
+	elseif tr.type == TYPE_SCALE_3D then
+		motion.scale += (b - a) * blend
+	else
+		local d = b - a
+		if turn then
+			local v, w = transformAt(self, anim, turn, anim._tracks[turn], c, to)
+			if v then
+				d = Quaternion.inverse(table4(v, w)) * d
+			end
+		end
+		motion.position += d * blend
+	end
+	return true
+end
+
+local function rootMotion(self, it, i: number, tr, c, blend: number): boolean
+	local anim = it.ad.animation
+	local time, start, end_ = it.time, it.start, it.finish
+	local backward = signbit(it.delta)
+	local from = time - it.delta
+	if (not backward and isLessApprox(from, start)) or (backward and isGreaterApprox(from, end_)) then
+		if anim.loop_mode == LOOP_NONE then
+			from = backward and end_ or start
+		elseif anim.loop_mode == LOOP_LINEAR then
+			from = fposmod(from - start, end_ - start) + start
+		else
+			from = pingpong(from - start, end_ - start) + start
+		end
+	end
+	local turn = nil
+	if self.root_motion_local and tr.type == TYPE_POSITION_3D then
+		local found = Animation.find_track(anim, tr.path, TYPE_ROTATION_3D)
+		turn = if found >= 0 then found + 1 else nil
+	end
+	if not backward and isGreaterApprox(from, time) then
+		if not rootStretch(self, it, i, tr, c, blend, from, end_, turn) then
+			return false
+		end
+		from = start
+	elseif backward and isLessApprox(from, time) then
+		if not rootStretch(self, it, i, tr, c, blend, from, start, turn) then
+			return false
+		end
+		from = end_
+	end
+	return rootStretch(self, it, i, tr, c, blend, from, time, turn)
+end
+
+-- Adds a transform track's part to its cache.
+local function blendTransform(self, it, i: number, tr, c, blend: number)
+	local rootPath = self.root_motion_track
+	c.isRoot = rootPath ~= "" and tostring(rootPath) == tr.path
+	if c.isRoot and (not it.seeked or it.external) and not rootMotion(self, it, i, tr, c, blend) then
+		return
+	end
+	local v, w = transformAt(self, it.ad.animation, i, tr, c, it.time)
+	if not v then
+		return
+	end
+	local ttype = tr.type
+	local part = PART[ttype]
+	local fresh = bit32.btest(c.fresh, part) and blend == 1
+	if w then
+		blendRotation(c, v, w, blend)
+	elseif ttype == TYPE_POSITION_3D then
+		c.loc = if fresh then v else c.loc + (v - c.initLoc) * blend
+	else
+		c.scale = if fresh then v else c.scale + (v - c.initScale) * blend
+	end
+	c.fresh = bit32.band(c.fresh, 7 - part)
+end
+
+local function applyTransform(self, c)
+	local node = c.obj
+	if c.isRoot then
+		local motion = self._motion
+		self._root_motion = {
+			position = motion.position, rotation = motion.rotation, scale = motion.scale - vector.one,
+			position_accumulator = c.loc, rotation_accumulator = table4(c.rot, c.w), scale_accumulator = c.scale,
+		}
+	elseif not freed(node) then
+		local uses = c.uses
+		if c.bone then
+			node:_pose_bone(c.bone, if bit32.btest(uses, 1) then c.loc else nil, if bit32.btest(uses, 2) then c.rot else nil, c.w,
+				if bit32.btest(uses, 4) then c.scale else nil)
+		elseif not c.isBone then
+			if bit32.btest(uses, 1) then
+				node:set_position(c.loc)
+			end
+			if bit32.btest(uses, 2) then
+				node:set_rotation(Quaternion.get_euler(table4(c.rot, c.w)))
+			end
+			if bit32.btest(uses, 4) then
+				node:set_scale(c.scale)
+			end
+		end
 	end
 end
 
@@ -2538,7 +3086,7 @@ local function blendProcess(self, it, pDelta, updateOnly)
 	local gen = self._cacheGen
 	local anim = it.ad.animation
 	local time, delta, seeked, external, loopedFlag = it.time, it.delta, it.seeked, it.external, it.looped
-	local weight = 1
+	local weight = it.weight
 	local tracks = anim._tracks
 	local caches = it.b.caches
 	local ok = true
@@ -2581,6 +3129,9 @@ local function blendProcess(self, it, pDelta, updateOnly)
 				c.cont = true
 				if c.interpolatable then
 					local value = valueTrackInterpolate(anim, tr, time, isDiscrete and forceCont and backward or false)
+					if self._post_process_key_value then
+						value = postProcess(self, anim, i - 1, value, c)
+					end
 					if value == nil then
 						continue
 					end
@@ -2634,6 +3185,20 @@ local function blendProcess(self, it, pDelta, updateOnly)
 						break
 					end
 					gen = self._cacheGen
+				end
+			end
+		elseif c.uses then
+			if not isZeroApprox(blend) then
+				blendTransform(self, it, i, tr, c, blend)
+			end
+		elseif ttype == TYPE_BLEND_SHAPE then
+			if not isZeroApprox(blend) then
+				local value = trackInterpolate(anim, tr, time, tr.interp, false)
+				if value and self._post_process_key_value then
+					value = postProcess(self, anim, i - 1, value, c)
+				end
+				if value then
+					c.value = f32(c.value + (value - c.init) * blend)
 				end
 			end
 		elseif ttype == TYPE_METHOD then
@@ -2748,12 +3313,32 @@ local function blendProcess(self, it, pDelta, updateOnly)
 	return ok
 end
 
--- caches touched by the instances list[1..n], in Godot's track_cache order
+-- caches touched by the instances list[1..n], in Godot's track_cache order; for a deterministic
+-- player the caches of all its animations
 local function applyList(self, list, n)
-	if n == 1 then
+	local all = self.deterministic
+	if n == 1 and not all then
 		return list[1].b.uniq
 	end
+	-- The same animations are mostly blended for many frames.
+	local merged = self._merged
+	if merged and not all and #merged.of == n then
+		local same = true
+		for i = 1, n do
+			same = same and merged.of[i] == (list[i].b or false)
+		end
+		if same then
+			return merged.caches
+		end
+	end
 	local out, seen = {}, {}
+	if all then
+		n, list = 0, {}
+		for _, ad in self._set do
+			n += 1
+			list[n] = { b = getBinding(self, ad) }
+		end
+	end
 	for i = 1, n do
 		local b = list[i].b
 		if b then
@@ -2769,6 +3354,13 @@ local function applyList(self, list, n)
 	table.sort(out, function(a, b)
 		return (order[a.thash] or 0) < (order[b.thash] or 0)
 	end)
+	if not all then
+		local of = {}
+		for i = 1, n do
+			of[i] = list[i].b or false
+		end
+		self._merged = { of = of, caches = out }
+	end
 	return out
 end
 
@@ -2795,6 +3387,12 @@ local function blendApply(self, uniq)
 				c.isInit = not c.cont
 			end
 			applyValue(c, castFromBlendwise(c.value, c.initKind))
+		elseif kind == TYPE_POSITION_3D then
+			applyTransform(self, c)
+		elseif kind == TYPE_BLEND_SHAPE then
+			if not freed(c.obj) then
+				c.obj:set_blend_shape_value(c.shape, c.value)
+			end
 		elseif kind == TYPE_AUDIO then
 			local node = c.obj
 			for anim, info in c.streams do
@@ -2850,6 +3448,11 @@ local function blendInit(b)
 			c.first = true
 			c.cont = false
 			c.disc = false
+		elseif kind == TYPE_POSITION_3D then
+			c.loc, c.rot, c.w, c.scale = c.initLoc, c.initRot, c.initW, c.initScale
+			c.fresh = 7
+		elseif kind == TYPE_BLEND_SHAPE then
+			c.value = c.init
 		elseif kind == TYPE_AUDIO then
 			for _, info in c.streams do
 				info.volume = 0
@@ -2906,6 +3509,8 @@ function AnimationPlayer.__init(self)
 		internal_seeked = false,
 		started = false,
 	}
+	-- Animations being faded out: playback data with the time the fade takes and the weight left.
+	self._blends = {}
 	self._queue = {}
 	self._next = {}
 	self._blendTimes = {}
@@ -2929,8 +3534,18 @@ local function pbEnd(pb): number
 	return et
 end
 
--- AnimationPlayer::_process_playback_data (p_is_current = true, weight 1)
-local function processPlaybackData(self, cd, pDelta, seeked, internalSeeked, started)
+-- The weight that the animations being faded out leave for the current one.
+local function currentBlendAmount(self): number
+	local blend = 1
+	for _, b in self._blends do
+		blend -= b.left
+	end
+	return math.max(0, blend)
+end
+
+-- AnimationPlayer::_process_playback_data: moves an animation on, and adds it as an instance to
+-- the ones to blend, in the record `it`
+local function processPlaybackData(self, it, cd, pDelta, weight, seeked, internalSeeked, started, isCurrent)
 	local speed = self.speed_scale * cd.speed_scale
 	local backwards = signbit(speed)
 	local delta = started and 0 or pDelta * speed
@@ -2966,14 +3581,16 @@ local function processPlaybackData(self, cd, pDelta, seeked, internalSeeked, sta
 		nextPos = pingpong(nextPos - start, end_ - start) + start
 	end
 	local prevPos = cd.pos
-	if lm == LOOP_NONE then
+	if isCurrent and lm == LOOP_NONE then
 		if not backwards and isLessOrEqualApprox(prevPos, end_) and isEqualApprox(nextPos, end_) then
 			nextPos = end_
+			weight = 1
 			self._endReached = true
 			self._endNotify = isLessApprox(prevPos, end_)
 		end
 		if backwards and isGreaterOrEqualApprox(prevPos, start) and isEqualApprox(nextPos, start) then
 			nextPos = start
+			weight = 1
 			self._endReached = true
 			self._endNotify = isGreaterApprox(prevPos, start)
 		end
@@ -2988,7 +3605,10 @@ local function processPlaybackData(self, cd, pDelta, seeked, internalSeeked, sta
 	if isZeroApprox(idelta) and backwards then
 		idelta = NEG_ZERO
 	end
-	return time, idelta, start, end_, iseeked, not internalSeeked and not started, looped
+	it.ad, it.time, it.delta, it.seeked, it.external, it.looped =
+		cd.from, time, idelta, iseeked, not internalSeeked and not started, looped
+	it.start, it.finish, it.weight, it.b = start, end_, weight, nil
+	table.insert(self._instances, it)
 end
 
 local blendPostProcess
@@ -3065,7 +3685,7 @@ local function processAnimation(self, delta: number, updateOnly: boolean?)
 	local anim = fromData.animation
 	-- A loop that only changes how its node looks need not evaluate tracks until near view.
 	if not Platform.headless and not updateOnly and not pb.started and not pb.seeked and self._pdepth == 0
-		and pb.start_time < 0 and pb.end_time < 0 then
+		and pb.start_time < 0 and pb.end_time < 0 and #self._blends == 0 then
 		local cm = cullMode(anim)
 		if cm > 0 then
 			local p = self._parent
@@ -3120,7 +3740,7 @@ local function processAnimation(self, delta: number, updateOnly: boolean?)
 	-- Between its keys there is no value to blend. Keep playback time and
 	-- mixer signals in sync, falling through for boundaries, seeks and loops.
 	if not pb.started and not pb.seeked and self._pdepth == 0 and self._cacheValid
-		and pb.start_time < 0 and pb.end_time < 0 and anim.loop_mode == LOOP_LINEAR
+		and pb.start_time < 0 and pb.end_time < 0 and #self._blends == 0 and anim.loop_mode == LOOP_LINEAR
 		and not rawget(self, "deterministic") and rawget(self, "callback_mode_discrete") ~= DISCRETE_FORCE_CONTINUOUS
 		and #anim._tracks == 1 then
 		local tr = anim._tracks[1]
@@ -3157,23 +3777,40 @@ local function processAnimation(self, delta: number, updateOnly: boolean?)
 		pb.seeked = false
 		pb.internal_seeked = false
 	end
-	local time, idelta, _start, _end, iseeked, external, looped = processPlaybackData(self, pb, delta, seeked, internalSeeked, started)
 	-- make_animation_instance: the instance list is shared with processes nested in this one
 	-- (a seek / stop / play from a method key, a setter or a signal handler), which blend
 	-- every listed instance and clear the list when done, exactly like Godot.
 	local depth = self._pdepth + 1
 	self._pdepth = depth
-	local recs = self._recs
-	local it = recs[depth]
-	if it == nil then
-		it = {}
-		recs[depth] = it
+	local recs = self._recs[depth]
+	if recs == nil then
+		recs = { {} }
+		self._recs[depth] = recs
 	end
-	it.ad, it.time, it.delta, it.seeked, it.external, it.looped = fromData, time, idelta, iseeked, external, looped
-	it.b = nil
 	local insts = self._instances
-	local n = #insts + 1
-	insts[n] = it
+	processPlaybackData(self, recs[1], pb, delta, currentBlendAmount(self), seeked, internalSeeked, started, true)
+	local blends = self._blends
+	local fading = #blends
+	if fading > 0 then
+		if self._endReached then
+			self._blends = {}
+			fading = 0
+		else
+			local kept = {}
+			for k, b in blends do
+				b.left = math.max(0, b.left - abs(self.speed_scale * delta) / b.time)
+				if isLessOrEqualApprox(b.left, 0) then
+					b.left = CMP_EPSILON -- (its last frame may still count)
+				else
+					table.insert(kept, b)
+				end
+				recs[k + 1] = recs[k + 1] or {}
+				processPlaybackData(self, recs[k + 1], b, delta, b.left, false, false, false, false)
+			end
+			self._blends = kept
+		end
+	end
+	local n = #insts
 	local list = self._lists[depth]
 	if list == nil then
 		list = {}
@@ -3189,11 +3826,23 @@ local function processAnimation(self, delta: number, updateOnly: boolean?)
 			blendInit(x.b)
 		end
 	end
+	self._root_motion = nil
+	if self.root_motion_track ~= "" then
+		self._motion = { position = vector.zero, rotation = Quaternion.IDENTITY, scale = vector.one }
+	end
 	if any then
+		if self.deterministic then
+			for _, ad in self._set do
+				local b = getBinding(self, ad)
+				if b then
+					blendInit(b)
+				end
+			end
+		end
 		for i = 1, n do
 			local b = list[i].b
 			if b then
-				blendTotals(b, 1)
+				blendTotals(b, list[i].weight)
 			end
 		end
 		local ok = true
@@ -3213,7 +3862,10 @@ local function processAnimation(self, delta: number, updateOnly: boolean?)
 	blendPostProcess(self)
 	emit(self, "mixer_applied")
 	table.clear(insts)
-	it.ad, it.b = nil, nil
+	for k = 1, fading + 1 do
+		local it = recs[k]
+		it.ad, it.b = nil, nil
+	end
 	self._pdepth = depth - 1
 end
 AnimationPlayer._process_animation = processAnimation
@@ -3287,6 +3939,7 @@ local function stopInternal(self, reset: boolean, keepState: boolean)
 	local pb = self._pb
 	local start = pb.from and pbStart(pb) or 0
 	if reset then
+		table.clear(self._blends)
 		if keepState then
 			pb.pos = start
 		else
@@ -3342,7 +3995,12 @@ function AnimationPlayer.play_section(self, name, startTime, endTime, customBlen
 			blendTime = self.playback_default_blend_time
 		end
 		if isGreaterApprox(blendTime, 0) then
-			warnOnce("blendtime", "AnimationPlayer: blend times > 0 are not supported by this runtime (played without cross-fade).")
+			table.insert(self._blends, {
+				from = pb.from, pos = pb.pos, speed_scale = pb.speed_scale, start_time = pb.start_time, end_time = pb.end_time,
+				time = blendTime, left = currentBlendAmount(self),
+			})
+		else
+			table.clear(self._blends)
 		end
 	end
 	-- (_clear_playing_caches: animation-playback tracks are not supported)

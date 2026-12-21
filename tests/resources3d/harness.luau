@@ -20,6 +20,7 @@ local Array = require("../../src/engine/core/Array")
 local Dictionary = require("../../src/engine/core/Dictionary")
 local GD = require("../../src/engine/core/GD")
 local Signal = require("../../src/engine/core/Signal")
+local Variant = require("../../src/engine/core/Variant")
 local T = require("../core/testkit")
 
 local H = { T = T, errors = {} }
@@ -42,6 +43,7 @@ H.loose = LOOSE
 local FIELDS = {
 	Color = { "r", "g", "b", "a" },
 	Quaternion = { "x", "y", "z", "w" },
+	Vector4 = { "x", "y", "z", "w" },
 	AABB = { "position", "size" },
 	Basis = { "x", "y", "z" },
 	Transform2D = { "x", "y", "origin" },
@@ -142,9 +144,32 @@ function H.scenario(name: string)
 	assert(C, `cannot load res://{name}.gd`)
 	local scenario = C.new()
 	scenario.tree = H.tree
-	local ok, message = xpcall(scenario.play, function(e)
-		return tostring(e) .. "\n" .. debug.traceback()
-	end, scenario)
+	local ok, message = true, nil
+	local function run(f, ...)
+		if ok then
+			ok, message = xpcall(f, function(e)
+				return tostring(e) .. "\n" .. debug.traceback()
+			end, ...)
+		end
+	end
+	-- (Where Godot calls the main loop's `_process`: between the physics and the idle half of a
+	-- frame.)
+	local frame = 0
+	local signal = Variant.sig(H.tree, "process_frame")
+	local function step()
+		if frame == 0 then
+			run(scenario.play, scenario)
+		end
+		if scenario.frames > 0 then
+			run(scenario.step, scenario, frame)
+		end
+		frame += 1
+	end
+	signal:connect(step)
+	repeat
+		Main.frame(1 / 60)
+	until frame > scenario.frames
+	signal:disconnect(step)
 	T.ok(ok, `{name} runs to its end: {message}`)
 	local seen = {}
 	for _, key in Dictionary.rawkeys(scenario.out) do

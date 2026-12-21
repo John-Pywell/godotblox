@@ -4,11 +4,23 @@ extends SceneTree
 const STEP := 0.000001
 
 
+var scenario
+var frame := 0
+
+
 # (In the first frame: nodes added before it aren't inside the tree yet.)
 func _process(_delta: float) -> bool:
 	var args := OS.get_cmdline_user_args()
-	var scenario = load("res://%s.gd" % args[0]).new()
-	var text := JSON.stringify(encode(scenario.run(self)), "", true, true)
+	if not scenario:
+		scenario = load("res://%s.gd" % args[0]).new()
+		scenario.tree = self
+		scenario.play()
+	if scenario.frames:
+		scenario.step(frame)
+	if frame < scenario.frames:
+		frame += 1
+		return false
+	var text := JSON.stringify(encode(scenario.out), "", true, true)
 	var file := FileAccess.open(args[1], FileAccess.WRITE)
 	file.store_string(text)
 	file.close()
@@ -39,7 +51,7 @@ func encode(value: Variant) -> Variant:
 			return numbers([value.x, value.y])
 		TYPE_VECTOR3, TYPE_VECTOR3I:
 			return numbers([value.x, value.y, value.z])
-		TYPE_QUATERNION:
+		TYPE_QUATERNION, TYPE_VECTOR4:
 			return numbers([value.x, value.y, value.z, value.w])
 		TYPE_COLOR:
 			return numbers([value.r, value.g, value.b, value.a])

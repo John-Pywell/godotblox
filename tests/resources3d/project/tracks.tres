@@ -1,0 +1,34 @@
+[gd_resource type="Animation" format=3]
+
+[resource]
+resource_name = "stride"
+length = 1.2
+loop_mode = 1
+tracks/0/type = "position_3d"
+tracks/0/imported = true
+tracks/0/enabled = true
+tracks/0/path = NodePath("Body:Hip")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = PackedFloat32Array(0, 1, 0.1, 1, 0, 0.4, 1, -0.2, 1.3, 0.5, 0.9, 1, 0.3, 0.8, -0.1)
+tracks/1/type = "rotation_3d"
+tracks/1/imported = true
+tracks/1/enabled = true
+tracks/1/path = NodePath("Body:Hip")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = PackedFloat32Array(0, 1, 0, 0, 0, 1, 0.4, 1, 0.5, 0.5, -0.5, 0.5, 0.9, 1, 0, -0.7071068, 0, 0.7071068)
+tracks/2/type = "scale_3d"
+tracks/2/imported = true
+tracks/2/enabled = false
+tracks/2/path = NodePath("Body:Hip")
+tracks/2/interp = 2
+tracks/2/loop_wrap = false
+tracks/2/keys = PackedFloat32Array(0, 1, 1, 1, 1, 0.4, 0.5, 2, 1.5, 1, 0.9, 1, 0.5, 0.75, 1)
+tracks/3/type = "blend_shape"
+tracks/3/imported = false
+tracks/3/enabled = true
+tracks/3/path = NodePath("Face:smile")
+tracks/3/interp = 1
+tracks/3/loop_wrap = true
+tracks/3/keys = PackedFloat32Array(0.1, 1, 0, 0.6, 2, 0.8, 1, 1, 0.2)

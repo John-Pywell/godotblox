@@ -338,17 +338,22 @@ servers against one simulated store (`tests/roblox/`).
 ## Known limits
 
 * Nothing draws or simulates 3D yet: the 3D classes hold and compute data (transforms, meshes
-  and their arrays, materials, curves and paths). What they tell a back end is listed at the
-  top of `scene/Node3D.luau`, `scene/MeshInstance3D.luau` and `scene/graphics/Materials.luau`.
-  3D physics, skeletons, lights, cameras that draw and navigation are stubs.
+  and their arrays, materials, curves and paths, skeletons and their poses). What they tell a
+  back end is listed at the top of `scene/Node3D.luau`, `scene/MeshInstance3D.luau`,
+  `scene/Skeleton3D.luau` and `scene/graphics/Materials.luau`. 3D physics, lights, cameras that
+  draw and navigation are stubs.
+* `AnimationPlayer` plays capture tracks as continuous ones and ignores bezier and
+  animation-playback tracks, does not make sounds quieter while their animation fades, and does
+  not read compressed tracks. There is no `AnimationTree`, no `SkeletonIK3D`, and no
+  PhysicalBoneSimulator3D inside each skeleton.
 * The 3D value types are complete for Vector3(i), Basis, Transform3D, Quaternion, AABB and
   Plane; Vector4 has only `abs`, `dot`, `is_equal_approx`, `length`, `length_squared`, `lerp`
   and `normalized`, and Projection only its constructors, `*`, `==` and `str`. A missing method
   of a value type is an error when it is called.
 * `ArrayMesh` surfaces stored in a text scene or resource (`_surfaces`) are not read; those of a
-  model file are, through the model export. A hull
-  made with `create_convex_shape(clean, true)` and the levels of `ImporterMesh.generate_lods`
-  come from other algorithms than Godot's; the module headers say what differs.
+  model file are, through the model export. A hull made with `create_convex_shape(clean, true)`
+  and the levels of `ImporterMesh.generate_lods` come from other algorithms than Godot's; the
+  module headers say what differs.
 * A Vector3 whose `z` is 0 is a Vector2 to anything that sees only the value (an untyped
   `str(v)` prints `(x, y)`); Vector2i, Vector3i and Vector4i are the float types with whole
   components, and `var_to_str` writes them as Vector2, Vector3 and Vector4. A float with no

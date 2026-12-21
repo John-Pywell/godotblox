@@ -309,6 +309,29 @@ function Signal.deferredPending(): number
 	return queueCount
 end
 
+-- What Godot sends to a node's process group (Node::notify_deferred_thread_group): calls that
+-- run right before and right after the nodes are processed, ahead of the message queue.
+local group = {}
+local groupCount = 0
+
+function Signal.deferToGroup(callable)
+	groupCount += 1
+	group[groupCount] = callable
+end
+
+function Signal.flushGroup()
+	local i = 1
+	while i <= groupCount do
+		local c = group[i]
+		group[i] = nil
+		if callableValid(c) then
+			safeCall(invoke, c)
+		end
+		i += 1
+	end
+	groupCount = 0
+end
+
 ---------------------------------------------------------------------------------------------
 -- Signal
 ---------------------------------------------------------------------------------------------

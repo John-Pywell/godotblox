@@ -612,14 +612,21 @@ function Node3D.to_global(self, point)
 	return Transform3D.xform(globalTransform(self), point)
 end
 
--- Sends NOTIFICATION_TRANSFORM_CHANGED to the nodes that asked for it and have moved.
+-- Sends NOTIFICATION_TRANSFORM_CHANGED to the nodes that asked for it and have moved: to the
+-- class (`_transform_notified`), then to the script. As in Godot, one that moves while another
+-- is told has its turn too, and what the last one moves waits for the next flush.
 local function flush()
-	local i = 1
-	while i <= pendingCount do
+	local i, last = 1, false
+	while i <= pendingCount and not last do
 		local node = pending[i]
+		last = i == pendingCount
 		pending[i] = nil
 		node._xform_queued = nil
 		if node._tree and not node._freed then
+			local hook = node._transform_notified
+			if hook then
+				hook(node)
+			end
 			notify(node, Node3D.NOTIFICATION_TRANSFORM_CHANGED)
 			if node._tree and node._notify_xform then
 				globalTransform(node)
@@ -627,7 +634,11 @@ local function flush()
 		end
 		i += 1
 	end
-	pendingCount = 0
+	local left = pendingCount - i + 1
+	for k = 1, left do
+		pending[k], pending[i + k - 1] = pending[i + k - 1], nil
+	end
+	pendingCount = left
 end
 
 ---------------------------------------------------------------------------------------------
@@ -1323,9 +1334,20 @@ end
 ---------------------------------------------------------------------------------------------
 -- frame hooks
 ---------------------------------------------------------------------------------------------
+local function flushTransforms()
+	if remoteCount > 0 then
+		flushRemotes()
+	end
+	if pendingCount > 0 then
+		flush()
+	end
+end
+
+local function attach(tree, _root)
+	tree._flush_transforms = flushTransforms
+end
+
 local function endFrame(_tree, _dt)
-	flushRemotes()
-	flush()
 	updateNotifiers()
 end
 
@@ -1343,5 +1365,6 @@ return {
 	RemoteTransform3D = RemoteTransform3D,
 	VisibleOnScreenNotifier3D = VisibleOnScreenNotifier3D,
 	world = world,
+	attach = attach,
 	endFrame = endFrame,
 }
