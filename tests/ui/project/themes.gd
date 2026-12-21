@@ -172,7 +172,70 @@ func lookups() -> void:
 	say("%s" % v(p.size))
 	p.free()
 
+## A theme a script fills, as a menu does for all it holds: what each write changes in the controls below it.
+func written() -> void:
+	var smooth: FontFile = load("res://smooth.ttf")
+	var pixel: FontFile = load("res://pixel.ttf")
+	var theme := Theme.new()
+	var box := VBoxContainer.new()
+	box.theme = theme
+	var check := CheckBox.new()
+	check.text = "Check"
+	var button := Button.new()
+	button.text = "Button"
+	var label := Label.new()
+	label.text = "Label"
+	var big := Label.new()
+	big.text = "Big"
+	big.theme_type_variation = "Title"
+	for c: Control in [check, button, label, big]:
+		box.add_child(c)
+	add_child(box)
+	await frames(1)
+	var tell := func(what: String) -> void:
+		await frames(2)
+		say("%s: check %s button %s label %s big %s box %s" % [what, v(check.get_combined_minimum_size()), v(button.get_combined_minimum_size()),
+			v(label.get_combined_minimum_size()), v(big.get_combined_minimum_size()), v(box.size)])
+	await tell.call("new")
+	var icon := ImageTexture.create_from_image(Image.create(40, 30, false, Image.FORMAT_RGBA8))
+	theme.set_icon("checked", "CheckBox", icon)
+	await tell.call("icon")
+	say("icon %s %s %s" % [theme.has_icon("checked", "CheckBox"), theme.get_icon("checked", "CheckBox") == icon, check.get_theme_icon("checked") == icon])
+	theme.set_font("font", "Button", pixel)
+	theme.set_font_size("font_size", "Button", 8)
+	await tell.call("font")
+	say("font %s %s" % [button.get_theme_font("font") == pixel, check.get_theme_font("font") == pixel])
+	var padded := StyleBoxFlat.new()
+	padded.set_content_margin_all(9)
+	theme.set_stylebox("normal", "Button", padded)
+	theme.set_stylebox("normal", "CheckBox", StyleBoxEmpty.new())
+	await tell.call("boxes")
+	padded.content_margin_left = 30
+	await tell.call("a wider box")
+	theme.set_constant("separation", "VBoxContainer", 20)
+	theme.set_constant("h_separation", "CheckBox", 50)
+	await tell.call("constants")
+	theme.set_type_variation("Title", "Label")
+	theme.set_font_size("font_size", "Title", 24)
+	theme.set_color("font_color", "Title", Color.RED)
+	await tell.call("variation")
+	say("%s %s" % [color(big.get_theme_color("font_color")), color(label.get_theme_color("font_color"))])
+	theme.default_font = pixel
+	theme.default_font_size = 11
+	say("default %s %d" % [label.get_theme_font("font") == pixel, label.get_theme_font_size("font_size")])
+	await tell.call("default font")
+	theme.set_font("font", "Title", smooth)
+	await tell.call("a font of its own")
+	theme.clear_icon("checked", "CheckBox")
+	theme.clear_stylebox("normal", "Button")
+	theme.clear_font("font", "Button")
+	await tell.call("cleared")
+	theme.clear()
+	await tell.call("empty")
+	box.free()
+
 func run() -> void:
 	resource()
 	defaults()
 	await lookups()
+	await written()
