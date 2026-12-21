@@ -5,3 +5,8 @@ config_version=5
 [application]
 
 config/name="gd2luau tests"
+
+[internationalization]
+
+locale/translations=PackedStringArray("res://text/words.en.translation", "res://text/words.fr.translation", "res://text/missing.de.translation")
+locale/fallback="en"

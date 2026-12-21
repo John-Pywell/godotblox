@@ -1,7 +1,8 @@
 --!nonstrict
 -- Engine singletons that are plain function tables (scripts call them with dot syntax:
 -- `G.OS.has_feature("x")`): Engine, OS, Time, DisplayServer, RenderingServer, ProjectSettings,
--- ClassDB, Performance. Input / InputMap / AudioServer / ResourceLoader live in their own modules.
+-- ClassDB, Performance, TranslationServer. Input / InputMap / AudioServer / ResourceLoader live
+-- in their own modules.
 
 local Class = require("../core/Class")
 local Types = require("../core/Types")
@@ -9,6 +10,8 @@ local Array = require("../core/Array")
 local Dictionary = require("../core/Dictionary")
 local Platform = require("../core/Platform")
 local GD = require("../core/GD")
+local ObjectModule = require("./Object")
+local Threads = require("./Threads")
 
 local vcreate = vector.create
 local G = GD.G
@@ -698,6 +701,19 @@ function ClassDB.get_class_list()
 	return out
 end
 
+-- class_has_integer_constant / class_get_integer_constant: a class's constants and enum
+-- values (the class tables hold them by name).
+function ClassDB.class_has_integer_constant(name: string, constant: string): boolean
+	local c = Class.byName[name]
+	return c ~= nil and type(c[constant]) == "number"
+end
+
+function ClassDB.class_get_integer_constant(name: string, constant: string): number
+	local c = Class.byName[name]
+	local value = c and c[constant]
+	return if type(value) == "number" then value else 0
+end
+
 function ClassDB.class_has_method(name: string, method: string): boolean
 	local c = Class.byName[name]
 	return c ~= nil and type(c[method]) == "function"
@@ -733,7 +749,115 @@ function Performance.get_monitor(which: number): number
 	return 0
 end
 
+---------------------------------------------------------------------------------------------
+-- TranslationServer: the game's text by language, from generated/res/_translations.luau
+-- (tools/gen_translations.py makes it from the project's translation CSV files)
+---------------------------------------------------------------------------------------------
+local TranslationServer = {}
+S.TranslationServer = TranslationServer
+
+-- MainLoop.NOTIFICATION_TRANSLATION_CHANGED, sent to every node when the language changes.
+local NOTIFICATION_TRANSLATION_CHANGED = 2010
+
+local translations -- { fallback, test, locales = { locale = { key = text } } }, read on first use
+local locale -- the language in use, nil until one is asked for or set
+
+local function data()
+	if translations == nil then
+		local loaded = Platform.loadModule and Platform.loadModule("res://_translations")
+		translations = if type(loaded) == "table" then loaded else { fallback = "en", test = "", locales = {} }
+	end
+	return translations
+end
+
+-- "en-GB" -> "en_GB": Godot's spelling of a locale.
+local function standardize(name: string): string
+	return (string.gsub(name, "-", "_"))
+end
+
+-- The language part of a locale: "pt" of "pt_BR".
+local function language(name: string): string
+	return string.match(name, "^[^_]+") or name
+end
+
+local function current(): string
+	if locale == nil then
+		local d = data()
+		locale = standardize(if d.test ~= "" then d.test else (Platform.locale or d.fallback))
+	end
+	return locale
+end
+
+-- The text of `key` in the locale `name`: that locale's, else one of the same language's.
+local function lookup(tables, name: string, key: string)
+	local exact = tables[name]
+	local text = exact and exact[key]
+	if text ~= nil then
+		return text
+	end
+	local wanted = language(name)
+	for other, texts in tables do
+		if other ~= name and language(other) == wanted and texts[key] ~= nil then
+			return texts[key]
+		end
+	end
+	return nil
+end
+
+function TranslationServer.get_locale(): string
+	return current()
+end
+
+function TranslationServer.set_locale(name: string)
+	name = standardize(name)
+	if name == current() then
+		return
+	end
+	locale = name
+	local tree = Engine._tree
+	local root = tree and tree.root
+	if root then
+		root:propagate_notification(NOTIFICATION_TRANSLATION_CHANGED)
+	end
+end
+
+function TranslationServer.get_fallback_locale(): string
+	return data().fallback
+end
+
+-- translate(message, context = ""): the message's text in the language in use, else in the
+-- fallback language, else the message itself.
+function TranslationServer.translate(message, _context)
+	if type(message) ~= "string" or message == "" then
+		return message
+	end
+	local d = data()
+	local name = current()
+	return lookup(d.locales, name, message) or lookup(d.locales, d.fallback, message) or message
+end
+
+function TranslationServer.translate_plural(message, plural, n: number, context)
+	return TranslationServer.translate(if n == 1 then message else plural, context)
+end
+
+function TranslationServer.get_loaded_locales()
+	local names = {}
+	for name in data().locales do
+		table.insert(names, name)
+	end
+	table.sort(names)
+	return Array.from(names)
+end
+
+-- Starts again from the generated data (tests).
+function TranslationServer._reset()
+	translations, locale = nil, nil
+end
+
 function S.install()
+	G.TranslationServer = TranslationServer
+	G.WorkerThreadPool = Threads.WorkerThreadPool
+	ObjectModule.translation.translate = TranslationServer.translate
 	G.Engine = Engine
 	G.OS = OS
 	G.Time = Time

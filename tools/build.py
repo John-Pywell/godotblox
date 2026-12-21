@@ -48,6 +48,7 @@ def main(argv=None) -> int:
     run("gd2luau/gd2luau.py", *where)
     run("tscn2lua.py", *where)
     run("gen_files.py", *where)
+    run("gen_translations.py", *where)
     if godot_api.find_godot() or (godot_api.CACHE / "instances.json").is_file():
         run("gen_natives.py", *where)
     else:

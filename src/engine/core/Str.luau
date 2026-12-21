@@ -987,6 +987,15 @@ function Str.trim_suffix(s: string, suffix: string): string
 	return s
 end
 
+-- repeat(count): the string `count` times over ("repeat" is a Luau keyword: scripts reach
+-- this as Str["repeat"]).
+Str["repeat"] = function(s: string, count: number): string
+	if count <= 0 then
+		return ""
+	end
+	return string.rep(s, count)
+end
+
 function Str.lpad(s: string, minLength: number, character: string?): string
 	local padding = minLength - Str.length(s)
 	if padding > 0 then

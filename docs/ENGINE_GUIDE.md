@@ -285,6 +285,25 @@ Texture2D classes used with `R:texture` provide `_rsrc` (a renderer source, see
 pixels) or `_source(self)`; dynamic textures (animated, atlas) set `_dyn = true` and implement
 `_resolve(self, time) -> baseTexture, offsetX, offsetY`. See scene/Sprite.luau.
 
+### Drawing that is recorded (scene/CanvasDraw.luau)
+
+`_draw_item` runs every frame. A class whose picture changes rarely (a control) records it
+instead: give it `C._draw_native(self)`, which runs at each redraw before the script's
+`_draw`, and call `self:queue_redraw()` in the setters that change the picture. Inside it use
+the recording functions of the module (local coordinates, tint as a `Color`):
+
+```lua
+Draw.rect(x, y, w, h, color)
+Draw.textureRegion(tex, x, y, w, h, sx, sy, sw, sh, color, transpose)
+Draw.ninePatch(tex, x, y, w, h, sx, sy, sw, sh, left, top, right, bottom, modeH, modeV, centre, color)
+Draw.line(x0, y0, x1, y1, color, width, antialiased)     -- width < 0: one pixel at any scale
+Draw.triangles(x, y, verts, count, indices, nIndices, cols, color)
+style:draw(self._id, rect)                               -- any StyleBox
+```
+
+The header of the module describes the recorded list. A shape keeps its image as long as its
+geometry does, so record shapes relative to a point that moves with them.
+
 Keep `_draw_item` cheap and allocation-free: precompute layouts when properties change, not per
 frame. To prove a drawable class is right, write a small scene that uses it into a port's
 `tests/render/` folder and run `python tools/dev/render_ref.py --port <port>`: Godot and the
@@ -311,6 +330,10 @@ finding, text layout, string formatting) is to record what Godot does and compar
   the runtime. To cover a new method, add a line to the generator's `spec()` and record again.
 * `python tools/dev/render_ref.py --port <port>` draws a port's test scenes
   (`<port>/tests/render/*.tscn`) in Godot and in the software renderer and compares the pixels.
+  Scripts next to the scenes are `res://rt/<name>.gd` to them.
+* Suite `ui` runs the cases of `tests/ui/project/*.gd` in Godot and keeps what they say
+  (`case.gd`: `say(...)`) in `tests/ui/ref`; `tests/ui/harness.luau` runs the same scripts,
+  transpiled, in the runtime and compares line by line.
 * `python tools/dev/parity.py --port <port> all` runs a probe script of the port in Godot (on
   an offline copy of the game) and in the headless port, and compares what it prints.
 

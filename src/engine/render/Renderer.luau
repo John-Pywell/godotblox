@@ -1919,6 +1919,308 @@ function R.group_end(_)
 	end
 end
 
+---------------------------------------------------------------------------------------------
+-- recorded drawing commands (scene/CanvasDraw.luau)
+---------------------------------------------------------------------------------------------
+-- Pixels of line segments one pixel wide: `tp` holds two points per segment in image pixels,
+-- `cols` {r, g, b, a} per point (nil = `cr, cg, cb, ca`). A segment covers one pixel per column
+-- (per row when it is steeper than 45 degrees) whose centre it crosses, without the pixel of
+-- its far end; a line exactly between two pixels takes the upper or left one. So GPUs draw line
+-- primitives.
+function Renderer._rasterLines(tp, count: number, cols, w: number, h: number, cr: number, cg: number, cb: number, ca: number)
+	local out = buffer.create(max(1, w * h * 4))
+	local function byte(v: number): number
+		return min(255, max(0, floor(v * 255 + 0.5)))
+	end
+	for i = 0, count - 2, 2 do
+		local x0, y0, x1, y1 = tp[i * 2 + 1], tp[i * 2 + 2], tp[i * 2 + 3], tp[i * 2 + 4]
+		local r, g, b, a = cr, cg, cb, ca
+		if cols then
+			local o = i * 4
+			r, g, b, a = cr * cols[o + 1], cg * cols[o + 2], cb * cols[o + 3], ca * cols[o + 4]
+		end
+		local px = byte(r) + byte(g) * 256 + byte(b) * 65536 + byte(a) * 16777216
+		local steep = abs(y1 - y0) > abs(x1 - x0)
+		if steep then
+			x0, y0, x1, y1 = y0, x0, y1, x1
+		end
+		-- x0 .. x1 is the major axis; pixels whose centre lies in [start, end) in drawing order
+		local first, last
+		if x1 >= x0 then
+			first, last = ceil(x0 - 0.5), ceil(x1 - 0.5) - 1
+		else
+			first, last = floor(x1 - 0.5) + 1, floor(x0 - 0.5)
+		end
+		local slope = if x1 ~= x0 then (y1 - y0) / (x1 - x0) else 0
+		for m = max(0, first), min(last, (steep and h or w) - 1) do
+			local n = ceil(y0 + (m + 0.5 - x0) * slope) - 1
+			if n >= 0 and n < (steep and w or h) then
+				writeu32(out, if steep then (m * w + n) * 4 else (n * w + m) * 4, px)
+			end
+		end
+	end
+	return out
+end
+
+-- (A function, because this chunk is at the limit of 200 locals.)
+function Renderer._installReplay()
+	local tpScratch = {}
+	-- Images of shapes on screen are at most this large; larger shapes are stretched from it.
+	local SHAPE_IMAGE = 1024
+	-- Vertex positions are snapped to this fraction of a pixel, as GPUs do.
+	local SUBPIXEL = 256
+
+	-- Fills the image of shape `s`: vertices are a, b, c, d applied to its points, plus (ox, oy).
+	local function fill(s, e, a: number, b: number, c: number, d: number, ox: number, oy: number, w: number, h: number, r: number, g: number, bl: number, al: number): boolean
+		local v, n = s.v, s.nv
+		local tp = tpScratch
+		for i = 1, n * 2, 2 do
+			local x, y = v[i], v[i + 1]
+			tp[i] = floor((a * x + c * y + ox) * SUBPIXEL + 0.5) / SUBPIXEL
+			tp[i + 1] = floor((b * x + d * y + oy) * SUBPIXEL + 0.5) / SUBPIXEL
+		end
+		local cols = if s.colored then s.cols else nil
+		local pix
+		if s.lines then
+			pix = Renderer._rasterLines(tp, n, cols, w, h, r, g, bl, al)
+		else
+			local tpix, tw, th = nil, 0, 0
+			local uvs = nil
+			if s.tex then
+				local src, sox, soy = resolveSource(s.tex, 0, 0)
+				if src == nil then
+					return false
+				end
+				if src.tex and not src.tex.ready then
+					noteSource(src)
+					return false -- drawn once the texture has arrived
+				end
+				if not src.img and src.tex and Gfx.requestPixels and not Gfx.requestPixels(src.tex) then
+					return false
+				end
+				tw, th = src.w, src.h
+				tpix = readSource(src, 0, 0, tw, th)
+				uvs = s.uvs
+				if sox ~= 0 or soy ~= 0 then
+					uvs = table.create(n * 2)
+					for i = 1, n * 2, 2 do
+						uvs[i], uvs[i + 1] = s.uvs[i] + sox, s.uvs[i + 1] + soy
+					end
+				end
+			end
+			pix = rasterMesh(tp, s.idx, s.ni, cols, uvs, tpix, tw, th, false, LIN, w, h, r, g, bl, al)
+		end
+		if not e.img then
+			materialize(e)
+		end
+		Gfx.write(e.img, 0, 0, w, h, pix)
+		e.dirty = false
+		e.alpha = nil
+		e.stamp = (e.stamp or 0) + 1
+		return true
+	end
+
+	local function sourceVersion(s)
+		if not s.tex then
+			return 0
+		end
+		local src = resolveSource(s.tex, 0, 0)
+		return src and src.ver or -1
+	end
+
+	-- Shape `s` (see scene/CanvasDraw.luau) with its origin at local (lx, ly), tinted. Its image
+	-- stays while the shape, the linear part of the transform and the sub-pixel position do.
+	local function drawShape(s, lx: number, ly: number, color)
+		local r, g, b, a = MR * color.r, MG * color.g, MB * color.b, MA * color.a
+		if a <= 0 or s.nv == 0 then
+			return
+		end
+		local tx, ty = A * lx + C * ly + TX, B * lx + D * ly + TY
+		local x0, y0, x1, y1 = s.x0, s.y0, s.x1, s.y1
+		-- bounding box on the target, without the translation
+		local mx0 = min(A * x0, A * x1) + min(C * y0, C * y1)
+		local mx1 = max(A * x0, A * x1) + max(C * y0, C * y1)
+		local my0 = min(B * x0, B * x1) + min(D * y0, D * y1)
+		local my1 = max(B * x0, B * x1) + max(D * y0, D * y1)
+		if mx0 + tx >= CX1 + 1 or my0 + ty >= CY1 + 1 or mx1 + tx <= CX0 - 1 or my1 + ty <= CY0 - 1 then
+			return
+		end
+		if screenPass then
+			local v = s.v
+			if s.lines and s.nv <= 8 and not s.colored then
+				-- a frame one pixel thick per segment
+				for i = 1, s.nv * 2, 4 do
+					local ax, ay = A * v[i] + C * v[i + 1] + tx, B * v[i] + D * v[i + 1] + ty
+					local bx, by = A * v[i + 2] + C * v[i + 3] + tx, B * v[i + 2] + D * v[i + 3] + ty
+					local dx, dy = bx - ax, by - ay
+					local len = math.sqrt(dx * dx + dy * dy)
+					if len > 0 then
+						local nx, ny = -dy / len, dx / len
+						quad(false, 0, 0, 0, 0, ax - nx * 0.5, ay - ny * 0.5, dx, dy, nx, ny, false, false, r, g, b, a)
+					end
+				end
+				return
+			end
+			if s.quad and not s.colored and A * C + B * D == 0 then
+				-- a rectangle: points 1, 2, 3 are three of its corners in order
+				local px, py = A * v[1] + C * v[2] + tx, B * v[1] + D * v[2] + ty
+				local ux, uy = v[3] - v[1], v[4] - v[2]
+				local wx, wy = v[5] - v[3], v[6] - v[4]
+				return quad(false, 0, 0, 0, 0, px, py, A * ux + C * uy, B * ux + D * uy, A * wx + C * wy, B * wx + D * wy, false, false, r, g, b, a)
+			end
+			-- White image of the shape in its own frame at about the scale it is shown at;
+			-- rotation, exact scale and colour are applied by the display.
+			local bw, bh = x1 - x0, y1 - y0
+			local k = math.sqrt(abs(A * D - B * C))
+			if k <= 0 then
+				return
+			end
+			local extent = max(bw, bh, 1e-3)
+			k = min(k, (SHAPE_IMAGE - 2) / extent)
+			local old = s.k
+			if old and old >= k * 0.8 and old <= k * 1.6 then
+				k = old
+			end
+			local ix, iy = floor(x0 * k), floor(y0 * k)
+			local w, h = max(1, ceil(x1 * k) - ix), max(1, ceil(y1 * k) - iy)
+			if s.lines then -- a pixel of room on every side
+				ix, iy, w, h = ix - 1, iy - 1, w + 2, h + 2
+			end
+			local e = itemCache(s, "image", w, h, nil)
+			local ver = sourceVersion(s)
+			if s.k ~= k or s.drawn ~= s.rev or s.ver ~= ver or s.lin ~= LIN then
+				e.dirty = true
+			end
+			if e.dirty then
+				if not fill(s, e, k, 0, 0, k, -ix, -iy, w, h, 1, 1, 1, 1) then
+					return
+				end
+				s.k, s.drawn, s.ver, s.lin = k, s.rev, ver, LIN
+			end
+			e.used = frameNo
+			local ox, oy = ix / k, iy / k
+			return quad(e, 0, 0, w, h, A * ox + C * oy + tx, B * ox + D * oy + ty,
+				A * w / k, B * w / k, C * h / k, D * h / k, false, false, r, g, b, a)
+		end
+		local fx, fy = tx % 1, ty % 1
+		local bx, by = floor(mx0 + fx), floor(my0 + fy)
+		local w, h = ceil(mx1 + fx) - bx, ceil(my1 + fy) - by
+		if s.lines then
+			bx, by, w, h = bx - 1, by - 1, w + 2, h + 2
+		end
+		if w <= 0 or h <= 0 then
+			return
+		end
+		local px, py = tx - fx, ty - fy
+		if w > SHAPE_IMAGE or h > SHAPE_IMAGE then
+			-- only the part inside the clip rectangle
+			local left, top = max(bx, CX0 - px), max(by, CY0 - py)
+			w, h = min(bx + w, CX1 - px) - left, min(by + h, CY1 - py) - top
+			bx, by = left, top
+			if w <= 0 or h <= 0 then
+				return
+			end
+		end
+		local e = itemCache(s, "image", w, h, nil)
+		local ver = sourceVersion(s)
+		if s.drawn ~= s.rev or s.ver ~= ver or s.lin ~= LIN or s.fx ~= fx or s.fy ~= fy or s.bx ~= bx or s.by ~= by
+			or s.a ~= A or s.b ~= B or s.c ~= C or s.d ~= D or s.cr ~= r or s.cg ~= g or s.cb ~= b or s.ca ~= a then
+			e.dirty = true
+		end
+		if e.dirty then
+			if not fill(s, e, A, B, C, D, fx - bx, fy - by, w, h, r, g, b, a) then
+				return
+			end
+			s.drawn, s.ver, s.lin, s.fx, s.fy, s.bx, s.by = s.rev, ver, LIN, fx, fy, bx, by
+			s.a, s.b, s.c, s.d, s.cr, s.cg, s.cb, s.ca = A, B, C, D, r, g, b, a
+		end
+		return emitEntry(e, px + bx, py + by, w, h, w, h)
+	end
+
+	-- Draws the recorded commands of the current item: a flat list of an operation and its
+	-- arguments (scene/CanvasDraw.luau writes it).
+	function R.replay(_, list)
+		local n = list.n
+		if n == 0 then
+			return
+		end
+		local a0, b0, c0, d0, x0, y0 = A, B, C, D, TX, TY
+		local moved = false
+		local i = 1
+		while i <= n do
+			local op = list[i]
+			if op == 1 then -- rectangle: x, y, w, h, colour
+				local x, y, w, h, color = list[i + 1], list[i + 2], list[i + 3], list[i + 4], list[i + 5]
+				i += 6
+				if B == 0 and C == 0 then
+					local al = MA * color.a
+					if al > 0 then
+						local l, t, r, b = A * x + TX, D * y + TY, A * (x + w) + TX, D * (y + h) + TY
+						if r < l then
+							l, r = r, l
+						end
+						if b < t then
+							t, b = b, t
+						end
+						emitFill(l, t, r, b, MR * color.r, MG * color.g, MB * color.b, al)
+					end
+				else
+					if screenPass and A * C + B * D == 0 then
+						if MA * color.a > 0 then
+							quad(false, 0, 0, 0, 0, A * x + C * y + TX, B * x + D * y + TY, A * w, B * w, C * h, D * h, false, false,
+								MR * color.r, MG * color.g, MB * color.b, MA * color.a)
+						end
+						continue
+					end
+					-- the shape of a rectangle at an angle is kept with its place in the list
+					local boxes = list.boxes
+					if not boxes then
+						boxes = {}
+						list.boxes = boxes
+					end
+					local s = boxes[i]
+					if not s then
+						s = { v = { 0, 0, 0, 0, 0, 0, 0, 0 }, nv = 4, idx = { 1, 2, 3, 1, 3, 4 }, ni = 6, rev = 0, x0 = 0, y0 = 0 }
+						boxes[i] = s
+					end
+					if s.x1 ~= w or s.y1 ~= h then
+						local v = s.v
+						v[3], v[5], v[6], v[8] = w, w, h, h
+						s.x1, s.y1 = w, h
+						s.rev += 1
+					end
+					drawShape(s, x, y, color)
+				end
+			elseif op == 2 then -- texture region
+				local tex, color = list[i + 1], list[i + 12]
+				local m = curMat
+				local handler = m and m.texture
+				if handler and rawequal(color, WHITE) then
+					handler(m, curItem, tex, list[i + 2], list[i + 3], list[i + 4], list[i + 5], list[i + 6], list[i + 7], list[i + 8], list[i + 9], list[i + 10], list[i + 11])
+				else
+					drawTexture(tex, list[i + 2], list[i + 3], list[i + 4], list[i + 5], list[i + 6], list[i + 7], list[i + 8], list[i + 9], list[i + 10], list[i + 11],
+						MR * color.r, MG * color.g, MB * color.b, MA * color.a)
+				end
+				i += 13
+			elseif op == 3 then -- shape: shape, x, y, colour
+				drawShape(list[i + 1], list[i + 2], list[i + 3], list[i + 4])
+				i += 5
+			else -- transform of what follows, in the item's space: a, b, c, d, tx, ty
+				local a, b, c, d, x, y = list[i + 1], list[i + 2], list[i + 3], list[i + 4], list[i + 5], list[i + 6]
+				i += 7
+				moved = true
+				A, B = a0 * a + c0 * b, b0 * a + d0 * b
+				C, D = a0 * c + c0 * d, b0 * c + d0 * d
+				TX, TY = a0 * x + c0 * y + x0, b0 * x + d0 * y + y0
+			end
+		end
+		if moved then
+			A, B, C, D, TX, TY = a0, b0, c0, d0, x0, y0
+		end
+	end
+end
+Renderer._installReplay()
+
 -- Visible rectangle in the item's local coordinates (lazily computed fields clip_x, clip_y,
 -- clip_w, clip_h) and `time` (seconds, for animated content).
 setmetatable(R, {
@@ -2595,7 +2897,7 @@ local ysIB, ysID, ysI0 = 0, 1, 0
 -- its ancestors. Dynamic textures, non-sprite drawables and separate canvas
 -- roots keep their branches in the traversal.
 local function worldBox(ci)
-	if rawget(ci, "y_sort_enabled") then
+	if rawget(ci, "y_sort_enabled") or rawget(ci, "_commands") then
 		ci._drawBounds = false
 		return false
 	end
@@ -3742,7 +4044,6 @@ local function renderViewport(vp, target, w: number, h: number, clear)
 		canvasList[i] = nil
 	end
 	table.sort(canvasList, canvasLess)
-	local defaultFilter = 1
 
 	for ci = 1, count do
 		local cv = canvasList[ci]
@@ -3772,7 +4073,7 @@ local function renderViewport(vp, target, w: number, h: number, clear)
 		local over = cm ~= nil and (cm.r > 1 or cm.g > 1 or cm.b > 1)
 		LITCANVAS = nLights > 0 or over
 		pendingN = 0
-		walk(node or vp, defaultFilter)
+		walk(node or vp, Renderer._defaultFilter(vp))
 		stats.scan += os.clock()-t1
 		local t2 = os.clock()
 		stats.canvases += 1
@@ -3964,6 +4265,13 @@ function Renderer.discardDeferred()
 	def.n = 0
 end
 
+-- The CanvasItem.texture_filter that items inherit from their viewport, whose own property
+-- counts from 0: nearest, linear, linear with mipmaps, nearest with mipmaps.
+function Renderer._defaultFilter(vp): number
+	local f = vp.canvas_item_default_texture_filter
+	return if f == 0 then 1 elseif f == 1 then 2 elseif f == 2 then 4 else 3
+end
+
 function Renderer.scanOnly(dt: number)
 	if Gfx == nil or theRoot == nil or not (fb and fb.screen and Gfx.quad) then
 		return Renderer.render(dt)
@@ -4048,7 +4356,7 @@ function Renderer.scanOnly(dt: number)
 		local over = cm ~= nil and (cm.r > 1 or cm.g > 1 or cm.b > 1)
 		LITCANVAS = nLights > 0 or over
 		pendingN = 0
-		walk(node or vp, 1)
+		walk(node or vp, Renderer._defaultFilter(vp))
 		stats.scan += os.clock() - t1
 		stats.canvases += 1
 		local wEnv = not node and rawget(vp, "_worldEnvironment")

@@ -103,11 +103,8 @@ function Texture2D.create_placeholder(self)
 	return self
 end
 
-function Texture2D.draw(_self, ...) end
-
-function Texture2D.draw_rect(_self, ...) end
-
-function Texture2D.draw_rect_region(_self, ...) end
+-- draw, draw_rect and draw_rect_region
+require("./CanvasDraw").installTexture(Texture2D)
 
 ---------------------------------------------------------------------------------------------
 -- CompressedTexture2D: an image file of the project

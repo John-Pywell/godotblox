@@ -14,8 +14,11 @@ Suites (default: all):
 	astar      tests/astar/ref/astar_ref.json
 	tween      tests/tween/ref/tween_ref.json
 	node3d     tests/node3d/ref/node3d_ref.json
-	resources3d  tests/resources3d/ref: one file per scenario script of tests/resources3d/project
 	math       tests/math/ref/math_ref.json: the 3D value types
+	bytes      tests/bytes/ref/bytes_ref.json: the PackedByteArray methods
+	random     tests/random/ref/random_ref.json: RandomNumberGenerator and the global random functions
+	resources3d  tests/resources3d/ref: one file per scenario script of tests/resources3d/project
+	ui         tests/ui/ref/<name>_ref.json, from the cases of tests/ui/project (UI_CASES)
 
 Every driver runs in a new project in a temporary folder, which also holds Godot's user data.
 Godot never runs on a game project.
@@ -118,6 +121,21 @@ def suite_node3d(exe: Path) -> None:
 	write(ref / "node3d_ref.json", record(exe, "node3d_ref", [ref / "gen_node3d_ref.gd"], "gen_node3d_ref.gd"))
 
 
+def suite_math(exe: Path) -> None:
+	ref = TESTS / "math" / "ref"
+	write(ref / "math_ref.json", record(exe, "math_ref", [ref / "gen_math_ref.gd"], "gen_math_ref.gd"))
+
+
+def suite_bytes(exe: Path) -> None:
+	ref = TESTS / "bytes" / "ref"
+	write(ref / "bytes_ref.json", record(exe, "bytes_ref", [ref / "gen_bytes_ref.gd"], "gen_bytes_ref.gd"))
+
+
+def suite_random(exe: Path) -> None:
+	ref = TESTS / "random" / "ref"
+	write(ref / "random_ref.json", record(exe, "random_ref", [ref / "gen_random_ref.gd"], "gen_random_ref.gd"))
+
+
 def suite_resources3d(exe: Path, only: str = "") -> None:
 	project = TESTS / "resources3d" / "project"
 	helpers = ("record", "scenario")
@@ -128,9 +146,19 @@ def suite_resources3d(exe: Path, only: str = "") -> None:
 				record(exe, "resources3d", files, "record.gd", [script.stem], flags=["--fixed-fps", "60", "--quit-after", "2000"]) + "\n")
 
 
-def suite_math(exe: Path) -> None:
-	ref = TESTS / "math" / "ref"
-	write(ref / "math_ref.json", record(exe, "math_ref", [ref / "gen_math_ref.gd"], "gen_math_ref.gd"))
+# The cases of tests/ui/project that each reference file holds.
+UI_CASES = {
+	"drawing": ["redraw_order"],
+}
+
+
+def suite_ui(exe: Path) -> None:
+	project = TESTS / "ui" / "project"
+	ref = TESTS / "ui" / "ref"
+	files = [ref / "record.gd", *(p for p in sorted(project.iterdir()) if p.suffix != ".godot")]
+	for name, cases in UI_CASES.items():
+		write(ref / f"{name}_ref.json", record(exe, "ui_ref", files, "record.gd", cases,
+			flags=["--fixed-fps", "60"], project_file=project / "project.godot"))
 
 
 SUITES = {
@@ -142,7 +170,10 @@ SUITES = {
 	"tween": suite_tween,
 	"node3d": suite_node3d,
 	"math": suite_math,
+	"bytes": suite_bytes,
+	"random": suite_random,
 	"resources3d": suite_resources3d,
+	"ui": suite_ui,
 }
 
 

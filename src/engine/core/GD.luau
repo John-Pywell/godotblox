@@ -327,6 +327,12 @@ function GD.signals(C, names)
 	end
 end
 
+-- The names of a script's own constants and enums, in the order it declares them (what
+-- Script.get_script_constant_map() lists). Emitted when a script of the game asks for one.
+function GD.consts(C, names)
+	rawset(C, "__consts", names)
+end
+
 -- The @rpc methods of a script: name -> {mode, sync, transfer, channel}, with mode
 -- "authority" | "any_peer", sync "call_remote" | "call_local", transfer "reliable" |
 -- "unreliable" | "unreliable_ordered", channel a number. Stored under the raw key `__rpcs`,
@@ -392,11 +398,18 @@ G.weakref = function(obj)
 	return Class.byName.Object.weakref(obj)
 end
 
-function G.randomize() end
+G.randomize = Variant.randomize
+G.rand_from_seed = Variant.rand_from_seed
+
+-- Color8(r8, g8, b8, a8 = 255): a colour from channels 0..255.
+local COLOR8_MAX = 255
+function G.Color8(r: number, g: number, b: number, a: number?)
+	return Types.Color.new(r / COLOR8_MAX, g / COLOR8_MAX, b / COLOR8_MAX, (a or COLOR8_MAX) / COLOR8_MAX)
+end
 
 function G.seed(s)
 	if type(s) == "number" then
-		math.randomseed(s)
+		Variant.seed(s)
 	end
 end
 

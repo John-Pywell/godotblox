@@ -262,6 +262,23 @@ function V2.posmod(v, m: number)
 	return vcreate(v.x - floor(v.x / m) * m, v.y - floor(v.y / m) * m, 0)
 end
 
+function V2.posmodv(v, m)
+	return vcreate(v.x - floor(v.x / m.x) * m.x, v.y - floor(v.y / m.y) * m.y, 0)
+end
+
+-- minf / maxf / snappedf: min, max and snapped with one number for both components.
+function V2.minf(v, with: number)
+	return vcreate(min(v.x, with), min(v.y, with), 0)
+end
+
+function V2.maxf(v, with: number)
+	return vcreate(max(v.x, with), max(v.y, with), 0)
+end
+
+function V2.snappedf(v, step: number)
+	return vcreate(snap1(v.x, step), snap1(v.y, step), 0)
+end
+
 function V2.max_axis_index(v): number
 	return v.x < v.y and 1 or 0
 end
@@ -694,6 +711,54 @@ function Color.named(name: string)
 	return namedLower[string.lower(string.gsub(name, " ", "_"))] or namedLower[string.gsub(string.lower(name), "[ _]", "")]
 end
 
+-- html_is_valid(text): whether the text is a colour in hexadecimal ("#f80", "ff8800cc" ...).
+function Color.html_is_valid(text: string): boolean
+	return parseHex(text) ~= nil
+end
+
+-- from_string(text, default): the colour a hexadecimal text or a colour's name gives.
+function Color.from_string(text: string, default)
+	return parseHex(text) or Color.named(text) or default
+end
+
+-- The curve between sRGB and linear light, as Godot applies it to each of r, g and b.
+local SRGB_KNEE = 0.04045
+local LINEAR_KNEE = 0.0031308
+local SRGB_SLOPE = 12.92
+local SRGB_OFFSET = 0.055
+local SRGB_GAMMA = 2.4
+
+local function toLinear(v: number): number
+	if v < SRGB_KNEE then
+		return v / SRGB_SLOPE
+	end
+	return ((v + SRGB_OFFSET) / (1 + SRGB_OFFSET)) ^ SRGB_GAMMA
+end
+
+local function toSrgb(v: number): number
+	if v < LINEAR_KNEE then
+		return SRGB_SLOPE * v
+	end
+	return (1 + SRGB_OFFSET) * v ^ (1 / SRGB_GAMMA) - SRGB_OFFSET
+end
+
+function Color.srgb_to_linear(c)
+	return newColor(toLinear(c.r), toLinear(c.g), toLinear(c.b), c.a)
+end
+
+function Color.linear_to_srgb(c)
+	return newColor(toSrgb(c.r), toSrgb(c.g), toSrgb(c.b), c.a)
+end
+
+-- The colour as one 32-bit number, a byte for each channel in the order of the name.
+function Color.to_argb32(c): number
+	return to8(c.a) * 16777216 + to8(c.r) * 65536 + to8(c.g) * 256 + to8(c.b)
+end
+
+function Color.to_abgr32(c): number
+	return to8(c.a) * 16777216 + to8(c.b) * 65536 + to8(c.g) * 256 + to8(c.r)
+end
+
 ---------------------------------------------------------------------------------------------
 -- Rect2 / Rect2i
 ---------------------------------------------------------------------------------------------
@@ -787,6 +852,15 @@ function Rect2.grow_individual(r, left: number, top: number, right: number, bott
 	return newRect(r.position - vcreate(left, top, 0), r.size + vcreate(left + right, top + bottom, 0))
 end
 
+-- grow_side(side, amount): grown on one side (SIDE_LEFT 0, SIDE_TOP 1, SIDE_RIGHT 2, SIDE_BOTTOM 3).
+function Rect2.grow_side(r, side: number, amount: number)
+	return Rect2.grow_individual(r, side == 0 and amount or 0, side == 1 and amount or 0, side == 2 and amount or 0, side == 3 and amount or 0)
+end
+
+function Rect2.is_finite(r): boolean
+	return V2.is_finite(r.position) and V2.is_finite(r.size)
+end
+
 function Rect2.get_center(r)
 	return r.position + r.size * 0.5
 end
@@ -853,6 +927,14 @@ end
 function Transform2D.basis_xform(t, v)
 	local tx, ty = t.x, t.y
 	return vcreate(tx.x * v.x + ty.x * v.y, tx.y * v.x + ty.y * v.y, 0)
+end
+
+function Transform2D.determinant(t): number
+	return t.x.x * t.y.y - t.x.y * t.y.x
+end
+
+function Transform2D.is_finite(t): boolean
+	return V2.is_finite(t.x) and V2.is_finite(t.y) and V2.is_finite(t.origin)
 end
 
 function Transform2D.mul(a, b)

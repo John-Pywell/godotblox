@@ -1,0 +1,13 @@
+; The GDScript cases of the interface tests (tests/ui). tests/make_refs.py records what they
+; write in Godot; tests/ui/*_test.luau runs the same scripts in the runtime and compares.
+
+config_version=5
+
+[application]
+
+config/name="ui tests"
+
+[display]
+
+window/size/viewport_width=640
+window/size/viewport_height=360

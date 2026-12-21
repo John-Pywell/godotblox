@@ -5,10 +5,12 @@ r"""render_ref.py - draw test scenes in Godot and in the port, and compare the p
 
 The test scenes are the .tscn files of <port>/tests/render (or --scenes DIR): small scenes
 written for the purpose, which may use the game's textures, fonts, shaders and other resources by
-their res:// paths. For each scene `name.tscn` the tool writes, next to the scenes,
+their res:// paths. The .gd files next to them are scripts of the scenes, at res://rt/<name>.gd.
+For each scene `name.tscn` the tool writes, next to the scenes,
 
     ref/name.png              the frame Godot draws
     gen/rt/name.tscn.luau     the scene converted for the Luau runtime (res://rt/name.tscn)
+    gen/rt/name.gd.luau       the same for a script
 
 and, under <port>/build/render_ref,
 
@@ -19,7 +21,7 @@ followed by a line per scene with the share of differing pixels. A scene is draw
 frames, or after the number in its root node's `metadata/frames`.
 
 Godot runs on a project of its own in build/render_ref/project: the test scenes as
-res://rt/<name>.tscn, copies of the files they refer to, and the game's [display], [rendering]
+res://rt/<name>.tscn, their scripts, copies of the files they refer to, and the game's [display], [rendering]
 and [gui] settings. It has none of the game's autoloads or scripts unless a test scene asks for
 one, and the game project itself is never opened. The window is as large as the game's viewport;
 it has to be a real window, because Godot's headless display driver draws nothing.
@@ -36,6 +38,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -136,6 +139,19 @@ def copy_closure(port: project.Port, scratch: Path, texts: list[str]) -> None:
             todo.extend(RES_PATH.findall(src.read_text(encoding="utf-8", errors="replace")))
 
 
+def transpile(out: Path, generated: Path) -> None:
+    """Convert the scripts of the test scenes, as part of the scratch project."""
+    where = out / "scripts"
+    where.mkdir(exist_ok=True)
+    fsutil.write_if_changed(str(where / project.CONFIG_NAME),
+                            '{"name": "RenderRef", "project": "../project", "files": "all"}\n')
+    tool = project.TOOLKIT / "tools" / "gd2luau" / "gd2luau.py"
+    done = subprocess.run([sys.executable, str(tool), "--port", str(where), "--out", str(generated), "--only", "rt/"],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if done.returncode != 0:
+        raise SystemExit(f"transpiling the scripts of the test scenes failed:\n{done.stdout}{done.stderr}")
+
+
 def compare(a: Path, b: Path, out: Path, tolerance: int) -> str:
     import numpy as np
     from PIL import Image
@@ -177,16 +193,22 @@ def main(argv=None) -> int:
         fsutil.write_if_changed(str(scratch / "rt" / (name + ".tscn")), scene)
         source = tscn2lua.convert_text(f"rt/{name}.tscn", scene)[0]
         fsutil.write_if_changed(str(tests / "gen" / "rt" / (name + ".tscn.luau")), source)
-    copy_closure(port, scratch, [text, *texts.values()])
+    scripts = {path.name: path.read_text(encoding="utf-8").replace("\r\n", "\n") for path in sorted(tests.glob("*.gd"))}
+    for name, script in scripts.items():
+        fsutil.write_if_changed(str(scratch / "rt" / name), script)
+    copy_closure(port, scratch, [text, *texts.values(), *scripts.values()])
+    if scripts and not args.no_port:
+        transpile(out, tests / "gen")
 
     failed = 0
     if not args.no_godot:
         exe = godot_api.find_godot()
         if exe is None:
             raise SystemExit(f"Godot {godot_api.GODOT_VERSION} not found. Set GODOTBLOX_GODOT to its console executable.")
-        home = scratch / "_home"
-        home.mkdir(exist_ok=True)
-        (home / ".gdignore").write_text("", encoding="utf-8")
+        # A short path: Godot crashes when the files of its shader cache get names longer than Windows allows.
+        home = Path(tempfile.mkdtemp(prefix="gdref"))
+        for name in scenes:
+            (scratch / "out" / (name + ".png")).unlink(missing_ok=True)
         godot_api.run_godot(exe, scratch, ["--import"], timeout=900)
         env = dict(os.environ, APPDATA=str(home), LOCALAPPDATA=str(home), XDG_DATA_HOME=str(home),
                    XDG_CONFIG_HOME=str(home), XDG_CACHE_HOME=str(home))
@@ -194,6 +216,7 @@ def main(argv=None) -> int:
                    "--", *(f"res://rt/{n}.tscn" for n in scenes)]
         done = subprocess.run(command, cwd=scratch, env=env, capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=900)
+        shutil.rmtree(home, ignore_errors=True)
         for line in done.stdout.splitlines():
             if line.startswith("FAILED") or "ERROR" in line:
                 print("godot:", line)

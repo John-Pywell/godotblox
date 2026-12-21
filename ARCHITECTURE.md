@@ -278,6 +278,11 @@ same res path, takes the place of a generated one.
   scaling and rotation. A sprite keeps showing its last loaded frame while a new sheet loads.
 * The headless back end is a software framebuffer, used for pixel comparisons with Godot
   (`tools/dev/render_ref.py`) and for offscreen composition (SubViewport, canvas groups).
+* What scripts draw (`_draw`, the `draw` signal, `draw_*`) is recorded when Godot would redraw
+  the item and replayed every frame until the next redraw (`scene/CanvasDraw.luau`). An
+  unchanged drawing runs no script and makes no image again.
+* Items take their texture filter from their viewport: the root's is the project's
+  `textures/canvas_textures/default_texture_filter`, a SubViewport's is its own property.
 * 2D lights: the Roblox back end lights the world canvas in world coordinates, so a bake never
   depends on the camera. Light that does not change is baked once: cached tile quadrants and
   large resting sprites in 64-pixel blocks held in shared EditableImage pages, interpolating
@@ -305,10 +310,10 @@ same res path, takes the place of a generated one.
   animation-playback tracks, does not make sounds quieter while their animation fades, and does
   not read compressed tracks. There is no `AnimationTree`, no `SkeletonIK3D`, and no
   PhysicalBoneSimulator3D inside each skeleton.
-* The 3D value types are complete for Vector3(i), Basis, Transform3D, Quaternion, AABB and Plane;
-  Vector4 has only `abs`, `dot`, `is_equal_approx`, `length`, `length_squared`, `lerp` and
-  `normalized`, and Projection only its constructors, `*`, `==` and `str`. A missing method is an
-  error when it is called.
+* The 3D value types are complete for Vector3(i), Basis, Transform3D, Quaternion, AABB and
+  Plane; Vector4 has only `abs`, `dot`, `is_equal_approx`, `length`, `length_squared`, `lerp`
+  and `normalized`, and Projection only its constructors, `*`, `==` and `str`. A missing method
+  of a value type is an error when it is called.
 * A Vector3 whose `z` is 0 is a Vector2 to anything that sees only the value (an untyped
   `str(v)` prints `(x, y)`); Vector2i, Vector3i and Vector4i are the float types with whole
   components, and `var_to_str` writes them as Vector2, Vector3 and Vector4. A float with no
@@ -319,5 +324,9 @@ same res path, takes the place of a generated one.
   Godot's multiplayer API is not implemented.
 * Text is drawn for `RichTextLabel` only. `Label`, `Button` text, `LineEdit` and the other
   text controls exist as stubs, so their text is not shown.
+* Drawing into another item by its RID (`Texture2D.draw`, `StyleBox.draw`, `Font.draw_string`
+  with a `get_canvas_item()`) works only while that item is being drawn. `draw_multimesh`,
+  `draw_animation_slice` and `clip_uv` do nothing. A material of an item applies to its
+  untinted `draw_texture*` calls only.
 * Shear, shaders that read the screen, some blend modes, some particle parameters and audio
   effects differ from Godot.

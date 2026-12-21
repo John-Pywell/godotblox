@@ -576,6 +576,14 @@ local function compile(self)
 	for i, n in data.nodes do
 		local pn = { name = n.name, groups = n.groups, index = n.index }
 		plan.nodes[i] = pn
+		if n.node_paths then
+			-- exported Node references: these properties hold paths until every node exists
+			local deferred = {}
+			for _, key in n.node_paths do
+				deferred[key] = true
+			end
+			pn.nodePaths = deferred
+		end
 		local path
 		if i == 1 then
 			path = "."
@@ -667,12 +675,31 @@ end
 local duplicate = Variant.duplicate
 local addChild = Node.add_child
 
+-- The node (or, for an Array of paths, the nodes) an exported Node reference names, from the
+-- node that holds it. A path that leads nowhere gives nil, as in Godot.
+local function nodesAt(node, v)
+	if type(v) == "string" then
+		if v == "" then
+			return nil
+		end
+		return Node.get_node_or_null(node, v)
+	elseif getmetatable(v) == Array then
+		local out = { n = v.n }
+		for i = 0, v.n - 1 do
+			out[i] = nodesAt(node, rawget(v, i))
+		end
+		return Array.wrap(out)
+	end
+	return v
+end
+
 function PackedScene.instantiate(self, _editState: number?)
 	local plan = self._plan or compile(self)
 	local pnodes = plan.nodes
 	local count = #pnodes
 	local nodes = table.create(count)
 	local root
+	local pending -- {node, property, path ...}: exported Node references, set when all nodes exist
 	for i = 1, count do
 		local pn = pnodes[i]
 		local parent
@@ -723,6 +750,14 @@ function PackedScene.instantiate(self, _editState: number?)
 				elseif props[j + 2] then
 					v = duplicate(v, true)
 				end
+				local deferred = pn.nodePaths
+				if deferred and deferred[key] then
+					pending = pending or {}
+					table.insert(pending, node)
+					table.insert(pending, key)
+					table.insert(pending, v == nil and NIL or v)
+					continue
+				end
 				-- The same PackedScene may have several live instances.
 				-- A ViewportTexture resolves relative to its instance root, even
 				-- before the sprite has been parented or had its owner assigned.
@@ -771,6 +806,23 @@ function PackedScene.instantiate(self, _editState: number?)
 	end
 	if root.scene_file_path == "" or pnodes[1].scene == nil then
 		root.scene_file_path = self.resource_path
+	end
+	if pending then
+		for j = 1, #pending, 3 do
+			local node, key, v = pending[j], pending[j + 1], pending[j + 2]
+			if v == NIL then
+				v = nil
+			else
+				v = nodesAt(node, v)
+			end
+			local f = node.__setters[key]
+			local sp = node._setprop
+			if f then
+				f(node, v)
+			elseif not (sp and sp(node, key, v)) then
+				node[key] = v
+			end
+		end
 	end
 	local conns = plan.conns
 	for ci = 1, #conns do

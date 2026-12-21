@@ -339,14 +339,9 @@ function Mesh.get_faces(self)
 end
 
 -- A shape of another module: filled through its method when it has one, else its property.
-local function makeShape(class: string, method: string, property: string, points)
+local function makeShape(class: string, property: string, points)
 	local shape = Class.instantiate(Class.byName[class])
-	local set = shape[method]
-	if set then
-		set(shape, points)
-	else
-		Variant.setp(shape, property, points)
-	end
+	Variant.setp(shape, property, points)
 	return shape
 end
 
@@ -355,7 +350,7 @@ function Mesh.create_trimesh_shape(self)
 	if faces.n == 0 then
 		return nil
 	end
-	return makeShape("ConcavePolygonShape3D", "set_faces", "data", faces)
+	return makeShape("ConcavePolygonShape3D", "data", faces)
 end
 
 -- `clean` leaves only the corners of the hull. `simplify` leaves few of them: Godot asks its
@@ -397,7 +392,7 @@ function Mesh.create_convex_shape(self, clean: boolean?, simplify: boolean?)
 			end
 		end
 	end
-	return makeShape("ConvexPolygonShape3D", "set_points", "points", points)
+	return makeShape("ConvexPolygonShape3D", "points", points)
 end
 
 local ArrayMesh, PlaceholderMesh

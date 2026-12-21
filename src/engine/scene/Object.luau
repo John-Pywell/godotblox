@@ -49,6 +49,16 @@ function Object.get_script(self)
 	return nil
 end
 
+-- Script.get_script_constant_map(), called on a script class (what get_script() gives): the
+-- script's own constants and enums by name, not those of the script it extends.
+function Object.get_script_constant_map(script)
+	local map = Dictionary.new()
+	for _, name in rawget(script, "__consts") or {} do
+		map[name] = script[name]
+	end
+	return map
+end
+
 -- Replace the script of an existing object (scene files may override the script of an
 -- instanced node). The instance keeps its identity: its metatable is swapped, fields of the
 -- old script are dropped and the new script's initialisers and `_init` run.
@@ -363,8 +373,26 @@ function Object.to_string(self): string
 	return "<" .. Object.get_class(self) .. "#" .. tostring(self._id) .. ">"
 end
 
-function Object.tr(_self, message, _context)
+-- tr(message, context) and tr_n(message, plural, n, context): the text in the game's
+-- language. TranslationServer sets `translation.translate` when it is installed; without it
+-- the message is the text.
+local translation = { translate = nil }
+
+function Object.tr(_self, message, context)
+	local translate = translation.translate
+	if translate then
+		return translate(message, context)
+	end
 	return message
+end
+
+function Object.tr_n(_self, message, plural, n: number, context)
+	local translate = translation.translate
+	local text = if n == 1 then message else plural
+	if translate then
+		return translate(text, context)
+	end
+	return text
 end
 
 function Object.cancel_free(_self) end
@@ -520,6 +548,7 @@ function Object.weakref(obj)
 end
 
 return {
+	translation = translation,
 	Object = Object,
 	RefCounted = RefCounted,
 	Resource = Resource,
