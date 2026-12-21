@@ -52,7 +52,7 @@ EXTRA = [
     "FastNoiseLite", "NoiseTexture2D", "CanvasTexture", "LabelSettings", "PhysicsMaterial", "World3D",
     "Engine", "OS", "Time", "DisplayServer", "RenderingServer", "ResourceLoader", "Script", "HTTPClient",
     "AudioStreamMP3", "AudioStreamOggVorbis", "CanvasItemMaterial", "ParticleProcessMaterial",
-    "NavigationPolygon", "CenterContainer", "MarginContainer", "Panel", "StyleBoxFlat", "Theme",
+    "NavigationPolygon", "ConcavePolygonShape3D", "ConvexPolygonShape3D", "StaticBody3D", "CollisionShape3D", "CenterContainer", "MarginContainer", "Panel", "StyleBoxFlat", "Theme",
 ]
 SKIP_3D_ROOTS = ("Node3D",)
 

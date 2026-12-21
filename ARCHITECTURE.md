@@ -295,7 +295,12 @@ same res path, takes the place of a generated one.
 
 ## Known limits
 
-* 2D only. Classes below `Node3D` are stubs; the 3D value types are implemented.
+* Nothing draws or simulates 3D yet: the 3D classes hold and compute data. What they tell a
+  back end is listed at the top of `scene/Node3D.luau`, `scene/MeshInstance3D.luau` and
+  `scene/graphics/Materials.luau`. The other classes below `Node3D` are stubs.
+* `ArrayMesh` surfaces stored in a scene or resource file (`_surfaces`) are not read. A hull
+  made with `create_convex_shape(clean, true)` and the levels of `ImporterMesh.generate_lods`
+  come from other algorithms than Godot's; the module headers say what differs.
 * A Vector3 whose `z` is 0 is a Vector2 to anything that sees only the value (an untyped
   `str(v)` prints `(x, y)`); Vector2i, Vector3i and Vector4i are the float types with whole
   components, and `var_to_str` writes them as Vector2, Vector3 and Vector4. A float with no

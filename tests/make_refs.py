@@ -13,7 +13,8 @@ Suites (default: all):
 	           (written by ref/make_scenarios.py)
 	astar      tests/astar/ref/astar_ref.json
 	tween      tests/tween/ref/tween_ref.json
-node3d     tests/node3d/ref/node3d_ref.json
+	node3d     tests/node3d/ref/node3d_ref.json
+	resources3d  tests/resources3d/ref: one file per scenario script of tests/resources3d/project
 
 Every driver runs in a new project in a temporary folder, which also holds Godot's user data.
 Godot never runs on a game project.
@@ -52,6 +53,11 @@ def record(exe: Path, name: str, files: list[Path], script: str, args: list[str]
 		if done.returncode != 0 or not out.is_file():
 			sys.stderr.write(done.stdout + done.stderr)
 			raise SystemExit(f"Godot failed on {script} (exit {done.returncode})")
+		# (a script error ends the function it is in, and the record lacks what comes after)
+		lines = (done.stdout + done.stderr).splitlines()
+		for i, line in enumerate(lines):
+			if line.startswith("SCRIPT ERROR"):
+				sys.stderr.write("\n".join(lines[i:i + 3]) + "\n")
 		return out.read_text(encoding="utf-8").replace("\r\n", "\n")
 
 
@@ -111,8 +117,18 @@ def suite_node3d(exe: Path) -> None:
 	write(ref / "node3d_ref.json", record(exe, "node3d_ref", [ref / "gen_node3d_ref.gd"], "gen_node3d_ref.gd"))
 
 
+def suite_resources3d(exe: Path) -> None:
+	project = TESTS / "resources3d" / "project"
+	helpers = ("record", "scenario")
+	files = sorted(f for f in project.iterdir() if f.name != "project.godot")
+	for script in files:
+		if script.suffix == ".gd" and script.stem not in helpers and not script.stem.startswith("part_"):
+			write(TESTS / "resources3d" / "ref" / f"{script.stem}_ref.json",
+				record(exe, "resources3d", files, "record.gd", [script.stem], flags=["--fixed-fps", "60"]) + "\n")
+
+
 SUITES = {"input": suite_input, "files": suite_files, "physics": suite_physics, "animation": suite_animation,
-	"astar": suite_astar, "tween": suite_tween, "node3d": suite_node3d}
+	"astar": suite_astar, "tween": suite_tween, "node3d": suite_node3d, "resources3d": suite_resources3d}
 
 
 def main() -> int:

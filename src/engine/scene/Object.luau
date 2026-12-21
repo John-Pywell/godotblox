@@ -96,14 +96,30 @@ function Object.get(self, name)
 		return f(self)
 	end
 	local v = self[name]
-	if v == nil and string.find(name, ":", 1, true) then
-		return Object.get_indexed(self, name)
+	if v == nil then
+		if string.find(name, ":", 1, true) then
+			return Object.get_indexed(self, name)
+		end
+		local special = self._getprop
+		if special and string.find(name, "/", 1, true) then
+			return special(self, name)
+		end
 	end
 	return v
 end
 
-function Object.set(self, name, value)
+-- Write a property by name. Names with a slash ("bones/3/position") belong to the class's
+-- `_setprop`, the one that scenes are loaded through.
+local function write(self, name: string, value)
+	local special = self._setprop
+	if special and string.find(name, "/", 1, true) and special(self, name, value) then
+		return
+	end
 	setp(self, name, value)
+end
+
+function Object.set(self, name, value)
+	write(self, name, value)
 end
 
 -- "position:x" style access (used by animations and set_indexed)
@@ -113,7 +129,7 @@ function Object.get_indexed(self, path: string)
 		if v == nil then
 			return nil
 		end
-		v = Variant.getf(v, part)
+		v = if v == self then Object.get(self, part) else Variant.getf(v, part)
 	end
 	return v
 end
@@ -121,7 +137,7 @@ end
 function Object.set_indexed(self, path: string, value)
 	local first, rest = string.match(path, "^([^:]+):(.+)$")
 	if not first then
-		setp(self, path, value)
+		write(self, path, value)
 		return
 	end
 	local base = getp(self, first)
@@ -416,29 +432,71 @@ end
 
 function Resource.setup_local_to_scene(_self) end
 
--- Shallow (or deep) copy: every stored field is copied to a new instance of the same class.
-function Resource.duplicate(self, deep: boolean?)
-	local C = Class.classOf(self)
-	local copy = Class.construct(C)
+-- A resource without a file of its own: made by a script, or part of a scene or resource file.
+local function isBuiltIn(resource): boolean
+	local path = resource.resource_path
+	return path == "" or string.find(path, "::", 1, true) ~= nil or string.sub(path, 1, 8) == "local://"
+end
+
+local copyResource
+
+-- The copy of a property value. `made` maps the resources copied so far to their copies in a
+-- deep duplicate, and is nil in a shallow one, which shares the resources a resource holds. A
+-- deep one copies those that have no file of their own, each once.
+local function copyValue(v, made)
+	if type(v) ~= "table" then
+		return v
+	end
+	local mt = getmetatable(v)
+	if mt == Array then
+		local out = Variant.duplicate(v, false)
+		if made then
+			for i = 0, out.n - 1 do
+				out[i] = copyValue(out[i], made)
+			end
+		end
+		return out
+	elseif mt == Dictionary then
+		local out = Variant.duplicate(v, false)
+		if made then
+			for _, key in Dictionary.rawkeys(v) do
+				out[key] = copyValue(Dictionary.rawget(v, key), made)
+			end
+		end
+		return out
+	elseif made and mt and Class.isInstance(v, Resource) and isBuiltIn(v) then
+		return made[v] or copyResource(v, made)
+	end
+	return v
+end
+
+-- Every stored field goes to a new instance of the same class. Then the class's hook
+-- `_duplicated(copy, from, value)` puts right what must not be shared; `value` is nil in a
+-- shallow duplicate and copies a value of a deep one.
+function copyResource(self, made)
+	local copy = Class.construct(Class.classOf(self))
+	if made then
+		made[self] = copy
+	end
 	for k, v in self do
 		if k ~= "_id" and getmetatable(v) ~= Signal then
-			if type(v) == "table" then
-				local mt = getmetatable(v)
-				if mt == Array or mt == Dictionary then
-					v = Variant.duplicate(v, deep)
-				elseif deep and mt and Class.isInstance(v, Resource) then
-					v = Resource.duplicate(v, true)
-				end
-			end
-			rawset(copy, k, v)
+			rawset(copy, k, copyValue(v, made))
 		end
 	end
 	copy.resource_path = ""
 	local dup = copy._duplicated
 	if dup then
-		dup(copy, self)
+		dup(copy, self, if made
+			then function(v)
+				return copyValue(v, made)
+			end
+			else nil)
 	end
 	return copy
+end
+
+function Resource.duplicate(self, deep: boolean?)
+	return copyResource(self, if deep then {} else nil)
 end
 
 Resource.duplicate_deep = function(self)
