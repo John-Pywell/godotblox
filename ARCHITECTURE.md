@@ -65,7 +65,7 @@ only place that knows the layout.
 
 | step | tool | writes (under `generated/`) |
 |---|---|---|
-| models | `models.py` | `models/**` (what Godot exported of each model file), `res/**/<model>.luau`, `res/**/<model>.mesh<N>.luau` |
+| models | `models.py` | `models/**` (what Godot exported of each model file: its scene as text, its mesh arrays, pictures and other long arrays as files), `res/**/<model>.luau` |
 | scripts | `gd2luau/gd2luau.py` | `res/**/*.gd.luau`, `res/_index.luau` (class names, autoloads), `res/_report.json` |
 | scenes | `tscn2lua.py` | `res/**/*.tscn.luau`, `*.tres.luau`, `res/project.godot.luau` |
 | file list | `gen_files.py` | `res/_files.luau` (the project tree, for `DirAccess` and `FileAccess.file_exists`) |
@@ -84,8 +84,9 @@ folder to dump `extension_api.json`, property defaults and the built-in font, an
 
 Models need Godot on the game's project, the one place where the tools run it there: only
 Godot's importer knows what a `.glb` or `.blend` file is to the game. `models.py` has it save
-every model that is new or changed as a text scene with the mesh arrays beside it
-(`docs/ASSETS.md`, "Models"), and nothing in the project is written.
+every model that is new or changed as a text scene, with its mesh arrays, pictures and other
+long arrays in files beside it (`docs/ASSETS.md`, "Models"), and nothing in the project is
+written.
 
 A port takes part in the build through its hooks module, a Python file with any of
 `patch_script(rel, source)` (GDScript before it is transpiled), `adapt(path, source)` (a

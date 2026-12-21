@@ -2780,7 +2780,7 @@ def scan_scene_types(port):
     used = set()
     pat = re.compile(r'^\[(?:node|sub_resource|ext_resource|gd_resource)[^\]]*?\btype="(\w+)"', re.M)
     texts = [port.source(rel) for rel in port.files() if rel.endswith((".tscn", ".tres"))]
-    for base, _dirs, names in os.walk(port.dir / "generated" / "models"):
+    for base, _dirs, names in os.walk(port.models):
         texts += [os.path.join(base, name) for name in names if name.endswith((".tscn", ".tres"))]
     for path in texts:
         try:

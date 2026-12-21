@@ -3,6 +3,8 @@
 
 *.png binary
 *.bin binary
+*.scn binary
+*.res binary
 *.ogg binary
 *.wav binary
 *.ttf binary

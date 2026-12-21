@@ -152,7 +152,22 @@ function Headless.install(root: string)
 		return result or nil
 	end
 
-	-- pixels of a project image: the overlay's copy if it has one, else the Godot project's
+	-- what the build exported of the game's models (tools/models.py): the arrays of a mesh or
+	-- of another resource, by the res path the model's text names them with
+	local modelDir = generated .. "models/"
+	function Platform.loadBlob(resPath: string): buffer?
+		if string.sub(resPath, 1, 6) ~= "res://" then
+			return nil
+		end
+		local file = modelDir .. string.sub(resPath, 7) .. ".bin"
+		if not fs.isFile(file) then
+			return nil
+		end
+		return buffer.fromstring(fs.readFile(file))
+	end
+
+	-- pixels of a project image: the overlay's copy if it has one, else the Godot project's,
+	-- else a picture that the model export took out of a model
 	local projectDir = join(root, config.project or "..")
 	local overlayDir = join(root, config.overlay or "overlay")
 	Headless.projectDir = projectDir
@@ -162,6 +177,9 @@ function Headless.install(root: string)
 			file = overlayDir .. string.sub(resPath, 7)
 			if not fs.isFile(file) then
 				file = projectDir .. string.sub(resPath, 7)
+				if not fs.isFile(file) then
+					file = modelDir .. string.sub(resPath, 7)
+				end
 			end
 		elseif string.sub(resPath, 1, 9) == "assets://" then
 			file = assetDir .. string.sub(resPath, 10)

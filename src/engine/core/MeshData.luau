@@ -1,13 +1,15 @@
 --!nonstrict
 --!native
--- Reads the arrays of a model's mesh from the file the build wrote of it
--- (tools/models_export.gd, `put_mesh`): what Godot's Mesh.surface_get_arrays gave there.
+-- Reads the arrays that the build wrote of a model into files (tools/models_export.gd).
 --
+-- A mesh (`put_mesh`): what Godot's Mesh.surface_get_arrays gave there.
 --   "GBM1", u32 surfaces, then for each surface: its 13 arrays (Mesh.ARRAY_MAX), u32 blend
 --   shapes, and for each blend shape its 13 arrays.
 --   An array: u8 kind (0: none, and nothing follows), u32 elements, the elements.
+-- One long array of another resource (`put_data`): "GBD1", then one array as above.
 --
 -- MeshData.read(buf) -> 1-based list of { arrays = {[0..12] = Array?}, shapes = {arrays...}? }
+-- MeshData.array(buf) -> Array
 --
 -- Colours that are equal are one Color, as in a surface made from arrays.
 
@@ -22,6 +24,7 @@ local readf32, readf64 = buffer.readf32, buffer.readf64
 local MeshData = {}
 
 local MAGIC = "GBM1"
+local DATA_MAGIC = "GBD1"
 local ARRAY_MAX = 13
 local ARRAY_CUSTOM0, ARRAY_CUSTOM3 = 6, 9
 local VECTOR3, VECTOR2, COLOR, FLOAT32, INT32, BYTE, FLOAT64, VECTOR4 = 1, 2, 3, 4, 5, 6, 7, 8
@@ -125,6 +128,17 @@ function MeshData.read(buf: buffer)
 		surfaces[i] = surface
 	end
 	return surfaces
+end
+
+function MeshData.array(buf: buffer)
+	if buffer.len(buf) < 9 or buffer.readstring(buf, 0, 4) ~= DATA_MAGIC then
+		error("MeshData: not an array of a model")
+	end
+	local kind = readu8(buf, 4)
+	if SIZE[kind] == nil then
+		error("MeshData: unknown kind of array " .. kind)
+	end
+	return readArray(buf, 9, kind, readu32(buf, 5))
 end
 
 return MeshData

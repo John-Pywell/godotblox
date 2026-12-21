@@ -18,12 +18,15 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 TOOLKIT = Path(__file__).resolve().parents[1]
 CONFIG_NAME = "godotblox.json"
+# The name of a picture that a model holds, as the model export writes it (tools/models_export.gd).
+PICTURE = re.compile(r"\.image\d+\.png$")
 # Godot versions whose API and text formats the tools follow.
 GODOT_VERSION = "4.5"
 
@@ -78,6 +81,7 @@ class Port:
         self.overlay = self.dir / config.get("overlay", "overlay")
         self.generated = self.dir / config.get("generated", "generated")
         self.res = self.generated / "res"
+        self.models = self.generated / "models"
         self.assets = self.generated / "assets"
         self.build = self.dir / config.get("build", "build")
         self.skip_autoloads = list(config.get("skip_autoloads", []))
@@ -163,10 +167,24 @@ class Port:
             self._files = sorted(found)
         return self._files
 
+    def pictures(self) -> list[str]:
+        """The res-relative paths of the pictures that the game's models hold, sorted:
+        `<model>.image<N>.png`. They are no files of the project: the model export wrote them
+        (tools/models.py), and `files` leaves them out."""
+        if not self.models.is_dir():
+            return []
+        return sorted(path.relative_to(self.models).as_posix() for path in self.models.rglob("*.image*.png")
+                      if PICTURE.search(path.name))
+
     def source(self, rel: str) -> Path:
-        """The file to read for a res-relative path: the overlay's copy if it has one."""
+        """The file to read for a res-relative path: the overlay's copy if it has one, and for
+        a picture that a model holds the file the model export wrote."""
         over = self.overlay / rel
-        return over if over.is_file() else self.project / rel
+        if over.is_file():
+            return over
+        if PICTURE.search(rel) and not (self.project / rel).is_file():
+            return self.models / rel
+        return self.project / rel
 
     def relative(self, path) -> str:
         """A path for messages: relative to the port directory when it is inside it."""

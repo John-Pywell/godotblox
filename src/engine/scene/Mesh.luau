@@ -942,8 +942,8 @@ end
 
 -- The surfaces of a mesh that a model file holds, from what the build wrote of it in the
 -- mesh's metadata (tools/models_export.gd): {data, blend_shapes, surfaces = {{primitive,
--- format, vertices, indices, aabb, name, material}}}. `data` is the res path of the module with
--- the arrays, which is read when the arrays of one of the surfaces are first asked for.
+-- format, vertices, indices, aabb, name, material}}}. `data` is the res path of the arrays
+-- (ResourceLoader.loadBlob), read when the arrays of one of the surfaces are first asked for.
 function ArrayMesh._imported(self, record)
 	local path = "res://" .. record.data
 	local names = record.blend_shapes
@@ -968,9 +968,9 @@ function ArrayMesh._imported(self, record)
 			name = described.name,
 			load = function(s)
 				if read == nil then
-					local data = ResourceLoader.loadData(path)
-					if type(data) ~= "buffer" then
-						error("the arrays of a mesh are missing: " .. path)
+					local data = ResourceLoader.loadBlob(path)
+					if data == nil then
+						error("the arrays of a mesh are not in this build: " .. path)
 					end
 					read = MeshData.read(data)
 				end

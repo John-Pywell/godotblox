@@ -8,9 +8,15 @@
 --
 -- Property application (`applyProp`): setter if the class declares one, else the optional
 -- `_setprop(self, key, value)` hook (return true when handled), else metadata for a
--- "metadata/<name>" key (`get_meta` finds it), else a raw field write â€”
+-- "metadata/<name>" key (`get_meta` finds it), else a raw field write:
 -- slash keys such as "theme_override_fonts/normal_font" are simply stored under that name.
 -- After all properties of a resource are applied its optional `_loaded(self)` hook runs.
+--
+-- Models (files that Godot imports, and its binary scenes and resources) load from what the
+-- build exported of them (tools/models.py): a text scene or resource like any other, whose big
+-- arrays are files of their own. `ResourceLoader.loadBlob(path)` gives one as a buffer:
+-- from `Platform.loadBlob(path)` where the platform reads the build's files, else from a data
+-- module of that path (`return GD.bin("<base64>")`). nil when this build has not got it.
 
 local Class = require("../core/Class")
 local Types = require("../core/Types")
@@ -19,6 +25,7 @@ local Dictionary = require("../core/Dictionary")
 local Signal = require("../core/Signal")
 local Variant = require("../core/Variant")
 local Base64 = require("../core/Base64")
+local MeshData = require("../core/MeshData")
 local Platform = require("../core/Platform")
 local GD = require("../core/GD")
 local ObjectModule = require("./Object")
@@ -501,10 +508,19 @@ end
 
 ResourceLoader._resolve = resolve
 
+-- The metadata with which the build says where the long arrays of a model's resource are
+-- (tools/models_export.gd): {property = res path without "res://"}.
+local MOVED = "godotblox_data"
+local applyMoved
+
 -- A property that no setter and no `_setprop` took.
 local function store(obj, key: string, value)
 	if string.byte(key, 9) == 47 and string.sub(key, 1, 9) == "metadata/" then
-		Object.set_meta(obj, string.sub(key, 10), value)
+		local name = string.sub(key, 10)
+		Object.set_meta(obj, name, value)
+		if name == MOVED then
+			applyMoved(obj, value)
+		end
 	else
 		obj[key] = value
 	end
@@ -523,6 +539,18 @@ function applyProp(obj, key, value)
 	store(obj, key, value)
 end
 ResourceLoader.applyProp = applyProp
+
+-- Gives `obj` the arrays that the build moved out of it. One whose file this build has not got
+-- stays empty: a platform that makes something else of it at build time (a shape that is a
+-- mesh asset there) finds the name in the object's metadata.
+function applyMoved(obj, moved)
+	for _, property in moved do
+		local data = ResourceLoader.loadBlob("res://" .. moved[property])
+		if data then
+			applyProp(obj, property, MeshData.array(data))
+		end
+	end
+end
 
 local function classFor(typeName: string, where: string)
 	local C = Class.byName[typeName]
@@ -961,6 +989,15 @@ function loadText(path: string)
 end
 
 -- Raw data of a text resource / project.godot (already run through the encoder).
+function ResourceLoader.loadBlob(path: string): buffer?
+	local read = Platform.loadBlob
+	local data = if read then read(path) else nil
+	if data == nil then
+		data = ResourceLoader.loadData(path)
+	end
+	return if type(data) == "buffer" then data else nil
+end
+
 function ResourceLoader.loadData(path: string)
 	local factory = Platform.loadModule(path)
 	if type(factory) ~= "function" then

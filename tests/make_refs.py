@@ -19,8 +19,9 @@ Suites (default: all):
 	random     tests/random/ref/random_ref.json: RandomNumberGenerator and the global random functions
 	resources3d  tests/resources3d/ref: one file per scenario script of tests/resources3d/project
 	ui         tests/ui/ref/<name>_ref.json, from the cases of tests/ui/project (UI_CASES)
-	models     tests/models/ref/models_ref.json, and the export of the models of
-	           tests/models/project that tools/models.py makes (tests/models/port/generated/models)
+	models     tests/models/ref/models_ref.json, the binary scene tests/models/project/yard.scn
+	           (ref/make_yard.gd), and the export of the models of tests/models/project that
+	           tools/models.py makes (tests/models/port/generated/models)
 
 Every driver runs in a new project in a temporary folder, which also holds Godot's user data.
 Godot never runs on a game project. The models suite alone runs Godot where its project is,
@@ -172,10 +173,11 @@ def suite_models(exe: Path) -> None:
 	with tempfile.TemporaryDirectory(prefix="godotblox_ref_") as tmp:
 		out = Path(tmp) / "out.json"
 		recorder = folder / "ref" / "gen_models_ref.gd"
-		for args in (["--import"], ["-s", str(recorder), "--", str(out)]):
+		for args in (["-s", str(folder / "ref" / "make_yard.gd")], ["--import"], ["-s", str(recorder), "--", str(out)]):
 			done = godot_api.run_godot(exe, project, args, home=Path(tmp) / "home")
-			if done.returncode != 0:
-				sys.stderr.write(done.stdout + done.stderr)
+			printed = done.stdout + done.stderr
+			if done.returncode != 0 or "SCRIPT ERROR" in printed:
+				sys.stderr.write(printed)
 				raise SystemExit(f"Godot failed on {' '.join(args[:2])} in tests/models/project (exit {done.returncode})")
 		write(folder / "ref" / "models_ref.json", out.read_text(encoding="utf-8").replace("\r\n", "\n") + "\n")
 	subprocess.run([sys.executable, str(TESTS.parent / "tools" / "models.py"), "--port", str(folder / "port"),

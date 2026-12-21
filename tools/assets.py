@@ -373,7 +373,8 @@ def cmd_images(args) -> int:
 	t0 = time.time()
 	print("[images]")
 	files = game_files()
-	pngs = [f for f in files if f.lower().endswith(".png")]
+	# (with the pictures that models hold, which the model export wrote as files)
+	pngs = sorted([f for f in files if f.lower().endswith(".png")] + PORT.pictures())
 	copier = DevCopier(args, "images")
 	lights = project._prefixes(setting("light_textures"), "assets.light_textures")
 

@@ -1,0 +1,71 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Texture2D" path="res://yard.scn.image0.png" id="1_dnpax"]
+[ext_resource type="Texture2D" path="res://yard.scn.image1.png" id="2_gcx26"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5ktpf"]
+resource_name = "Grass"
+albedo_texture = ExtResource("1_dnpax")
+texture_filter = 0
+
+[sub_resource type="ArrayMesh" id="ArrayMesh_5m0sj"]
+resource_name = "Ground"
+metadata/godotblox_mesh = {
+"blend_shapes": PackedStringArray(),
+"data": "yard.scn.mesh0",
+"surfaces": [{
+"aabb": AABB(-4, 0, -4, 8, 1e-05, 8),
+"format": 34359742487,
+"indices": 384,
+"material": SubResource("StandardMaterial3D_5ktpf"),
+"name": "Turf",
+"primitive": 3,
+"vertices": 81
+}]
+}
+
+[sub_resource type="ConcavePolygonShape3D" id="ConcavePolygonShape3D_1oxg5"]
+metadata/godotblox_data = {
+"data": "yard.scn.data0"
+}
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_vfbkw"]
+points = PackedVector3Array(-0.1, -0.5, -0.1, -0.1, -0.5, 0.1, -0.1, 0.5, -0.1, -0.1, 0.5, 0.1, 0.1, -0.5, -0.1, 0.1, -0.5, 0.1, 0.1, 0.5, -0.1, 0.1, 0.5, 0.1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_akocf"]
+resource_name = "Path"
+albedo_color = Color(0.8, 0.7, 0.5, 1)
+albedo_texture = ExtResource("1_dnpax")
+
+[sub_resource type="BoxMesh" id="BoxMesh_udu1l"]
+size = Vector3(2, 0.1, 1)
+
+[sub_resource type="QuadMesh" id="QuadMesh_xh8xr"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_gxw71"]
+resource_name = "Paint"
+albedo_texture = ExtResource("2_gcx26")
+
+[node name="Yard" type="Node3D"]
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+mesh = SubResource("ArrayMesh_5m0sj")
+
+[node name="Body" type="StaticBody3D" parent="Ground"]
+
+[node name="Faces" type="CollisionShape3D" parent="Ground/Body"]
+shape = SubResource("ConcavePolygonShape3D_1oxg5")
+
+[node name="Post" type="CollisionShape3D" parent="Ground/Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0.5, 1)
+shape = SubResource("ConvexPolygonShape3D_vfbkw")
+
+[node name="Slab" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0.05, 0)
+material_override = SubResource("StandardMaterial3D_akocf")
+mesh = SubResource("BoxMesh_udu1l")
+
+[node name="Sign" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -3)
+mesh = SubResource("QuadMesh_xh8xr")
+surface_material_override/0 = SubResource("StandardMaterial3D_gxw71")

@@ -247,20 +247,39 @@ The runtime reads none of these formats; Godot reads them at build time. The too
 headless on the game's project with `tools/models_export.gd`, which loads each model as the game
 does and saves it as a text scene or resource. So `load("res://models/car.glb")` gives the
 runtime what Godot's importer made of the file under the project's import settings: the same
-nodes, materials, skins and animations, and meshes with the arrays that
+nodes, materials, skins, animations and collision shapes, and meshes with the arrays that
 `Mesh.surface_get_arrays` returns in Godot (generated normals, tangents and second UVs
 included). A model is always built from the file in the game's project; nothing is edited by
 hand in between.
 
+What is big in a model is not written as text but into files beside it:
+
+- **Meshes.** Each `ArrayMesh` is saved without surfaces, with metadata `godotblox_mesh`:
+  `{data, blend_shapes, surfaces = [{primitive, format, vertices, indices, aabb, name,
+  material}]}`. Its arrays are in `<rel>.mesh<N>.bin`.
+- **Pictures.** A texture that holds its own picture (what the importer makes of an image
+  inside the model) becomes a texture of the path `res://<rel>.image<N>.png`, and the picture is
+  that PNG file, uncompressed. To the game it is a file like the project's own images: the image
+  build lists it (`Port.pictures`) and reads it (`Port.source`). Equal pictures of one model are
+  one file.
+- **Other long arrays.** A packed array of numbers, vectors or colours of 2 kB or more that a
+  resource holds as a property (the faces of a `ConcavePolygonShape3D`, the vertices of an
+  occluder) is saved empty, and the resource's metadata `godotblox_data` names its file:
+  `{<property> = "<rel>.data<N>"}`.
+
 | under `<port>/generated/` | is |
 |---|---|
-| `models/<rel>.tscn` or `.tres` | the model as Godot saved it. Each `ArrayMesh` in it has no surfaces, and metadata `godotblox_mesh`: `{data, blend_shapes, surfaces = [{primitive, format, vertices, indices, aabb, name, material}]}` |
-| `models/<rel>.mesh<N>.bin` | the arrays of mesh N (the format is in `tools/models_export.gd`) |
-| `models/<rel>.done.json` | `{kind, meshes, warnings}`, or `{error}` |
+| `models/<rel>.tscn` or `.tres` | the model as Godot saved it |
+| `models/<rel>.mesh<N>.bin` | the arrays of mesh N |
+| `models/<rel>.image<N>.png` | picture N |
+| `models/<rel>.data<N>.bin` | long array N |
+| `models/<rel>.done.json` | `{kind, meshes, images, arrays, warnings}`, or `{error}` |
 | `models/_stamps.json` | for each model, a hash of what it was exported from |
 | `models/_seen.json` | sizes and times of the files this machine has hashed |
 | `res/<rel>.luau` | the scene or resource, in `tscn2lua.py`'s format |
-| `res/<rel>.mesh<N>.luau` | the arrays as a buffer |
+
+The formats of the `.bin` files are in `tools/models_export.gd`; `core/MeshData.luau` reads
+them.
 
 - **When Godot runs.** A model is exported again when the content of its file, of its `.import`
   file, of a file it names (the `mtllib` of an `.obj`, the buffers of a `.gltf`) or of
@@ -277,7 +296,12 @@ hand in between.
   written, and nothing in the project is written.
 - **Reading.** The runtime creates each mesh with its surfaces described and reads the arrays
   of a mesh the first time one of them is asked for (`ArrayMesh._imported` in
-  `scene/Mesh.luau`, `core/MeshData.luau`). A scene that only places a model never reads them.
+  `scene/Mesh.luau`). A scene that only places a model never reads them. Other long arrays are
+  read when their resource is loaded. Both come from `ResourceLoader.loadBlob`: a headless run
+  reads the `.bin` files where they are (`Platform.loadBlob`); elsewhere a blob is a data module
+  of the same path that returns `GD.bin("<base64>")`, and a resource whose blob the build has
+  not got keeps an empty array and its metadata.
+- The place builder does not put any of these arrays into a place yet.
 - Levels of detail and shadow meshes of an imported mesh are left out.
 
 ## Limits

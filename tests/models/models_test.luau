@@ -1,8 +1,10 @@
 --!nonstrict
 -- Models that Godot imports (tests/models/project: a .gltf scene and an .obj mesh, written by
--- make_models.py), as the build exports them (tools/models.py: tests/models/port/generated,
--- which tools/run_tests.py builds before this test) and the runtime loads them, against what
--- Godot 4.5.1 loads of the same files (ref/models_ref.json, see tests/make_refs.py).
+-- make_models.py) and a scene in Godot's binary format with pictures and collision shapes of
+-- its own (yard.scn, written by ref/make_yard.gd), as the build exports them (tools/models.py:
+-- tests/models/port/generated, which tools/run_tests.py builds before this test) and the
+-- runtime loads them, against what Godot 4.5.1 loads of the same files (ref/models_ref.json,
+-- see tests/make_refs.py).
 --
 -- The export itself is kept in the repository (port/generated/models), so this test needs no
 -- Godot: it is made again together with the reference.
@@ -17,6 +19,7 @@ Headless.install(root .. "/tests/models/port")
 Headless.prime()
 local Platform = require("../../src/engine/core/Platform")
 local Classes = require("../../src/engine/scene/Classes")
+local Class = require("../../src/engine/core/Class")
 local Natives = require("../../src/engine/scene/Natives")
 Classes.load()
 Natives.install()
@@ -32,14 +35,14 @@ local ref = serde.decode("json", fs.readFile("tests/models/ref/models_ref.json")
 -- Both sides read the same 32-bit numbers; Godot's record prints them in 15 digits.
 local TOLERANCE = 1e-6
 
--- The modules of mesh arrays that were asked for, in order.
+-- The files of mesh arrays that were asked for, in order.
 local arraysRead = {}
-local loadModule = Platform.loadModule
-Platform.loadModule = function(path: string)
+local loadBlob = Platform.loadBlob
+Platform.loadBlob = function(path: string)
 	if string.find(path, "%.mesh%d+$") then
 		table.insert(arraysRead, path)
 	end
-	return loadModule(path)
+	return loadBlob(path)
 end
 
 -- The numbers of a value, one after another (as the recorder's `numbers`).
@@ -67,6 +70,10 @@ local function numbers(value, out)
 		for i = 0, value.n - 1 do
 			numbers(value[i], out)
 		end
+	elseif kind == "table" and getmetatable(value) == nil then
+		for _, item in ipairs(value) do
+			numbers(item, out)
+		end
 	else
 		error("numbers: " .. tostring(value))
 	end
@@ -74,8 +81,9 @@ local function numbers(value, out)
 end
 
 -- `per`: numbers of each element in Godot's record where the value here has one more (a
--- Vector2 is a vector with a third number here).
-local function sameNumbers(got, expected, label: string, per: number?)
+-- Vector2 is a vector with a third number here). `tolerance`: how far a number may be off
+-- (default TOLERANCE).
+local function sameNumbers(got, expected, label: string, per: number?, tolerance: number?)
 	local mine = numbers(got)
 	if per == 2 then
 		local flat = {}
@@ -90,7 +98,7 @@ local function sameNumbers(got, expected, label: string, per: number?)
 		return
 	end
 	for i = 1, #mine do
-		if math.abs(mine[i] - expected[i]) > TOLERANCE then
+		if math.abs(mine[i] - expected[i]) > (tolerance or TOLERANCE) then
 			T.ok(false, `{label}: number {i} is {mine[i]}, Godot has {expected[i]}`)
 			return
 		end
@@ -109,7 +117,29 @@ local function sameMaterial(material, expected, label: string)
 	T.eq(material.resource_name, expected.name, label .. ": name")
 	sameNumbers(material.albedo_color, expected.albedo_color, label .. ": albedo_color")
 	local texture = material.albedo_texture
-	T.eq(if texture then texture.resource_path else "", expected.albedo_texture, label .. ": albedo_texture")
+	if string.find(expected.albedo_texture, "::", 1, true) then
+		-- a picture inside the model: here a file that the export wrote
+		local path = if texture then texture.resource_path else ""
+		T.ok(string.find(path, "^res://.+%.image%d+%.png$") ~= nil, `{label}: albedo_texture is a picture of the model ({path})`)
+		if texture then
+			T.eq(texture:get_width(), expected.albedo_size[1], label .. ": albedo_texture width")
+			T.eq(texture:get_height(), expected.albedo_size[2], label .. ": albedo_texture height")
+			local image = Class.byName.Image.load_from_file(path)
+			T.ok(image ~= nil, label .. ": the picture's file is read")
+			if image then
+				local pixels = {}
+				for y = 0, image:get_height() - 1 do
+					for x = 0, image:get_width() - 1 do
+						numbers(image:get_pixel(x, y), pixels)
+					end
+				end
+				-- (8 bits a channel in the file)
+				sameNumbers(pixels, expected.albedo_pixels, label .. ": albedo_texture pixels", nil, 0.5 / 255)
+			end
+		end
+	else
+		T.eq(if texture then texture.resource_path else "", expected.albedo_texture, label .. ": albedo_texture")
+	end
 	for _, key in { "cull_mode", "roughness", "metallic", "vertex_color_use_as_albedo", "texture_filter" } do
 		local value = material[key]
 		if type(value) == "number" then
@@ -163,7 +193,8 @@ local function listed(rootNode)
 	local function visit(node)
 		local record = { node = node, path = tostring(rootNode:get_path_to(node)) }
 		local mesh = if node:get_class() == "MeshInstance3D" then node.mesh else nil
-		if mesh then
+		record.meshClass = if mesh then mesh:get_class() else nil
+		if mesh and record.meshClass == "ArrayMesh" then
 			record.mesh = table.find(meshes, mesh)
 			if record.mesh == nil then
 				table.insert(meshes, mesh)
@@ -197,6 +228,21 @@ local function sameScene(rootNode, expected, label: string)
 			T.eq(mine.node:is_visible(), theirs.visible, at .. ": visible")
 		end
 		T.eq(if mine.mesh then mine.mesh - 1 else nil, theirs.mesh, at .. ": which mesh")
+		T.eq(mine.meshClass, theirs.mesh_class, at .. ": the mesh's class")
+		if theirs.override then
+			sameMaterial(mine.node.material_override, theirs.override, at .. " material_override")
+		end
+		if theirs.surface_override then
+			sameMaterial(mine.node:get_surface_override_material(0), theirs.surface_override, at .. " surface override")
+		end
+		if theirs.shape then
+			local shape = mine.node.shape
+			T.eq(shape and shape:get_class(), theirs.shape.class, at .. ": shape")
+			if shape then
+				local points = if theirs.shape.class == "ConcavePolygonShape3D" then shape:get_faces() else shape.points
+				sameNumbers(points, theirs.shape.points, at .. ": the shape's points")
+			end
+		end
 	end
 	T.eq(#meshes, #expected.meshes, label .. ": meshes")
 	return meshes
@@ -236,6 +282,24 @@ T.ok(holder:get_node("Keep/Tower/Base").mesh == towerMeshes[1], "the meshes of a
 for i, expected in ref.holder.meshes do
 	sameMesh(holderMeshes[i], expected, "holder mesh " .. i)
 end
+
+T.section("a binary scene with pictures and shapes of its own")
+local yard = GD.G.load("res://yard.scn")
+T.eq(yard and yard:get_class(), "PackedScene", "what load gives")
+local yardRoot = yard:instantiate()
+local yardMeshes = sameScene(yardRoot, ref.yard, "yard")
+for i, expected in ref.yard.meshes do
+	sameMesh(yardMeshes[i], expected, "yard mesh " .. i)
+	sameArrays(yardMeshes[i], expected, "yard mesh " .. i)
+end
+local grass = yardRoot:get_node("Ground").mesh:surface_get_material(0).albedo_texture
+local path = yardRoot:get_node("Slab").material_override.albedo_texture
+local paint = yardRoot:get_node("Sign"):get_surface_override_material(0).albedo_texture
+T.eq(path.resource_path, grass.resource_path, "two textures of one picture are one file")
+T.ok(paint.resource_path ~= grass.resource_path, "another picture is another file")
+local facesShape = yardRoot:get_node("Ground/Body/Faces").shape
+T.eq(facesShape:get_meta("godotblox_data").data, "yard.scn.data0", "a shape says where its long array is")
+T.eq(yardRoot:get_node("Ground/Body/Post").shape:has_meta("godotblox_data"), false, "a short array stays in the scene")
 
 T.section("a copy of an imported mesh")
 local copy = crate:duplicate()
