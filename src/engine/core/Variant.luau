@@ -11,6 +11,19 @@ local Signal = require("./Signal")
 
 local Callable = Signal.Callable
 local V2, Color, Rect2, Transform2D = Types.V2, Types.Color, Types.Rect2, Types.Transform2D
+local V3 = Types.V3
+local Types3D = Types.Types3D
+local Basis, Transform3D, Quaternion, AABB = Types.Basis, Types.Transform3D, Types.Quaternion, Types.AABB
+local Plane, Projection, Vector4 = Types.Plane, Types.Projection, Types.Vector4
+local VALUE3D = Types3D.metatables
+local DEFAULT3D = Types3D.defaults
+for mt in VALUE3D do
+	Dictionary.valueTypes[mt] = true
+end
+Dictionary.valueTypes[Color] = true
+Dictionary.valueTypes[Rect2] = true
+Dictionary.valueTypes[Transform2D] = true
+local INDEXED, COMPONENT -- below, with Variant.seti
 local numstr = Types.numstr
 
 local Variant = {}
@@ -50,6 +63,8 @@ local function truthy(x): boolean
 			return not Callable.is_null(x)
 		elseif mt == Signal then
 			return x.owner ~= nil and x.name ~= ""
+		elseif VALUE3D[mt] then
+			return x ~= DEFAULT3D[mt]
 		end
 		return rawget(x, "_freed") ~= true
 	elseif t == "vector" then
@@ -79,6 +94,9 @@ local function less(a, b): boolean
 		return a < b
 	elseif ta == "vector" then
 		if a.x == b.x then
+			if a.y == b.y then
+				return a.z < b.z
+			end
 			return a.y < b.y
 		end
 		return a.x < b.x
@@ -131,6 +149,10 @@ function str(x): string
 	elseif t == "boolean" then
 		return x and "true" or "false"
 	elseif t == "vector" then
+		-- a Vector3 whose z is 0 prints as a Vector2: what the transpiler cannot tell apart
+		if x.z ~= 0 then
+			return V3.tostring(x)
+		end
 		return V2.tostring(x)
 	elseif t == "function" then
 		return "<lambda>"
@@ -138,6 +160,154 @@ function str(x): string
 	return tostring(x)
 end
 Variant.str1 = str
+
+---------------------------------------------------------------------------------------------
+-- var_to_str: Godot's VariantWriter text
+---------------------------------------------------------------------------------------------
+-- A float is written with the fewest significant digits that read back to the same value
+-- (float32 for vector, color and 3D components), in fixed notation when its decimal exponent
+-- is from FIXED_MIN_EXP to FIXED_MAX_EXP and in scientific notation otherwise.
+local FIXED_MIN_EXP = -3
+local FIXED_MAX_EXP = 15
+local MAX_DIGITS = 17
+
+local function toSingle(x: number): number
+	return vector.create(x, 0, 0).x
+end
+
+-- `pointZero`: whole numbers in fixed notation end in ".0" (a float on its own; components
+-- are written without it).
+local function shortest(x: number, single: boolean, pointZero: boolean): string
+	if x ~= x then
+		return "nan"
+	elseif x == math.huge then
+		return "inf"
+	elseif x == -math.huge then
+		return "inf_neg"
+	elseif x == 0 then
+		return pointZero and "0.0" or "0"
+	end
+	local sign = ""
+	if x < 0 then
+		sign = "-"
+		x = -x
+	end
+	local mantissa, exponent
+	for p = 1, MAX_DIGITS do
+		local s = string.format("%." .. (p - 1) .. "e", x)
+		local y = tonumber(s)
+		if single then
+			y = toSingle(y)
+		end
+		if y == x or p == MAX_DIGITS then
+			mantissa, exponent = string.match(s, "^([%d%.]+)e([-+]%d+)$")
+			break
+		end
+	end
+	local digits = string.gsub(string.gsub(mantissa, "%.", ""), "0+$", "")
+	if digits == "" then
+		digits = "0"
+	end
+	local len = #digits
+	local n = tonumber(exponent) + 1 -- digits before the decimal point
+	local out
+	if n >= len and n <= FIXED_MAX_EXP then
+		out = digits .. string.rep("0", n - len) .. (pointZero and ".0" or "")
+	elseif n > 0 and n <= FIXED_MAX_EXP then
+		out = string.sub(digits, 1, n) .. "." .. string.sub(digits, n + 1)
+	elseif n > FIXED_MIN_EXP - 1 and n <= 0 then
+		out = "0." .. string.rep("0", -n) .. digits
+	else
+		local e = n - 1
+		out = string.sub(digits, 1, 1)
+		if len > 1 then
+			out ..= "." .. string.sub(digits, 2)
+		end
+		out ..= "e" .. (e < 0 and "-" or "+") .. string.format("%02d", math.abs(e))
+	end
+	return sign .. out
+end
+
+local function comps(...): string
+	local parts = {}
+	for i = 1, select("#", ...) do
+		parts[i] = shortest(toSingle((select(i, ...))), true, false)
+	end
+	return table.concat(parts, ", ")
+end
+
+local function rowsText(m): string
+	return comps(m.x.x, m.y.x, m.z.x, m.x.y, m.y.y, m.z.y, m.x.z, m.y.z, m.z.z)
+end
+
+local writeValue
+function writeValue(x): string
+	local t = type(x)
+	if t == "nil" then
+		return "null"
+	elseif t == "boolean" then
+		return x and "true" or "false"
+	elseif t == "number" then
+		if x == math.floor(x) and math.abs(x) < 2 ^ 53 then
+			return string.format("%d", x)
+		end
+		return shortest(x, false, true)
+	elseif t == "string" then
+		return '"' .. string.gsub(string.gsub(x, "\\", "\\\\"), '"', '\\"') .. '"'
+	elseif t == "vector" then
+		if x.z ~= 0 then
+			return "Vector3(" .. comps(x.x, x.y, x.z) .. ")"
+		end
+		return "Vector2(" .. comps(x.x, x.y) .. ")"
+	elseif t == "table" then
+		local mt = getmetatable(x)
+		if mt == Array then
+			local parts = table.create(x.n)
+			for i = 0, x.n - 1 do
+				parts[i + 1] = writeValue(x[i])
+			end
+			return "[" .. table.concat(parts, ", ") .. "]"
+		elseif mt == Dictionary then
+			local keys = Dictionary.rawkeys(x)
+			if #keys == 0 then
+				return "{}"
+			end
+			local parts = table.create(#keys)
+			for i, k in keys do
+				parts[i] = writeValue(k) .. ": " .. writeValue(Dictionary.rawget(x, k))
+			end
+			return "{\n" .. table.concat(parts, ",\n") .. "\n}"
+		elseif mt == Color then
+			return "Color(" .. comps(x.r, x.g, x.b, x.a) .. ")"
+		elseif mt == Rect2 then
+			return "Rect2(" .. comps(x.position.x, x.position.y, x.size.x, x.size.y) .. ")"
+		elseif mt == Transform2D then
+			return "Transform2D(" .. comps(x.x.x, x.x.y, x.y.x, x.y.y, x.origin.x, x.origin.y) .. ")"
+		elseif mt == Vector4 then
+			return "Vector4(" .. comps(x.x, x.y, x.z, x.w) .. ")"
+		elseif mt == Quaternion then
+			return "Quaternion(" .. comps(x.x, x.y, x.z, x.w) .. ")"
+		elseif mt == Plane then
+			return "Plane(" .. comps(x.normal.x, x.normal.y, x.normal.z, x.d) .. ")"
+		elseif mt == AABB then
+			local p, sz = x.position, x.size
+			return "AABB(" .. comps(p.x, p.y, p.z, sz.x, sz.y, sz.z) .. ")"
+		elseif mt == Basis then
+			return "Basis(" .. rowsText(x) .. ")"
+		elseif mt == Transform3D then
+			local o = x.origin
+			return "Transform3D(" .. rowsText(x.basis) .. ", " .. comps(o.x, o.y, o.z) .. ")"
+		elseif mt == Projection then
+			local parts = {}
+			for i, c in { x.x, x.y, x.z, x.w } do
+				parts[i] = comps(c.x, c.y, c.z, c.w)
+			end
+			return "Projection(" .. table.concat(parts, ", ") .. ")"
+		end
+	end
+	return repr(x)
+end
+Variant.var_to_str = writeValue
 
 -- str(a, b, c): concatenation of all arguments
 function Variant.str(...): string
@@ -446,14 +616,16 @@ function Variant.setf(base, field, value)
 	local t = type(base)
 	if t == "vector" then
 		if field == "x" then
-			return vcreate(value, base.y, 0)
+			return vcreate(value, base.y, base.z)
 		elseif field == "y" then
-			return vcreate(base.x, value, 0)
+			return vcreate(base.x, value, base.z)
+		elseif field == "z" then
+			return vcreate(base.x, base.y, value)
 		end
-		error("Vector2 has no component " .. tostring(field), 2)
+		error("Vector has no component " .. tostring(field), 2)
 	elseif t == "table" then
 		local mt = getmetatable(base)
-		if mt == Color or mt == Rect2 or mt == Transform2D then
+		if mt == Color or mt == Rect2 or mt == Transform2D or VALUE3D[mt] then
 			return mt.with(base, field, value)
 		end
 		Variant.setp(base, field, value)
@@ -462,13 +634,24 @@ function Variant.setf(base, field, value)
 	error("cannot set '" .. tostring(field) .. "' on " .. t, 2)
 end
 
--- `base[index] = value` for vectors (rare): returns the new base
+-- `value[i]` of the 3D table types: Basis columns, Vector4 / Quaternion components,
+-- Projection columns
+INDEXED = { [Basis] = true, [Vector4] = true, [Quaternion] = true, [Projection] = true }
+COMPONENT = { [0] = "x", [1] = "y", [2] = "z", [3] = "w" }
+
+-- `base[index] = value` for vectors and the indexed 3D types: returns the new base
 function Variant.seti(base, index, value)
 	if type(base) == "vector" then
 		if index == 0 then
-			return vcreate(value, base.y, 0)
+			return vcreate(value, base.y, base.z)
+		elseif index == 1 then
+			return vcreate(base.x, value, base.z)
 		end
-		return vcreate(base.x, value, 0)
+		return vcreate(base.x, base.y, value)
+	end
+	local mt = getmetatable(base)
+	if INDEXED[mt] then
+		return mt.with(base, COMPONENT[index], value)
 	end
 	base[index] = value
 	return base
@@ -512,6 +695,8 @@ function Variant.idx(base, index)
 			return base.z
 		end
 		return base.x
+	elseif t == "table" and INDEXED[getmetatable(base)] then
+		return base[COMPONENT[index]]
 	end
 	return base[index]
 end
@@ -624,7 +809,7 @@ function Variant.typeof(x): number
 	elseif t == "string" then
 		return 4
 	elseif t == "vector" then
-		return 5
+		return if x.z ~= 0 then 9 else 5
 	elseif t == "function" then
 		return 25
 	elseif t == "table" then
@@ -643,6 +828,20 @@ function Variant.typeof(x): number
 			return 25
 		elseif mt == Signal then
 			return 26
+		elseif mt == Basis then
+			return 17
+		elseif mt == Transform3D then
+			return 18
+		elseif mt == Quaternion then
+			return 15
+		elseif mt == AABB then
+			return 16
+		elseif mt == Plane then
+			return 14
+		elseif mt == Projection then
+			return 19
+		elseif mt == Vector4 then
+			return 12
 		end
 		return 24
 	end
@@ -665,8 +864,12 @@ function Variant.is(x, T): boolean
 			return t == "number"
 		elseif b == "bool" then
 			return t == "boolean"
-		elseif b == "Vector2" or b == "Vector2i" then
+		elseif b == "Vector2" or b == "Vector2i" or b == "Vector3" or b == "Vector3i" then
 			return t == "vector"
+		elseif b == "Basis" or b == "Transform3D" or b == "Quaternion" or b == "AABB" or b == "Plane" or b == "Projection" then
+			return getmetatable(x) == Types[b]
+		elseif b == "Vector4" or b == "Vector4i" then
+			return getmetatable(x) == Vector4
 		elseif b == "Array" or string.sub(b, 1, 6) == "Packed" then
 			return getmetatable(x) == Array
 		elseif b == "Dictionary" then
@@ -745,7 +948,7 @@ function Variant.hash(x): number
 	elseif t == "boolean" then
 		return x and 1 or 0
 	elseif t == "vector" then
-		return (numhash(x.x * 73) + numhash(x.y * 19)) % 4294967296
+		return (numhash(x.x * 73) + numhash(x.y * 19) + numhash(x.z * 7)) % 4294967296
 	elseif t == "table" then
 		local mt = getmetatable(x)
 		if mt == Array then

@@ -45,8 +45,15 @@ NODEPATH_RE = re.compile(r"[A-Za-z0-9_%]+(?:/[A-Za-z0-9_%]+)*")
 
 
 def tokenize(src: str, path: str = "") -> List[Tok]:
+    """Tokens with NL / INDENT / DEDENT for the statement structure.
+
+    Inside brackets line breaks do not count, except in the block of a multi-line lambda: a
+    `func ...:` that ends its line inside brackets opens a block whose lines are indented
+    statements again. That block ends at the first line indented no deeper than the line of
+    its `func`, at the bracket that encloses the lambda, or at a comma beside the lambda.
+    """
     src = src.replace("\r\n", "\n").replace("\r", "\n")
-    if src.startswith("﻿"):
+    if src.startswith("\ufeff"):
         src = src[1:]
     toks: List[Tok] = []
     i, n = 0, len(src)
@@ -54,12 +61,34 @@ def tokenize(src: str, path: str = "") -> List[Tok]:
     depth = 0  # bracket nesting
     indents = [0]
     at_line_start = True
+    # Lambda blocks inside brackets: [bracket depth of the block, indentation stack]; the first
+    # indentation is that of the line of the lambda's `func`.
+    frames: List[list] = []
+    # Lambdas inside brackets whose header `:` has not come yet: (bracket depth, indentation)
+    pending: List[tuple] = []
 
     def err(msg):
         raise GDSyntaxError(msg, line, path)
 
+    def statement_depth():
+        return frames[-1][0] if frames else 0
+
+    def line_indent(pos):
+        start = src.rfind("\n", 0, pos) + 1
+        k = start
+        while k < n and src[k] in " \t":
+            k += 1
+        return k - start
+
+    def close_frame():
+        frame = frames.pop()
+        if toks and toks[-1].kind not in ("NL", "INDENT", "DEDENT"):
+            toks.append(Tok("NL", None, line))
+        for _ in range(len(frame[1]) - 1):
+            toks.append(Tok("DEDENT", None, line))
+
     while i < n:
-        if at_line_start and depth == 0:
+        if at_line_start and depth == statement_depth():
             # measure indentation
             j = i
             width = 0
@@ -79,16 +108,19 @@ def tokenize(src: str, path: str = "") -> List[Tok]:
                     j += 1
                 i = j
                 continue
-            if width > indents[-1]:
-                indents.append(width)
+            stack = frames[-1][1] if frames else indents
+            if width > stack[-1]:
+                stack.append(width)
                 toks.append(Tok("INDENT", None, line))
             else:
-                while width < indents[-1]:
-                    indents.pop()
+                while width < stack[-1] and (len(stack) > 1 or not frames):
+                    stack.pop()
                     toks.append(Tok("DEDENT", None, line))
-                if width != indents[-1]:
+                if frames and len(stack) == 1:
+                    frames.pop()  # the line is back at the lambda's level: its block is over
+                elif width != stack[-1]:
                     # inconsistent dedent: treat as the enclosing level
-                    indents.append(width)
+                    stack.append(width)
                     toks.append(Tok("INDENT", None, line))
             i = j
             at_line_start = False
@@ -98,7 +130,7 @@ def tokenize(src: str, path: str = "") -> List[Tok]:
         if c == "\n":
             line += 1
             i += 1
-            if depth == 0:
+            if depth == statement_depth():
                 if toks and toks[-1].kind not in ("NL", "INDENT", "DEDENT"):
                     toks.append(Tok("NL", None, line - 1))
                 at_line_start = True
@@ -198,7 +230,10 @@ def tokenize(src: str, path: str = "") -> List[Tok]:
             continue
         m = NAME_RE.match(src, i)
         if m:
-            toks.append(Tok("NAME", m.group(0), line))
+            word = m.group(0)
+            if word == "func" and depth > statement_depth() and not (toks and toks[-1].kind == "OP" and toks[-1].val == "."):
+                pending.append((depth, line_indent(i)))
+            toks.append(Tok("NAME", word, line))
             i = m.end()
             continue
         three, two = src[i:i + 3], src[i:i + 2]
@@ -214,12 +249,27 @@ def tokenize(src: str, path: str = "") -> List[Tok]:
             if c in "([{":
                 depth += 1
             elif c in ")]}":
+                if frames and depth == frames[-1][0]:
+                    close_frame()
                 depth -= 1
+                while pending and pending[-1][0] > depth:
+                    pending.pop()
+            elif c == "," and frames and depth == frames[-1][0]:
+                close_frame()
+            elif c == ":" and pending and pending[-1][0] == depth:
+                _, outer = pending.pop()
+                j = i + 1
+                while j < n and src[j] in " \t":
+                    j += 1
+                if j >= n or src[j] in "\n#":
+                    frames.append([depth, [outer]])
             toks.append(Tok("OP", c, line))
             i += 1
             continue
         err(f"unexpected character {c!r}")
 
+    while frames:
+        close_frame()
     if toks and toks[-1].kind != "NL":
         toks.append(Tok("NL", None, line))
     while len(indents) > 1:
@@ -511,6 +561,13 @@ class ConstDecl(Node):
 
 
 @dataclass
+class Accessor(Node):
+    func: Optional[str] = None      # `set = func` / `get = func`
+    param: Optional[Param] = None   # the value parameter of an inline setter
+    body: Optional[List[Any]] = None
+
+
+@dataclass
 class VarDecl(Node):
     name: str = ""
     type: Optional[TypeRef] = None
@@ -519,8 +576,8 @@ class VarDecl(Node):
     export: bool = False
     onready: bool = False
     static: bool = False
-    setter: Any = None
-    getter: Any = None
+    setter: Optional[Accessor] = None
+    getter: Optional[Accessor] = None
     annotations: List[Any] = field(default_factory=list)
 
 
@@ -532,6 +589,7 @@ class FuncDecl(Node):
     body: List[Any] = field(default_factory=list)
     static: bool = False
     is_coroutine: bool = False
+    annotations: List[Any] = field(default_factory=list)  # (name, argument expressions)
 
 
 @dataclass
@@ -699,17 +757,20 @@ class Parser:
                     elif a == "onready":
                         d.onready = True
                 pending_annots = []
-                if self.at_op(":"):
-                    self.err("property accessor blocks are not supported")
-                self.end_stmt()
+                if self.accept_op(":"):
+                    self.parse_accessors(d)
+                else:
+                    self.end_stmt()
                 cls.members.append(d)
             elif kw == "func" or (kw == "static" and self.peek().val == "func"):
                 static = False
                 if kw == "static":
                     static = True
                     self.i += 1
+                f = self.parse_func(static)
+                f.annotations = pending_annots
                 pending_annots = []
-                cls.members.append(self.parse_func(static))
+                cls.members.append(f)
             elif kw == "class":
                 self.i += 1
                 inner = ClassDecl(line=t.line, path=self.path)
@@ -730,6 +791,54 @@ class Parser:
                 self.end_stmt()
             else:
                 self.err(f"unexpected '{kw}' in class body")
+
+    def parse_accessors(self, d: VarDecl):
+        """`set(value): ...`, `get: ...`, `set = name`, `get = name` after `var x...:`, inline
+        (comma separated) or as an indented block."""
+        def one():
+            line = self.tok.line
+            kind = self.expect_name()
+            if kind not in ("set", "get"):
+                self.err("expected 'set' or 'get'")
+            if self.accept_op("="):
+                acc = Accessor(line=line, func=self.expect_name())
+            else:
+                param = None
+                if self.accept_op("("):
+                    params = self.parse_params()
+                    if kind == "set":
+                        if len(params) != 1:
+                            raise GDSyntaxError("a setter takes one parameter", line, self.path)
+                        param = params[0]
+                self.expect_op(":")
+                self.await_flag.append(False)
+                body = self.parse_block()
+                self.await_flag.pop()
+                acc = Accessor(line=line, param=param, body=body)
+            if kind == "set":
+                d.setter = acc
+            else:
+                d.getter = acc
+
+        if self.tok.kind == "NL":
+            self.i += 1
+            while self.tok.kind == "NL":
+                self.i += 1
+            if self.tok.kind != "INDENT":
+                self.err("expected an indented block of 'set' and 'get'")
+            self.i += 1
+            while self.tok.kind not in ("DEDENT", "EOF"):
+                if self.tok.kind == "NL" or self.at_op(","):
+                    self.i += 1
+                    continue
+                one()
+            if self.tok.kind == "DEDENT":
+                self.i += 1
+            return
+        one()
+        while self.accept_op(","):
+            one()
+        self.end_stmt()
 
     def parse_extends(self) -> str:
         if self.tok.kind == "STR":
@@ -1085,13 +1194,26 @@ class Parser:
         return args
 
     def parse_expr(self):
-        # lowest: `as`... GDScript puts `as` just above assignment; ternary below it
-        e = self.parse_ternary()
-        while self.at_name("as"):
-            line = self.tok.line
-            self.i += 1
-            e = AsExpr(line=line, expr=e, type=self.parse_type())
-        return e
+        # GDScript's lowest precedences: `as` below the ternary. Both apply left to right to
+        # what comes before them: `a as T if c else b` is `(a as T) if c else b`.
+        e = self.parse_or()
+        while True:
+            if self.at_name("as"):
+                line = self.tok.line
+                self.i += 1
+                e = AsExpr(line=line, expr=e, type=self.parse_type())
+            elif self.at_name("if"):
+                e = self.ternary_tail(e)
+            else:
+                return e
+
+    def ternary_tail(self, e):
+        line = self.tok.line
+        self.i += 1
+        cond = self.parse_or()
+        if not self.accept_name("else"):
+            self.err("expected 'else' in ternary")
+        return Ternary(line=line, cond=cond, a=e, b=self.parse_ternary())
 
     def parse_ternary_free(self):
         return self.parse_or()
@@ -1099,13 +1221,7 @@ class Parser:
     def parse_ternary(self):
         e = self.parse_or()
         if self.at_name("if"):
-            line = self.tok.line
-            self.i += 1
-            cond = self.parse_or()
-            if not self.accept_name("else"):
-                self.err("expected 'else' in ternary")
-            b = self.parse_ternary()
-            return Ternary(line=line, cond=cond, a=e, b=b)
+            return self.ternary_tail(e)
         return e
 
     def parse_or(self):
@@ -1206,6 +1322,11 @@ class Parser:
         return e
 
     def parse_unary(self):
+        if self.at_name("not") or self.at_op("!"):
+            # a logical not where an operand is expected (`a != !b`)
+            line = self.tok.line
+            self.i += 1
+            return Unary(line=line, op="not", operand=self.parse_not())
         if self.tok.kind == "OP" and self.tok.val in ("-", "+", "~"):
             op = self.tok.val
             line = self.tok.line
@@ -1340,6 +1461,9 @@ class Parser:
         self.await_flag.append(False)
         if self.tok.kind == "NL" and self.peek().kind == "INDENT":
             body = self.parse_block()
+            if not (self.tok.kind == "OP" and self.tok.val in (")", "]", "}", ",")):
+                # A block ends the expression it is in: the next line is a new statement.
+                self.toks.insert(self.i, Tok("NL", None, self.tok.line))
         else:
             body = [self.parse_stmt(inline=True)]
             while self.at_op(";"):

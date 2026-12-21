@@ -1,6 +1,8 @@
 --!nonstrict
 --!native
--- Value types: Vector2/Vector2i (native Luau `vector`, z unused), Color, Rect2, Transform2D.
+-- Value types: Vector2/Vector2i (native Luau `vector`, z unused), Color, Rect2, Transform2D,
+-- and from Types3D.luau the 3D ones (Vector3 in V3, Basis, Transform3D, Quaternion, AABB,
+-- Plane, Vector4, Projection).
 -- All value types are treated as immutable: "mutation" (`v.x = 1`) is compiled to a rebuild
 -- through Variant.setf().
 
@@ -287,21 +289,29 @@ end
 
 -- Godot's String::num(x, decimals): fixed notation without trailing zeros, but with one
 -- decimal kept ("42.0"). With no decimals asked for there is no decimal point at all.
-local function fixedstr(x: number, decimals: number): string
+-- `pointZero` keeps ".0" on a number written with no decimals.
+local function fixedstr(x: number, decimals: number, pointZero: boolean?): string
 	local s = string.format("%." .. decimals .. "f", x)
 	if decimals > 0 then
 		s = string.gsub(s, "0+$", "")
 		if string.sub(s, -1) == "." then
 			s ..= "0"
 		end
+	elseif pointZero then
+		s ..= ".0"
 	end
 	return s
 end
 
 -- Number formatting compatible with Godot's str(): integers print without decimals unless
--- `asFloat`, floats use up to 14 significant digits. `single` is for a float32 component of
--- a vector (String::num_real(float)): six decimals, one fewer for every digit above the
--- first before the decimal point.
+-- `asFloat`. Floats follow String::num(x): STR_DECIMALS decimals, one fewer for every digit
+-- above the first before the decimal point, trailing zeros removed and ".0" kept. `single` is
+-- for a float32 component of a vector (String::num_real(float)): SINGLE_DECIMALS decimals,
+-- reduced the same way, and no ".0" when that leaves none.
+local STR_DECIMALS = 14
+local SINGLE_DECIMALS = 6
+local MAX_DECIMALS = 32
+local INTEGRAL_LIMIT = 2 ^ 63 -- whole numbers below this print as integers
 function Types.numstr(x: number, asFloat: boolean?, single: boolean?): string
 	if x ~= x then
 		return "nan"
@@ -312,22 +322,29 @@ function Types.numstr(x: number, asFloat: boolean?, single: boolean?): string
 	if x == -math.huge then
 		return "-inf"
 	end
-	if x == floor(x) and abs(x) < 1e15 then
+	if x == floor(x) and abs(x) < INTEGRAL_LIMIT then
 		if asFloat then
-			return string.format("%d.0", x)
+			return string.format("%.0f.0", x)
 		end
-		return string.format("%d", x)
+		-- an int is never -0, though Luau arithmetic on whole numbers can give one
+		return string.format("%.0f", x + 0.0 == 0 and 0 or x)
 	end
+	local a = abs(x)
+	local decimals
 	if single then
-		local a = abs(x)
-		local decimals = 6
+		decimals = SINGLE_DECIMALS
 		if a > 10 then
 			-- Godot takes the logarithm in single precision, where 99.99999 has three digits.
-			decimals = math.max(6 - floor(vcreate(math.log10(a), 0, 0).x), 0)
+			decimals -= floor(vcreate(math.log10(a), 0, 0).x)
 		end
-		return fixedstr(x, decimals)
+	else
+		decimals = STR_DECIMALS
+		if a > 10 then
+			decimals -= floor(math.log10(a))
+		end
 	end
-	return string.format("%.14g", x)
+	-- A float32 rounded to no decimals has no ".0" (num_real), a double keeps it (num).
+	return fixedstr(x, math.clamp(decimals, 0, MAX_DECIMALS), not single)
 end
 
 ---------------------------------------------------------------------------------------------
@@ -955,5 +972,20 @@ function Transform2D.with(t, name: string, value)
 	end
 	error("Transform2D has no component " .. tostring(name))
 end
+
+---------------------------------------------------------------------------------------------
+-- 3D types
+---------------------------------------------------------------------------------------------
+local Types3D = require("./Types3D")
+Types3D.link(Types)
+Types.Types3D = Types3D
+Types.V3 = Types3D.V3
+Types.Vector4 = Types3D.Vector4
+Types.Basis = Types3D.Basis
+Types.Transform3D = Types3D.Transform3D
+Types.Quaternion = Types3D.Quaternion
+Types.AABB = Types3D.AABB
+Types.Plane = Types3D.Plane
+Types.Projection = Types3D.Projection
 
 return Types

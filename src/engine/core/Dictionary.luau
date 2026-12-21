@@ -3,6 +3,11 @@
 -- Godot Dictionary: insertion-ordered map with value semantics for == and support for
 -- null values. Implemented as a proxy table: user keys never live in the proxy itself, so
 -- `d[key]` / `d.key` always go through the metatable (data wins over method names).
+--
+-- Keys of a value type held in a table (Color, Rect2, Transform2D, Basis, Transform3D,
+-- Quaternion, AABB, Plane, Projection, Vector4; registered in `Dictionary.valueTypes` by
+-- Variant) are compared by value: each is replaced by one canonical instance per value
+-- before it is used as a raw key.
 
 local Dictionary = {}
 Dictionary.__type = "Dictionary"
@@ -15,6 +20,56 @@ local NIL = table.freeze({})
 
 local methods = {}
 Dictionary.methods = methods
+
+local valueTypes = {} -- metatable -> true
+Dictionary.valueTypes = valueTypes
+local interned = setmetatable({}, { __mode = "v" }) -- value text -> canonical instance
+
+-- -0 and 0 are one key, as are all NaNs (Godot's float hashing does the same).
+local function numText(n: number): string
+	if n == 0 then
+		return "0"
+	elseif n ~= n then
+		return "nan"
+	end
+	return string.format("%.17g", n)
+end
+
+local function valueText(x): string
+	local t = type(x)
+	if t == "number" then
+		return numText(x)
+	elseif t == "vector" then
+		return "(" .. numText(x.x) .. "," .. numText(x.y) .. "," .. numText(x.z) .. ")"
+	elseif t == "table" then
+		local names = {}
+		for name in next, x do
+			table.insert(names, name)
+		end
+		table.sort(names)
+		local parts = table.create(#names)
+		for i, name in names do
+			parts[i] = name .. "=" .. valueText(rawget(x, name))
+		end
+		local mt = getmetatable(x)
+		return (mt and tostring(rawget(mt, "__type")) or "") .. "{" .. table.concat(parts, ",") .. "}"
+	end
+	return tostring(x)
+end
+
+local function canon(k)
+	if type(k) ~= "table" or not valueTypes[getmetatable(k)] then
+		return k
+	end
+	local text = valueText(k)
+	local c = interned[text]
+	if c == nil then
+		interned[text] = k
+		return k
+	end
+	return c
+end
+Dictionary.canon = canon
 
 local function new()
 	local t = {}
@@ -33,7 +88,7 @@ function Dictionary.fromPairs(n: number, flat)
 	local vals = {}
 	local count = 0
 	for i = 1, n do
-		local k, v = flat[i * 2 - 1], flat[i * 2]
+		local k, v = canon(flat[i * 2 - 1]), flat[i * 2]
 		if v == nil then
 			v = NIL
 		end
@@ -54,6 +109,7 @@ function Dictionary.is(x): boolean
 end
 
 Dictionary.__index = function(t, k)
+	k = canon(k)
 	local v = rawget(t, VALS)[k]
 	if v ~= nil then
 		if v == NIL then
@@ -65,6 +121,7 @@ Dictionary.__index = function(t, k)
 end
 
 Dictionary.__newindex = function(t, k, v)
+	k = canon(k)
 	local vals = rawget(t, VALS)
 	if vals[k] == nil then
 		table.insert(rawget(t, KEYS), k)
@@ -126,6 +183,7 @@ end
 
 -- Raw accessors for engine code (avoid metamethod overhead).
 function Dictionary.rawget(t, k)
+	k = canon(k)
 	local v = rawget(t, VALS)[k]
 	if v == NIL then
 		return nil
@@ -146,13 +204,13 @@ function methods.is_empty(t): boolean
 end
 
 function methods.has(t, k): boolean
-	return rawget(t, VALS)[k] ~= nil
+	return rawget(t, VALS)[canon(k)] ~= nil
 end
 
 function methods.has_all(t, keysArr): boolean
 	local vals = rawget(t, VALS)
 	for _, k in keysArr do
-		if vals[k] == nil then
+		if vals[canon(k)] == nil then
 			return false
 		end
 	end
@@ -179,6 +237,7 @@ function methods.values(t)
 end
 
 function methods.get(t, k, default)
+	k = canon(k)
 	local v = rawget(t, VALS)[k]
 	if v == nil then
 		return default
@@ -190,6 +249,7 @@ function methods.get(t, k, default)
 end
 
 function methods.get_or_add(t, k, default)
+	k = canon(k)
 	local vals = rawget(t, VALS)
 	local v = vals[k]
 	if v == nil then
@@ -208,6 +268,7 @@ function methods.set(t, k, v)
 end
 
 function methods.erase(t, k): boolean
+	k = canon(k)
 	local vals = rawget(t, VALS)
 	if vals[k] == nil then
 		return false

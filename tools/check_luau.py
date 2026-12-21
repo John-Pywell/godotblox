@@ -3,6 +3,7 @@
     python tools/check_luau.py                 the toolkit: src/, templates/, tests/, examples/
     python tools/check_luau.py --port DIR      the toolkit plus that port's src/, overrides/, generated/
     python tools/check_luau.py <dir or file>...   only these
+    --jobs N                                   compile N files at once (default 8)
 """
 from __future__ import annotations
 
@@ -15,6 +16,8 @@ from concurrent.futures import ThreadPoolExecutor
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import project  # noqa: E402
+
+DEFAULT_JOBS = 8
 
 
 def collect(paths):
@@ -42,6 +45,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     project.add_argument(ap)
     ap.add_argument("paths", nargs="*")
+    ap.add_argument("--jobs", type=int, default=DEFAULT_JOBS, help="files compiled at once (default %(default)s)")
     args = ap.parse_args(argv)
     paths = list(args.paths)
     if not paths:
@@ -52,7 +56,7 @@ def main(argv=None) -> int:
     compiler = str(project.exe("luau-compile"))
     files = collect(paths)
     bad = 0
-    with ThreadPoolExecutor(8) as ex:
+    with ThreadPoolExecutor(max(1, args.jobs)) as ex:
         for path, err in ex.map(check, [(compiler, f) for f in files]):
             if err:
                 bad += 1

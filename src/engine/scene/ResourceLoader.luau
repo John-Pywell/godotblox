@@ -57,7 +57,15 @@ function Enc.V3(x, y, z)
 end
 
 function Enc.V4(a, b, c, d)
-	return { a, b, c, d }
+	return Types.Vector4.raw(a, b, c, d)
+end
+
+function Enc.Q(x, y, z, w)
+	return Types.Quaternion.raw(x, y, z, w)
+end
+
+function Enc.Plane(a, b, c, d)
+	return Types.Plane.raw(vcreate(a, b, c), d)
 end
 
 function Enc.Color(r, g, b, a)
@@ -72,8 +80,26 @@ function Enc.T2(xx, xy, yx, yy, ox, oy)
 	return Transform2D.new(vcreate(xx, xy, 0), vcreate(yx, yy, 0), vcreate(ox, oy, 0))
 end
 
-function Enc.raw(name, numbers)
-	return { __raw = name, v = numbers }
+-- Basis and Transform3D are written row by row, Projection column by column, AABB as
+-- position then size.
+function Enc.raw(name, n)
+	if name == "Basis" then
+		return Types.Basis.fromRows(n[1], n[2], n[3], n[4], n[5], n[6], n[7], n[8], n[9])
+	elseif name == "Transform3D" then
+		local basis = Types.Basis.fromRows(n[1], n[2], n[3], n[4], n[5], n[6], n[7], n[8], n[9])
+		return Types.Transform3D.raw(basis, vcreate(n[10], n[11], n[12]))
+	elseif name == "AABB" then
+		return Types.AABB.raw(vcreate(n[1], n[2], n[3]), vcreate(n[4], n[5], n[6]))
+	elseif name == "Projection" then
+		local V4 = Types.Vector4.raw
+		return Types.Projection.new(
+			V4(n[1], n[2], n[3], n[4]),
+			V4(n[5], n[6], n[7], n[8]),
+			V4(n[9], n[10], n[11], n[12]),
+			V4(n[13], n[14], n[15], n[16])
+		)
+	end
+	error("no encoding for " .. tostring(name))
 end
 
 function Enc.ext(id)

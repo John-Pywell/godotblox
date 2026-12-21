@@ -18,6 +18,10 @@ def norm_type(t: Optional[str]) -> Optional[str]:
         return "String"
     if t in ("Vector2i", "Vector2"):
         return "Vector2"
+    if t in ("Vector3i", "Vector3"):
+        return "Vector3"
+    if t in ("Vector4i", "Vector4"):
+        return "Vector4"
     if t in ("Rect2i", "Rect2"):
         return "Rect2"
     if t.startswith("Packed") and t.endswith("Array"):

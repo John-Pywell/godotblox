@@ -138,6 +138,14 @@ interface elements.
 | `Color` | `Types.Color` table `{r,g,b,a}` (immutable by convention) |
 | `Rect2(i)` | `Types.Rect2` table `{position, size, ["end"]}` (immutable by convention) |
 | `Transform2D` | `Types.Transform2D` table `{x, y, origin}` (immutable by convention) |
+| `Vector3`, `Vector3i` | native `vector` (`vector.create(x, y, z)`, fields `.x .y .z`, float32). Helper functions in `Types.V3` |
+| `Vector4(i)` | `Types.Vector4` table `{x, y, z, w}` |
+| `Basis` | `Types.Basis` table of columns `{x, y, z}` (vectors) |
+| `Transform3D` | `Types.Transform3D` table `{basis, origin}` |
+| `Quaternion` | `Types.Quaternion` table `{x, y, z, w}` |
+| `AABB` | `Types.AABB` table `{position, size, ["end"]}` |
+| `Plane` | `Types.Plane` table `{normal, d}`, with `x`, `y`, `z` readable |
+| `Projection` | `Types.Projection` table `{x, y, z, w}` of `Vector4` columns |
 | `Array`, all `Packed*Array` | `Array`, **0-based inside the Lua table**: elements at `t[0]..t[n-1]`, length in `t.n`. Never use `#`. Build with `Array.new()`, `Array.from(luaList)`, iterate `for i = 0, a.n - 1` or `for _, v in a do`. |
 | `Dictionary` | `Dictionary` proxy (insertion ordered). `d[k]`, `d[k] = v`, `for _, key in d do`, methods `d:has(k)`, `d:get(k, default)`, `d:keys()`... Engine code can use `Dictionary.rawget(d, k)` / `Dictionary.rawkeys(d)` (1-based Lua list of keys). |
 | `Callable` | raw Luau function (lambdas) **or** `Signal.Callable` table. Always invoke with `Callable.invoke(c, ...)` (= `Variant.call`). |
@@ -147,8 +155,22 @@ interface elements.
 Truthiness follows GDScript: use `Variant.truthy(x)` wherever a script-provided value is tested
 (0, "", empty Array/Dictionary, zero vector, nil, freed objects are falsy).
 
-`Vector3` and the other 3D types have no representation yet: a `vector` with a non-zero `z` is
-printed as a Vector3, and nothing else distinguishes it.
+The 3D types are in `core/Types3D.luau`, re-exported by `Types`. Every table type above is
+immutable, with metatables for `*`, `==`, unary minus and (Quaternion, Vector4) `+ - /`; a
+method is called on the value (`basis:inverse()`), a field write makes a new value
+(`Variant.setf`, `T.with(value, field, new)`). A value equal to its type's default (the identity
+for Basis, Transform3D, Quaternion and Projection) is false as a condition.
+
+A Vector2 and a Vector3 are both a `vector`. The transpiler knows which one a typed value is;
+at run time a vector is taken as a Vector3 when its `z` is not 0: `str`, `typeof`, `var_to_str`
+and the dispatchers in `M` (`M.length(v)`) decide that way, and a dispatcher also takes Vector3
+for a method only Vector3 has, for a vector argument with a non-zero `z`, and for
+`rotated(axis, angle)`.
+
+Value types held in tables are Dictionary keys by value: `Dictionary` replaces such a key by
+one canonical instance per value.
+
+`var_to_str` writes Godot's text format (`Variant.var_to_str`).
 
 ## Class system (`core/Class.luau`)
 
@@ -213,6 +235,17 @@ end
   singleton instances.
 * `M` = method dispatch for receivers of unknown type: `M.length(x)` works whether `x` is a
   string, a vector or an object with a `length` method.
+* Static functions are `C.f(args)` with no `self`; static variables are fields of the class
+  table, written after the functions (`C.count = 0`) and read and written as `C.count`.
+* A member with `set`/`get` accessors gets `C.__setters.x` / `C.__getters.x`, which
+  `Variant.setp` / `getp` call; inside the accessors the member is read and written directly,
+  as in Godot, and its initialiser does not call the setter.
+* Inner classes are emitted after the outer class, each in a `do ... end` block, registered as
+  `res://file.gd::Inner` and stored on the outer class (`C0.Inner = C`). They see the outer
+  class's constants, enums and inner classes.
+* `@rpc(...)` annotations become one `GD.rpcs(C, {name = {mode, sync, transfer, channel}})` per
+  class, with Godot's defaults (`"authority"`, `"call_remote"`, `"reliable"`, 0). The table is
+  stored on the class under `__rpcs`, merged over the parent class's.
 * Coroutines: functions containing `await` are wrapped in `GD.co(function() ... end)`;
   `await x` becomes `GD.await(x)` (see `core/Co.luau`).
 * The transpiler infers types over the whole program in several passes, so that a call on a
@@ -262,7 +295,11 @@ same res path, takes the place of a generated one.
 
 ## Known limits
 
-* 2D only. Classes below `Node3D` are stubs.
+* 2D only. Classes below `Node3D` are stubs; the 3D value types are implemented.
+* A Vector3 whose `z` is 0 is a Vector2 to anything that sees only the value (an untyped
+  `str(v)` prints `(x, y)`); Vector2i, Vector3i and Vector4i are the float types with whole
+  components, and `var_to_str` writes them as Vector2, Vector3 and Vector4. A float with no
+  fraction is an int to `str` and `var_to_str` unless the transpiler knows it is a float.
 * One player per running game: the game runs in the client, and the server stores files.
   Godot's multiplayer API is not implemented.
 * Text is drawn for `RichTextLabel` only. `Label`, `Button` text, `LineEdit` and the other

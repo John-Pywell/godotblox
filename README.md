@@ -17,8 +17,9 @@ with Godot itself.
 
 **State.** The runtime covers 2D games for one player: the game runs in each player's client and
 the server stores that player's files. It was extracted from the finished Roblox port of
-Fountains, a 2D action game of about 650 scripts and 770 scenes. 3D classes and Godot's
-multiplayer API are not implemented. `ARCHITECTURE.md` ("Known limits") lists what else is
+Fountains, a 2D action game of about 650 scripts and 770 scenes. The 3D value types (Vector3,
+Basis, Transform3D, Quaternion, AABB, Plane, Projection) are implemented; 3D node classes and
+Godot's multiplayer API are not. `ARCHITECTURE.md` ("Known limits") lists what else is
 missing.
 
 ## Requirements

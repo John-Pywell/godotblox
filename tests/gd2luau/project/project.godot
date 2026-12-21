@@ -1,0 +1,7 @@
+; The GDScript sources of the transpiler tests (tests/gd2luau); never opened in Godot.
+
+config_version=5
+
+[application]
+
+config/name="gd2luau tests"

@@ -22,6 +22,7 @@ local function include(source, excluded)
 end
 include(Str, { "char", "ord", "chr", "num", "num_int64", "num_uint64", "humanize_size" })
 include(Types.V2, { "new", "newi", "from_angle", "tostring" })
+include(Types.V3, { "new", "newi", "tostring", "tostringi", "octahedron_decode" })
 include(Array, { "new", "wrap", "from", "is", "to_list" })
 include(Dictionary.methods, {})
 for _, name in {
@@ -283,6 +284,20 @@ for _, row in {
 } do
 	local name, recv, kind = row[1], row[2], row[3]
 	raises(function() M[name](recv) end, "'" .. kind .. "' has no method '" .. name .. "'")
+end
+
+T.section("vector methods choose Vector2 or Vector3")
+do
+	local v2 = vector.create(3, 4, 0)
+	local v3 = vector.create(1, 2, 2)
+	eq(M.length(v2), 5, "Vector2 length")
+	eq(M.length(v3), 3, "Vector3 length")
+	eq(M.cross(vector.create(1, 0, 0), vector.create(0, 1, 0)), 1, "Vector2 cross is a number")
+	eq(M.cross(vector.create(1, 0, 0), vector.create(0, 0, 1)), vector.create(0, -1, 0), "a z argument makes it Vector3")
+	near(M.rotated(vector.create(1, 0, 0), math.pi / 2).y, 1, "Vector2 rotated(angle)")
+	near(M.rotated(vector.create(1, 0, 0), vector.create(0, 1, 0), math.pi / 2).z, -1, "Vector3 rotated(axis, angle)")
+	eq(M.outer(vector.create(1, 0, 0), vector.create(1, 0, 0)).x, vector.create(1, 0, 0), "Vector3-only method")
+	eq(M.inverse(Types.Basis.IDENTITY), Types.Basis.IDENTITY, "table types resolve through their metatable")
 end
 
 T.finish("dispatch_test")

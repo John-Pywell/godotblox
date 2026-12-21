@@ -4,12 +4,14 @@
 --
 -- The transpiler turns `x.length()` into `M.length(x)` when it cannot tell whether `x` is a
 -- String, a Vector2, an Array, a Dictionary, a Callable or an object. For every method name
--- defined by Str, Types.V2, Array, Dictionary.methods or Signal.Callable this module holds
--- one dispatcher:
+-- defined by Str, Types.V2, Types.V3, Array, Dictionary.methods or Signal.Callable this module
+-- holds one dispatcher:
 --
 --     M[name] = function(recv, ...)
 --         string    -> Str[name](recv, ...)
---         vector    -> Types.V2[name](recv, ...)
+--         vector    -> Types.V3[name](recv, ...) when the name is Vector3's only, or when the
+--                      receiver or a vector argument has z ~= 0, or for `rotated(axis, angle)`;
+--                      otherwise Types.V2[name](recv, ...)
 --         function  -> Callable method applied to a raw Luau function (lambda)
 --         table     -> Array[name] when recv is an Array, Dictionary.methods[name] when it is
 --                      a Dictionary (looked up once at load time, so a dictionary entry named
@@ -32,6 +34,7 @@ local Signal = require("./Signal")
 local Str = require("./Str")
 
 local V2 = Types.V2
+local V3 = Types.V3
 local Callable = Signal.Callable
 local dictMethods = Dictionary.methods
 local unpack = table.unpack
@@ -50,7 +53,7 @@ local function typeName(x): string
 	elseif t == "boolean" then
 		return "bool"
 	elseif t == "vector" then
-		return "Vector2"
+		return if x.z ~= 0 then "Vector3" else "Vector2"
 	elseif t == "function" then
 		return "Callable"
 	elseif t == "table" then
@@ -218,6 +221,7 @@ end
 ---------------------------------------------------------------------------------------------
 local STR_SKIP = Str.__static or {}
 local V2_SKIP = { new = true, newi = true, from_angle = true, tostring = true }
+local V3_SKIP = { new = true, newi = true, tostring = true, tostringi = true, octahedron_decode = true }
 local ARRAY_SKIP = { new = true, wrap = true, from = true, is = true, to_list = true }
 local CALLABLE_SKIP = { new = true, is = true, invoke = true }
 
@@ -246,7 +250,43 @@ local function collect(source, kind, skip)
 end
 
 collect(Str, "string", STR_SKIP)
-collect(V2, "vector", V2_SKIP)
+---------------------------------------------------------------------------------------------
+-- Vector methods: a vector value does not say whether it is a Vector2 or a Vector3
+---------------------------------------------------------------------------------------------
+local function isV3(v): boolean
+	return type(v) == "vector" and v.z ~= 0
+end
+
+local vecMethods = {}
+for name, f in next, V2 do
+	if type(f) == "function" and not V2_SKIP[name] then
+		vecMethods[name] = f
+	end
+end
+for name, f3 in next, V3 do
+	if type(f3) == "function" and not V3_SKIP[name] then
+		local f2 = vecMethods[name]
+		if f2 == nil then
+			vecMethods[name] = f3
+		elseif name == "rotated" then
+			vecMethods[name] = function(v, a, b)
+				if type(a) == "vector" then
+					return f3(v, a, b)
+				end
+				return f2(v, a)
+			end
+		else
+			vecMethods[name] = function(v, a, b, ...)
+				if v.z ~= 0 or isV3(a) or isV3(b) then
+					return f3(v, a, b, ...)
+				end
+				return f2(v, a, b, ...)
+			end
+		end
+	end
+end
+
+collect(vecMethods, "vector", {})
 collect(Array, Array, ARRAY_SKIP)
 collect(dictMethods, Dictionary, {})
 collect(Callable, "function", CALLABLE_SKIP)
@@ -260,7 +300,7 @@ M.__names = names
 local objectsOnly = { [Array] = false, [Dictionary] = false }
 setmetatable(M, {
 	__index = function(self, name)
-		if not isPublic(name) or STR_SKIP[name] or V2_SKIP[name] or ARRAY_SKIP[name] or CALLABLE_SKIP[name] then
+		if not isPublic(name) or STR_SKIP[name] or V2_SKIP[name] or V3_SKIP[name] or ARRAY_SKIP[name] or CALLABLE_SKIP[name] then
 			return nil
 		end
 		local f = build(name, objectsOnly)

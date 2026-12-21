@@ -31,6 +31,14 @@ GD.V2 = Types.V2
 GD.Color = Types.Color
 GD.Rect2 = Types.Rect2
 GD.Transform2D = Types.Transform2D
+GD.V3 = Types.V3
+GD.Vector4 = Types.Vector4
+GD.Basis = Types.Basis
+GD.Transform3D = Types.Transform3D
+GD.Quaternion = Types.Quaternion
+GD.AABB = Types.AABB
+GD.Plane = Types.Plane
+GD.Projection = Types.Projection
 GD.A = Array.wrap
 GD.D = Dictionary.fromPairs
 GD.add = Variant.add
@@ -156,12 +164,16 @@ token("Vector2i", function(x, y)
 	end
 	return Types.V2.newi(x, y)
 end)
-token("Vector3", function(x, y, z)
-	return vcreate(x or 0, y or 0, z or 0)
-end)
-token("Vector3i", function(x, y, z)
-	return vcreate(trunc(x or 0), trunc(y or 0), trunc(z or 0))
-end)
+token("Vector3", Types.V3.new)
+token("Vector3i", Types.V3.newi)
+token("Vector4", Types.Vector4.new)
+token("Vector4i", Types.Vector4.newi)
+token("Basis", Types.Basis.new)
+token("Transform3D", Types.Transform3D.new)
+token("Quaternion", Types.Quaternion.new)
+token("AABB", Types.AABB.new)
+token("Plane", Types.Plane.new)
+token("Projection", Types.Projection.new)
 token("Color", Types.Color.new)
 token("Rect2", Types.Rect2.new)
 token("Rect2i", Types.Rect2.new)
@@ -242,7 +254,8 @@ local function resolveClass(name: string)
 end
 GD.resolveClass = resolveClass
 
--- Load (once) the transpiled script for a res://...gd path and return its class.
+-- Load (once) the transpiled script for a res://...gd path and return its class. An inner
+-- class (`res://file.gd::Outer::Inner`) is defined by the module of its file.
 function loadScript(path: string)
 	local c = scripts[path]
 	if c ~= nil then
@@ -250,6 +263,11 @@ function loadScript(path: string)
 	end
 	if failed[path] then
 		return nil
+	end
+	local file = string.match(path, "^(.-)::")
+	if file then
+		loadScript(file)
+		return scripts[path]
 	end
 	local factory = GD.overrides[path] or Platform.loadModule(path)
 	if type(factory) ~= "function" then
@@ -306,6 +324,25 @@ function GD.signals(C, names)
 	for _, name in names do
 		Class.signal(C, name)
 	end
+end
+
+-- The @rpc methods of a script: name -> {mode, sync, transfer, channel}, with mode
+-- "authority" | "any_peer", sync "call_remote" | "call_local", transfer "reliable" |
+-- "unreliable" | "unreliable_ordered", channel a number. Stored under the raw key `__rpcs`,
+-- over those of the base class (a script inherits its base script's RPC methods).
+function GD.rpcs(C, entries)
+	local merged = {}
+	local parent = rawget(C, "__parent")
+	local inherited = parent and parent.__rpcs
+	if inherited then
+		for name, conf in inherited do
+			merged[name] = conf
+		end
+	end
+	for name, conf in entries do
+		merged[name] = conf
+	end
+	rawset(C, "__rpcs", merged)
 end
 
 ---------------------------------------------------------------------------------------------
@@ -378,6 +415,13 @@ local VALUE_MTS = {
 	[Types.Color] = true,
 	[Types.Rect2] = true,
 	[Types.Transform2D] = true,
+	[Types.Basis] = true,
+	[Types.Transform3D] = true,
+	[Types.Quaternion] = true,
+	[Types.AABB] = true,
+	[Types.Plane] = true,
+	[Types.Projection] = true,
+	[Types.Vector4] = true,
 	[Callable] = true,
 	[Signal] = true,
 }
@@ -472,7 +516,7 @@ function G.push_warning(...)
 end
 
 function G.var_to_str(v): string
-	return Variant.repr(v)
+	return Variant.var_to_str(v)
 end
 
 function G.get_stack()

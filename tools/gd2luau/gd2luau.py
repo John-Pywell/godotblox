@@ -35,17 +35,22 @@ LUA_KEYWORDS = {
     "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "if", "in", "local", "nil", "not",
     "or", "repeat", "return", "then", "true", "until", "while", "continue",
 }
+# @rpc arguments: value -> the setting it gives
+RPC_ARGS = {"authority": "mode", "any_peer": "mode", "call_remote": "sync", "call_local": "sync",
+            "reliable": "transfer", "unreliable": "transfer", "unreliable_ordered": "transfer"}
 HELPERS = [
     # (local name, GD field)
     ("G", "G"), ("M", "M"), ("T", "truthy"), ("S", "Str"), ("V2", "V2"), ("A", "A"), ("D", "D"),
     ("Color", "Color"), ("Rect2", "Rect2"), ("Transform2D", "Transform2D"),
+    ("V3", "V3"), ("Vector4", "Vector4"), ("Basis", "Basis"), ("Transform3D", "Transform3D"),
+    ("Quaternion", "Quaternion"), ("AABB", "AABB"), ("Plane", "Plane"), ("Projection", "Projection"),
     ("add", "add"), ("mod", "mod"), ("has", "contains"), ("iter", "iter"), ("setp", "setp"), ("getp", "getp"),
     ("sig", "sig"), ("setf", "setf"), ("getf", "getf"), ("seti", "seti"), ("idx", "idx"), ("toint", "toint"),
     ("idiv", "idiv"), ("str", "str"), ("strf", "strf"), ("fmt", "fmt"), ("co", "co"), ("await", "await"),
     ("callable", "callable"), ("isa", "is"), ("as_", "as"), ("len", "len"), ("call", "call"), ("mcall", "mcall"),
 ]
 RESERVED_LOCALS = LUA_KEYWORDS | {h[0] for h in HELPERS} | {
-    "GD", "C", "self", "vector", "math", "string", "table", "bit32", "type", "typeof", "error", "select", "tostring",
+    "GD", "C", "C0", "self", "vector", "math", "string", "table", "bit32", "type", "typeof", "error", "select", "tostring",
     "tonumber", "pairs", "ipairs", "next", "print", "rawget", "rawset", "setmetatable", "getmetatable", "unpack",
     "coroutine", "os", "utf8", "buffer", "debug", "require", "game", "script", "workspace", "task", "pcall", "xpcall",
     "assert", "_G", "_", "shared", "tick", "time", "wait", "delay", "spawn", "warn", "newproxy", "gcinfo",
@@ -62,9 +67,27 @@ VALUE_COMPONENTS = {
               "a8": "int", "h": "float", "s": "float", "v": "float"},
     "Rect2": {"position": "Vector2", "size": "Vector2", "end": "Vector2"},
     "Transform2D": {"x": "Vector2", "y": "Vector2", "origin": "Vector2"},
+    "Vector3": {"x": "float", "y": "float", "z": "float"},
+    "Vector4": {"x": "float", "y": "float", "z": "float", "w": "float"},
+    "Quaternion": {"x": "float", "y": "float", "z": "float", "w": "float"},
+    "Basis": {"x": "Vector3", "y": "Vector3", "z": "Vector3"},
+    "Transform3D": {"basis": "Basis", "origin": "Vector3"},
+    "AABB": {"position": "Vector3", "size": "Vector3", "end": "Vector3"},
+    "Plane": {"normal": "Vector3", "d": "float", "x": "float", "y": "float", "z": "float"},
+    "Projection": {"x": "Vector4", "y": "Vector4", "z": "Vector4", "w": "Vector4"},
 }
+# value types held in tables (immutable, with operator metatables); methods are `value:name(...)`
+TABLE_VALUES = ("Color", "Rect2", "Transform2D", "Vector4", "Basis", "Transform3D", "Quaternion", "AABB",
+                "Plane", "Projection")
+TYPES_3D = ("Vector4", "Basis", "Transform3D", "Quaternion", "AABB", "Plane", "Projection")
+# static type -> the runtime table holding its constants and static functions
+STATIC_TABLE = {"Vector2": "V2", "Vector2i": "V2", "Vector3": "V3", "Vector3i": "V3", "Vector4": "Vector4",
+                "Vector4i": "Vector4", "Color": "Color", "Rect2": "Rect2", "Rect2i": "Rect2",
+                "Transform2D": "Transform2D", "Basis": "Basis", "Transform3D": "Transform3D",
+                "Quaternion": "Quaternion", "AABB": "AABB", "Plane": "Plane", "Projection": "Projection"}
 COLOR_VIRTUAL = {"r8", "g8", "b8", "a8", "h", "s", "v"}
-UNKNOWN_COMPONENTS = {"x", "y", "r", "g", "b", "a", "origin", "r8", "g8", "b8", "a8", "h", "s", "v"}
+UNKNOWN_COMPONENTS = {"x", "y", "z", "w", "r", "g", "b", "a", "origin", "basis", "normal", "d", "r8", "g8", "b8",
+                      "a8", "h", "s", "v"}
 
 # builtin functions mapped straight to Luau when every argument is statically a number
 MATH_POLY = {  # polymorphic in Godot (accept vectors) -> only direct when args are numbers
@@ -176,15 +199,33 @@ class Member:
 
 
 class ScriptClass:
-    def __init__(self, path, ast: P.ClassDecl):
-        self.path = path            # res://...
+    def __init__(self, path, ast: P.ClassDecl, outer: Optional["ScriptClass"] = None):
+        self.path = path            # res://... ; an inner class: res://file.gd::Outer::Inner
         self.ast = ast
-        self.name = ast.name
+        self.outer = outer          # the class an inner class is declared in
+        self.local_name = ast.name  # the name it has inside its file
+        self.name = None if outer else ast.name   # global class_name
         self.extends = ast.extends
         self.parent: Optional[ScriptClass] = None
         self.native_base = "RefCounted"
         self.members: Dict[str, Member] = {}
         self.children: List[ScriptClass] = []
+        self.inners: Dict[str, ScriptClass] = {}
+        for inner in ast.inner:
+            self.inners[inner.name] = ScriptClass(path + "::" + inner.name, inner, self)
+
+    @property
+    def top(self) -> "ScriptClass":
+        c = self
+        while c.outer is not None:
+            c = c.outer
+        return c
+
+    def all_inner(self):
+        """The inner classes declared in this class, at any depth, each after its outer."""
+        for inner in self.inners.values():
+            yield inner
+            yield from inner.all_inner()
 
     @property
     def tname(self):
@@ -217,6 +258,8 @@ class Program:
         self.prop_type_by_name: Dict[str, Any] = {}
         self.setp_names: set = set()
         self.getp_names: set = set()
+        self.script_setters: set = set()   # script variables with a setter (in any class)
+        self.script_getters: set = set()
         self.m_names: set = set()
         self.report: Dict[str, Any] = {}
         self.overrides: Dict[str, str] = {}
@@ -228,9 +271,33 @@ class Program:
         ast = P.parse(src, res_path)
         sc = ScriptClass(res_path, ast)
         self.by_path[res_path] = sc
+        for inner in sc.all_inner():
+            self.by_path[inner.path] = inner
         if sc.name:
             self.class_names[sc.name] = sc
         return sc
+
+    def lookup_class(self, name: str, ctx: Optional[ScriptClass]) -> Optional[ScriptClass]:
+        """The script class a (possibly dotted) class name denotes inside the class `ctx`: an
+        inner class of `ctx` or of a class enclosing it, a global class_name, or an inner
+        class of one (`Outer.Inner`)."""
+        head, _, rest = name.partition(".")
+        found = None
+        c = ctx
+        while c is not None and found is None:
+            if c.local_name == head and c.outer is not None:
+                found = c
+            else:
+                found = c.inners.get(head)
+            c = c.outer
+        if found is None:
+            found = self.class_names.get(head)
+        if found is None and head.startswith("res://"):
+            return self.by_path.get(name)
+        while found is not None and rest:
+            part, _, rest = rest.partition(".")
+            found = found.inners.get(part)
+        return found
 
     def link(self):
         api = self.api
@@ -242,8 +309,8 @@ class Program:
                 sc.parent = self.by_path.get(ext)
                 if sc.parent is None:
                     raise SystemExit(f"{sc.path}: extends unknown script {ext}")
-            elif ext in self.class_names:
-                sc.parent = self.class_names[ext]
+            elif self.lookup_class(ext, sc.outer) is not None:
+                sc.parent = self.lookup_class(ext, sc.outer)
             elif api.is_class(ext):
                 sc.native_base = ext
             else:
@@ -269,22 +336,35 @@ class Program:
                 elif m.kind == "signal":
                     self.script_signals.add(m.name)
         # method names needing dynamic dispatch (receivers that may be strings / vectors / callables)
-        for b in ("String", "StringName", "Vector2", "Vector2i", "Callable", "NodePath"):
+        for b in ("String", "StringName", "Vector2", "Vector2i", "Vector3", "Vector3i", "Callable", "NodePath"):
             self.m_names.update(api.builtins[b].methods.keys())
+
+    def inferred_value_type(self, d):
+        """The type `var x := Ctor(...)` fixes, when Ctor is a value type's constructor."""
+        if not d.infer or d.type is not None:
+            return None
+        v = d.value
+        if isinstance(v, P.Call) and isinstance(v.func, P.Name) and v.func.id in STATIC_TABLE:
+            return norm_type(v.func.id)
+        return None
 
     def collect_members(self, sc: ScriptClass):
         for d in sc.ast.members:
             if isinstance(d, P.VarDecl):
-                m = Member("var", d.name, d, sc, self.decl_type(d.type))
+                m = Member("var", d.name, d, sc, self.decl_type(d.type, sc) or self.inferred_value_type(d))
                 sc.members[d.name] = m
+                if d.setter is not None:
+                    self.script_setters.add(d.name)
+                if d.getter is not None:
+                    self.script_getters.add(d.name)
             elif isinstance(d, P.ConstDecl):
-                m = Member("const", d.name, d, sc, self.decl_type(d.type))
+                m = Member("const", d.name, d, sc, self.decl_type(d.type, sc))
                 sc.members[d.name] = m
             elif isinstance(d, P.SignalDecl):
                 sc.members[d.name] = Member("signal", d.name, d, sc)
             elif isinstance(d, P.FuncDecl):
                 m = Member("func", d.name, d, sc)
-                m.ret = self.decl_type(d.rettype)
+                m.ret = self.decl_type(d.rettype, sc)
                 m.coroutine = d.is_coroutine
                 sc.members[d.name] = m
             elif isinstance(d, P.EnumDecl):
@@ -308,10 +388,18 @@ class Program:
                     for k, v in values.items():
                         sc.members[k] = Member("enumval", k, d, sc, None if not ok else "int", v)
 
-    def decl_type(self, t: Optional[P.TypeRef]):
+    def decl_type(self, t: Optional[P.TypeRef], ctx: Optional[ScriptClass] = None):
         if t is None:
             return None
-        return norm_type(t.name)
+        return self.type_name(t.name, ctx)
+
+    def type_name(self, name: str, ctx: Optional[ScriptClass] = None):
+        """The static type a type name denotes in the class `ctx`: inner classes by path."""
+        if ctx is not None and name not in BUILTIN_TYPES:
+            sc = self.lookup_class(name, ctx)
+            if sc is not None:
+                return sc.path if sc.outer is not None else sc.tname
+        return norm_type(name)
 
     def setup_native_sets(self, used_classes: set, engine_api: Optional[dict]):
         api = self.api
@@ -346,6 +434,8 @@ class Program:
                     if filename.endswith(".luau"):
                         with open(os.path.join(directory, filename), encoding="utf-8") as f:
                             self.getp_names.update(re.findall(r'Class\.vprop\(\w+,\s*"([\w]+)"', f.read()))
+        self.setp_names |= self.script_setters
+        self.getp_names |= self.script_getters
 
     # -------------------------------------------------------------------------- lookups
     def find_member(self, sc: Optional[ScriptClass], name) -> Optional[Member]:
@@ -425,6 +515,7 @@ class Emitter:
         self.func_stack: List[Any] = []
         self.tmp = 0
         self.in_class_level = False
+        self.raw_members: set = set()   # variables accessed directly (inside their accessors)
 
     # ---------------------------------------------------------------------- utilities
     def line(self, s=""):
@@ -468,8 +559,8 @@ class Emitter:
 
     # ---------------------------------------------------------------------- class
     def emit_class(self) -> str:
-        cls, prog = self.cls, self.prog
-        ast = cls.ast
+        """The module of a script file: its class, then its inner classes."""
+        cls = self.cls
         L = self.line
         L("--!nonstrict")
         L(f"-- {cls.path}  (generated by tools/gd2luau; do not edit)")
@@ -477,13 +568,69 @@ class Emitter:
         names = ", ".join(h[0] for h in HELPERS)
         fields = ", ".join("GD." + h[1] for h in HELPERS)
         L(f"local {names} = {fields}")
-        ext = cls.extends if cls.extends else "RefCounted"
-        L(f"local C = GD.class({lua_str(cls.path)}, {lua_str(cls.name) if cls.name else 'nil'}, {lua_str(ext)})")
+        self.emit_class_body()
+        for inner in self.inner_order():
+            L("do")
+            sub = Emitter(self.prog, inner)
+            sub.ind = self.ind + 1
+            sub.emit_class_body()
+            self.out.extend(sub.out)
+            L("end")
+        L("return C")
+        L("end")
+        return "\n".join(self.out) + "\n"
+
+    def inner_order(self) -> List[ScriptClass]:
+        """The file's inner classes, each after its outer class and after a base class
+        declared in the same file."""
+        todo = list(self.cls.all_inner())
+        done = {id(self.cls)}
+        order = []
+        while todo:
+            ready = [c for c in todo if id(c.outer) in done and
+                     (c.parent is None or c.parent.top is not self.cls or id(c.parent) in done)]
+            if not ready:
+                raise SystemExit(f"{self.cls.path}: inner classes that extend each other in a cycle")
+            for c in ready:
+                todo.remove(c)
+                done.add(id(c))
+                order.append(c)
+        return order
+
+    def class_ref(self, sc: ScriptClass) -> str:
+        """Code for the class table of a script class, from inside the class being emitted."""
+        if sc is self.cls:
+            return "C"
+        if sc.outer is None:
+            if sc is self.cls.top:
+                return "C0"
+            if sc.name:
+                return field("G", sc.name)
+            return f"GD.loadScript({lua_str(sc.path)})"
+        return field(self.class_ref(sc.outer), sc.local_name)
+
+    def extends_code(self) -> str:
+        cls = self.cls
+        if cls.parent is not None:
+            return lua_str(cls.parent.path if cls.parent.outer is not None else cls.extends)
+        return lua_str(cls.extends if cls.extends else "RefCounted")
+
+    def emit_class_body(self):
+        cls, prog = self.cls, self.prog
+        ast = cls.ast
+        L = self.line
+        name = lua_str(cls.name) if cls.name else "nil"
+        L(f"local C = GD.class({lua_str(cls.path)}, {name}, {self.extends_code()})")
+        if cls.outer is None and cls.inners:
+            L("local C0 = C")
+        elif cls.outer is not None:
+            L(f"{field(self.class_ref(cls.outer), cls.local_name)} = C")
 
         var_decls = [d for d in ast.members if isinstance(d, P.VarDecl)]
-        if var_decls:
-            L("GD.members(C, {" + ", ".join(lua_str(d.name) for d in var_decls) + "})")
-        exports = [d for d in var_decls if d.export]
+        inst_vars = [d for d in var_decls if not d.static]
+        if inst_vars:
+            L("GD.members(C, {" + ", ".join(lua_str(d.name) for d in inst_vars) + "})")
+        exports = [d for d in inst_vars if d.export]
         if exports:
             items = []
             for d in exports:
@@ -537,7 +684,7 @@ class Emitter:
                 else:
                     for k, v in pairs:
                         L(f"{field('C', k)} = {v}")
-            elif isinstance(d, P.VarDecl):
+            elif isinstance(d, P.VarDecl) and not d.static:
                 m = cls.members[d.name]
                 if d.onready:
                     onready_items.append(d)
@@ -594,9 +741,80 @@ class Emitter:
         for d in ast.members:
             if isinstance(d, P.FuncDecl):
                 self.emit_func(d)
-        L("return C")
-        L("end")
-        return "\n".join(self.out) + "\n"
+        self.emit_accessors(var_decls)
+        self.emit_rpcs(ast)
+        self.emit_static_vars([d for d in var_decls if d.static])
+
+    def emit_accessors(self, var_decls):
+        """Setters and getters of script variables, in the class's `__setters` / `__getters`
+        (what `setp` / `getp` and scene loading call)."""
+        for d in var_decls:
+            for kind, acc in (("set", d.setter), ("get", d.getter)):
+                if acc is None:
+                    continue
+                target = field("C.__setters" if kind == "set" else "C.__getters", d.name)
+                if acc.func is not None:
+                    if kind == "set":
+                        self.line(f"{target} = function(self, value) {mcall('self', acc.func, 'value')} end")
+                    else:
+                        self.line(f"{target} = function(self) return {mcall('self', acc.func, '')} end")
+                    continue
+                params = []
+                if kind == "set":
+                    params = [acc.param or P.Param(line=acc.line, name="value")]
+                f = P.FuncDecl(line=acc.line, name=f"@{d.name}_{kind}ter", params=params, body=acc.body,
+                               rettype=d.type if kind == "get" else None)
+                self.emit_func(f, target=target, raw={d.name})
+
+    def emit_rpcs(self, ast):
+        """`GD.rpcs(C, {name = {mode, sync, transfer, channel}})` for the class's @rpc methods."""
+        entries = []
+        self.in_class_level = True
+        self.push_scope()
+        for d in ast.members:
+            if not isinstance(d, P.FuncDecl):
+                continue
+            for name, args in d.annotations:
+                if name != "rpc":
+                    continue
+                conf = {"mode": '"authority"', "sync": '"call_remote"', "transfer": '"reliable"', "channel": "0"}
+                for a in args:
+                    if isinstance(a, P.Str) and a.value in RPC_ARGS:
+                        conf[RPC_ARGS[a.value]] = lua_str(a.value)
+                    elif isinstance(a, P.Str):
+                        raise SystemExit(f"{self.where(a)}: unknown @rpc argument {a.value!r}")
+                    else:
+                        conf["channel"] = self.e(a).c
+                key = d.name if is_ident(d.name) else f"[{lua_str(d.name)}]"
+                entries.append(f"{key} = {{{conf['mode']}, {conf['sync']}, {conf['transfer']}, {conf['channel']}}}")
+        self.pop_scope()
+        self.in_class_level = False
+        if entries:
+            self.line("GD.rpcs(C, {" + ", ".join(entries) + "})")
+
+    def emit_static_vars(self, decls):
+        """Static variables live on the class table of the script that declares them; they are
+        initialised when the script loads, after its functions exist."""
+        if not decls:
+            return
+        self.in_class_level = True
+        self.push_scope()
+        for d in decls:
+            m = self.cls.members[d.name]
+            if d.value is None:
+                if m.type is None:
+                    self.prog.note(d, "nil")
+                    continue
+                dflt, _mutable = self.type_default(d.type)
+                if dflt is not None:
+                    self.line(f"{field('C', d.name)} = {dflt}")
+                continue
+            ex = self.e(d.value)
+            if m.type is None:
+                self.prog.note(d, ex.t)
+            self.line(f"{field('C', d.name)} = {self.coerce(ex, m.type)}")
+        self.pop_scope()
+        self.in_class_level = False
 
     def is_node_type(self, tname) -> bool:
         prog = self.prog
@@ -621,6 +839,14 @@ class Emitter:
             return "Rect2.new()", False
         if n == "Transform2D":
             return "Transform2D.IDENTITY", False
+        if n in ("Vector3", "Vector3i"):
+            return "V3.ZERO", False
+        if n in ("Vector4", "Vector4i"):
+            return "Vector4.ZERO", False
+        if n in ("Basis", "Transform3D", "Quaternion", "Projection"):
+            return n + ".IDENTITY", False
+        if n in ("AABB", "Plane"):
+            return n + ".new()", False
         if n == "Array" or (n.startswith("Packed") and n.endswith("Array")):
             return "A({n = 0})", True
         if n == "Dictionary":
@@ -657,9 +883,10 @@ class Emitter:
             return self.is_const_pure(n.left) and self.is_const_pure(n.right)
         if isinstance(n, P.Call) and isinstance(n.func, P.Name) and n.func.id in (
                 "Vector2", "Vector2i", "Color", "Rect2", "Rect2i", "Color8", "deg_to_rad", "rad_to_deg", "sqrt",
-                "int", "float", "pow"):
+                "int", "float", "pow", "Vector3", "Vector3i", "Vector4", "Vector4i", "Basis", "Transform3D",
+                "Quaternion", "AABB", "Plane", "Projection"):
             return all(self.is_const_pure(a) for a in n.args)
-        if isinstance(n, P.Attr) and isinstance(n.obj, P.Name) and n.obj.id in ("Vector2", "Vector2i", "Color"):
+        if isinstance(n, P.Attr) and isinstance(n.obj, P.Name) and n.obj.id in STATIC_TABLE:
             return True
         if isinstance(n, P.Attr) and isinstance(n.obj, P.Name):
             # NativeClass.CONSTANT / ScriptClass.CONST enum values
@@ -684,21 +911,25 @@ class Emitter:
         return ex.c
 
     # ---------------------------------------------------------------------- functions
-    def emit_func(self, f: P.FuncDecl):
-        cls, prog = self.cls, self.prog
-        m = cls.members[f.name]
+    def emit_func(self, f: P.FuncDecl, target: Optional[str] = None, raw: Optional[set] = None):
+        """A method as `function C.name(self, ...)` (a static one without `self`), or a function
+        assigned to `target`. `raw`: variables whose accessors this function is, which it reads
+        and writes directly (by default those that name it with `set =` / `get =`)."""
         self.push_scope()
         self.tmp = 0
-        params = ["self"]
-        pre_lines = []
+        params = [] if f.static else ["self"]
         for p in f.params:
-            pt = prog.decl_type(p.type)
+            pt = self.prog.decl_type(p.type, self.cls)
             loc = self.declare(p.name, pt, p, hard=pt is not None)
             params.append(loc.lua)
-        if is_ident(f.name):
+        if target is not None:
+            self.line(f"{target} = function({', '.join(params)})")
+        elif is_ident(f.name):
             self.line(f"function C.{f.name}({', '.join(params)})")
         else:
             self.line(f"C[{lua_str(f.name)}] = function({', '.join(params)})")
+        saved_raw = self.raw_members
+        self.raw_members = raw if raw is not None else self.accessor_vars(f.name)
         self.ind += 1
         self.func_stack.append(f)
         self.emit_param_prologue(f.params)
@@ -712,8 +943,21 @@ class Emitter:
         self.func_stack.pop()
         self.ind -= 1
         self.line("end")
+        self.raw_members = saved_raw
         self.pop_scope()
-        _ = pre_lines, m
+
+    def accessor_vars(self, fname) -> set:
+        """Variables of the class (and its bases) whose `set = ` / `get = ` names `fname`."""
+        out = set()
+        c = self.cls
+        while c is not None:
+            for m in c.members.values():
+                if m.kind == "var":
+                    for acc in (m.decl.setter, m.decl.getter):
+                        if acc is not None and acc.func == fname:
+                            out.add(m.name)
+            c = c.parent
+        return out
 
     def emit_param_prologue(self, params):
         prog = self.prog
@@ -756,7 +1000,7 @@ class Emitter:
             else:
                 L(f"local _ = {ex.c}")
         elif isinstance(s, P.VarStmt):
-            hard_t = prog.decl_type(s.type)
+            hard_t = prog.decl_type(s.type, self.cls)
             if s.value is not None:
                 ex = self.e(s.value)
                 if hard_t is None and s.infer:
@@ -858,7 +1102,7 @@ class Emitter:
         L = self.line
         it = s.iter
         self.push_scope()
-        var_t = self.prog.decl_type(s.var_type)
+        var_t = self.prog.decl_type(s.var_type, self.cls)
         header = None
         if isinstance(it, P.Call) and isinstance(it.func, P.Name) and it.func.id == "range" and \
                 self.lookup_local("range") is None and 1 <= len(it.args) <= 3:
@@ -1002,6 +1246,13 @@ class Emitter:
         if isinstance(node, P.Attr):
             if isinstance(node.obj, P.SelfExpr):
                 return self.self_member_lv(node.name, node)
+            if self.ns_probe(node.obj) or self.is_class_path(node.obj):
+                ns = self.e(node.obj)
+                if ns.ns is not None and ns.ns[0] == "class":
+                    m = self.prog.find_member(ns.ns[1], node.name)
+                    if m is not None and m.kind == "var" and m.decl.static:
+                        return {"kind": "raw", "code": field(self.class_ref(m.owner), node.name), "member": m,
+                                "type": self.prog.member_type(m), "hard": m.type}
             objex, objlv = self.resolve_obj(node.obj, plain)
             return {"kind": "attr", "obj": objex, "objlv": objlv, "name": node.name, "node": node}
         if isinstance(node, P.Index):
@@ -1037,6 +1288,11 @@ class Emitter:
             return ex, None
         return self.stable(ex), None
 
+    def is_class_path(self, o) -> bool:
+        """`Outer.Inner` (a class named through another)."""
+        return isinstance(o, P.Attr) and isinstance(o.obj, P.Name) and self.ns_probe(o.obj) and \
+            self.prog.lookup_class(o.obj.id + "." + o.name, self.cls) is not None
+
     def ns_probe(self, o) -> bool:
         """True when `o` is a bare name denoting a namespace (class, builtin type, singleton, enum)."""
         if not isinstance(o, P.Name) or self.lookup_local(o.id) is not None:
@@ -1047,6 +1303,9 @@ class Emitter:
         name = o.id
         if name in self.prog.autoloads:
             return False
+        inner = self.prog.lookup_class(name, self.cls)
+        if inner is not None and inner.outer is not None:
+            return True
         return name in self.prog.class_names or name in BUILTIN_TYPES or self.api.is_class(name)
 
     def is_global_name(self, node) -> bool:
@@ -1082,6 +1341,12 @@ class Emitter:
         m = prog.find_member(cls, name)
         if m is not None:
             if m.kind == "var":
+                if m.decl.static:
+                    return {"kind": "raw", "code": field(self.class_ref(m.owner), name), "member": m,
+                            "type": prog.member_type(m), "hard": m.type}
+                if (m.decl.setter is not None or m.decl.getter is not None) and name not in self.raw_members:
+                    return {"kind": "sprop", "code": field("self", name), "obj": Ex("self", cls.tname), "name": name,
+                            "member": m, "type": prog.member_type(m), "hard": m.type}
                 return {"kind": "raw", "code": field("self", name), "member": m, "type": prog.member_type(m),
                         "hard": m.type}
             if m.kind == "const":
@@ -1099,6 +1364,10 @@ class Emitter:
         k = lv["kind"]
         if k in ("local", "raw"):
             return Ex(lv["code"], lv["type"])
+        if k == "sprop":
+            if lv["member"].decl.getter is not None:
+                return Ex(f"getp({lv['obj'].c}, {lua_str(lv['name'])})", lv["type"])
+            return Ex(lv["code"], lv["type"])
         if k == "nprop":
             return self.attr_read(lv["obj"], lv["name"], None, self_access=True)
         if k == "attr":
@@ -1114,7 +1383,7 @@ class Emitter:
             loc = lv["loc"]
             if not loc.hard and loc.decl is not None:
                 prog.note(loc.decl, t)
-        elif k == "raw":
+        elif k in ("raw", "sprop"):
             m = lv.get("member")
             if m is not None and m.type is None:
                 prog.note(m.decl, t)
@@ -1126,6 +1395,14 @@ class Emitter:
         if k in ("local", "raw"):
             self.note_lv(lv, value.t)
             L(f"{lv['code']} = {self.coerce(value, lv.get('hard'))}")
+            return
+        if k == "sprop":
+            self.note_lv(lv, value.t)
+            v = self.coerce(value, lv.get("hard"))
+            if lv["member"].decl.setter is not None:
+                L(f"setp({lv['obj'].c}, {lua_str(lv['name'])}, {v})")
+            else:
+                L(f"{lv['code']} = {v}")
             return
         if k == "nprop":
             name = lv["name"]
@@ -1153,6 +1430,9 @@ class Emitter:
                     new = Ex(f"vector.create({value.c}, {pre(obj)}.y, 0)", "Vector2")
                 elif comp == "Vector2" and name == "y":
                     new = Ex(f"vector.create({pre(obj)}.x, {value.c}, 0)", "Vector2")
+                elif comp == "Vector3" and name in ("x", "y", "z"):
+                    parts = [value.c if c == name else f"{pre(obj)}.{c}" for c in ("x", "y", "z")]
+                    new = Ex(f"vector.create({', '.join(parts)})", "Vector3")
                 else:
                     new = Ex(f"setf({obj.c}, {lua_str(name)}, {value.c})", ot)
                 objlv = lv["objlv"]
@@ -1176,7 +1456,12 @@ class Emitter:
                 if m is not None and m.kind == "var":
                     if m.type is None:
                         prog.note(m.decl, value.t)
-                    L(f"{field(pre(obj), name)} = {self.coerce(value, m.type)}")
+                    if m.decl.static:
+                        L(f"{field(self.class_ref(m.owner), name)} = {self.coerce(value, m.type)}")
+                    elif m.decl.setter is not None:
+                        L(f"setp({obj.c}, {lua_str(name)}, {self.coerce(value, m.type)})")
+                    else:
+                        L(f"{field(pre(obj), name)} = {self.coerce(value, m.type)}")
                     return
             native = prog.native_of(ot)
             if native is not None:
@@ -1197,7 +1482,7 @@ class Emitter:
         if k == "index":
             obj = lv["obj"]
             ix: Ex = lv["index"]
-            if obj.t in ("Vector2", "String"):
+            if obj.t in ("Vector2", "String", "Vector3", "Vector4", "Basis", "Quaternion", "Projection"):
                 new = Ex(f"seti({obj.c}, {ix.c}, {value.c})", obj.t)
                 if lv["objlv"] is not None:
                     self.lv_write(lv["objlv"], new, node)
@@ -1259,6 +1544,9 @@ class Emitter:
         r = self.self_member_read(name, n)
         if r is not None:
             return r
+        r = self.enclosing_read(name, n)
+        if r is not None:
+            return r
         return self.global_name(name, n)
 
     def self_member_read(self, name, node, explicit_self=False) -> Optional[Ex]:
@@ -1266,9 +1554,15 @@ class Emitter:
         m = prog.find_member(cls, name)
         if m is not None:
             if m.kind == "var":
+                if m.decl.static:
+                    return Ex(field(self.class_ref(m.owner), name), prog.member_type(m))
                 if self.in_class_level:
                     self.rep("member_in_class_level", name, node)
+                if m.decl.getter is not None and name not in self.raw_members:
+                    return Ex(f"getp(self, {lua_str(name)})", prog.member_type(m))
                 return Ex(field("self", name), prog.member_type(m))
+            if m.kind == "func" and m.decl.static:
+                return self.static_callable("C", name)
             if m.kind == "const":
                 lit = self.const_literal(m)
                 if lit is not None:
@@ -1296,13 +1590,39 @@ class Emitter:
             return Ex(f"{v}", "int", P_ATOM if v >= 0 else P_UNARY, lit=v)
         en = api.find_enum(native, name)
         if en is not None:
-            return Ex(f"G.{native}.{name}", "Dictionary", ns=("enum", en))
+            return Ex(field("G." + native, name), "Dictionary", ns=("enum", en))
         if api.find_method(native, name) is not None:
             self.rep("native_method", f"{native}.{name}", node)
             return Ex(f"callable(self, {lua_str(name)})", "Callable")
         if explicit_self:
             self.rep("unresolved_self_member", name, node)
             return Ex(field("self", name), None)
+        return None
+
+    def static_callable(self, ref: str, name: str) -> Ex:
+        return Ex(f"function(...) return {field(ref, name)}(...) end", "Callable", P_ATOM)
+
+    def enclosing_read(self, name, node) -> Optional[Ex]:
+        """A name an inner class sees in the classes around it: their constants, enums and inner
+        classes (not their static functions and variables, as in Godot)."""
+        prog = self.prog
+        c = self.cls.outer
+        while c is not None:
+            m = prog.find_member(c, name)
+            if m is not None:
+                ref = self.class_ref(m.owner)
+                if m.kind == "const":
+                    return self.const_literal(m) or Ex(field(ref, name), prog.member_type(m))
+                if m.kind == "enum":
+                    return Ex(field(ref, name), "Dictionary", ns=("enum", m.extra))
+                if m.kind == "enumval":
+                    if m.extra is not None:
+                        return Ex(str(m.extra), "int", P_ATOM if m.extra >= 0 else P_UNARY, lit=m.extra)
+                    return Ex(field(ref, name), "int")
+            c = c.outer
+        sc = prog.lookup_class(name, self.cls)
+        if sc is not None and sc.outer is not None:
+            return Ex(self.class_ref(sc), None, ns=("class", sc))
         return None
 
     def const_literal(self, m: Member) -> Optional[Ex]:
@@ -1319,17 +1639,17 @@ class Emitter:
             path = prog.autoloads[name]
             sc = prog.by_path.get(path) if path else None
             self.rep("autoload_use", name)
-            return Ex(f"G.{name}", sc.tname if sc else None)
+            return Ex(field("G", name), sc.tname if sc else None)
         if name in prog.class_names:
-            return Ex(f"G.{name}", None, ns=("class", prog.class_names[name]))
+            return Ex(field("G", name), None, ns=("class", prog.class_names[name]))
         if name in BUILTIN_TYPES:
-            return Ex(f"G.{name}", None, ns=("builtin", name))
+            return Ex(field("G", name), None, ns=("builtin", name))
         if name in api.singletons:
             self.rep("singleton", name, node)
-            return Ex(f"G.{name}", None, ns=("singleton", name))
+            return Ex(field("G", name), None, ns=("singleton", name))
         if api.is_class(name):
             self.rep("native_class_ref", name, node)
-            return Ex(f"G.{name}", None, ns=("native", name))
+            return Ex(field("G", name), None, ns=("native", name))
         if name in api.global_consts:
             v = api.global_consts[name]
             return Ex(f"{v}", "int", P_ATOM if v >= 0 else P_UNARY, lit=v)
@@ -1343,12 +1663,12 @@ class Emitter:
             return Ex("(0 / 0)", "float")
         if name in api.utility or name in GDSCRIPT_FUNCS:
             self.rep("global_func_ref", name, node)
-            return Ex(f"G.{name}", "Callable")
+            return Ex(field("G", name), "Callable")
         if name in api.global_enums:
-            return Ex(f"G.{name}", "Dictionary", ns=("enum", api.global_enums[name]))
+            return Ex(field("G", name), "Dictionary", ns=("enum", api.global_enums[name]))
         self.rep("unresolved_name", name, node)
         if name[:1].isupper():
-            return Ex(f"G.{name}", None, ns=("unknown", name))
+            return Ex(field("G", name), None, ns=("unknown", name))
         return Ex(field("self", name), None)
 
     # ---- attribute access
@@ -1378,19 +1698,21 @@ class Emitter:
             nt = norm_type(tname)
             if tname in ("Vector2", "Vector2i"):
                 if b and name in b.consts:
-                    return Ex(f"V2.{name}", "Vector2")
-                return Ex(f"V2.{name}", None)
+                    return Ex(field("V2", name), "Vector2")
+                return Ex(field("V2", name), None)
             if tname == "Color":
-                return Ex(f"Color.{name}", "Color" if (b and name in b.consts) else None)
+                return Ex(field("Color", name), "Color" if (b and name in b.consts) else None)
             if tname in ("Rect2", "Rect2i"):
-                return Ex(f"Rect2.{name}", None)
+                return Ex(field("Rect2", name), None)
             if tname == "Transform2D":
-                return Ex(f"Transform2D.{name}", "Transform2D" if (b and name in b.consts) else None)
+                return Ex(field("Transform2D", name), "Transform2D" if (b and name in b.consts) else None)
+            if tname in STATIC_TABLE:
+                return Ex(field(STATIC_TABLE[tname], name), nt if (b and name in b.consts) else None)
             if tname in ("String", "StringName"):
-                return Ex(f"S.{name}", None)
+                return Ex(field("S", name), None)
             self.rep("builtin_static", f"{tname}.{name}", node)
             _ = nt
-            return Ex(f"G.{tname}.{name}", None)
+            return Ex(field("G." + tname, name), None)
         if kind == "class":
             sc: ScriptClass = obj.ns[1]
             m = prog.find_member(sc, name)
@@ -1404,8 +1726,14 @@ class Emitter:
                     return Ex(field(obj.c, name), "Dictionary", ns=("enum", m.extra))
                 if m.kind == "enumval" and m.extra is not None:
                     return Ex(str(m.extra), "int", P_ATOM, lit=m.extra)
+                if m.kind == "var" and m.decl.static:
+                    return Ex(field(self.class_ref(m.owner), name), prog.member_type(m))
+                if m.kind == "func" and m.decl.static:
+                    return self.static_callable(self.class_ref(m.owner), name)
                 self.rep("static_script_member", f"{sc.tname}.{name}", node)
                 return Ex(field(obj.c, name), None)
+            if name in sc.inners:
+                return Ex(field(obj.c, name), None, ns=("class", sc.inners[name]))
             v = api.find_const(sc.native_base, name)
             if v is not None:
                 return Ex(f"{v}", "int", P_ATOM if v >= 0 else P_UNARY, lit=v)
@@ -1420,7 +1748,7 @@ class Emitter:
                 return Ex(f"{v}", "int", P_ATOM if v >= 0 else P_UNARY, lit=v)
             en = api.find_enum(cname, name)
             if en is not None:
-                return Ex(f"{obj.c}.{name}", "Dictionary", ns=("enum", en))
+                return Ex(field(obj.c, name), "Dictionary", ns=("enum", en))
             self.rep("native_static", f"{cname}.{name}", node)
             return Ex(field(obj.c, name), None)
         if kind == "singleton":
@@ -1461,7 +1789,13 @@ class Emitter:
             m = prog.find_member(sc, name)
             if m is not None:
                 if m.kind == "var":
+                    if m.decl.static:
+                        return Ex(field(self.class_ref(m.owner), name), prog.member_type(m))
+                    if m.decl.getter is not None:
+                        return Ex(f"getp({obj.c}, {lua_str(name)})", prog.member_type(m))
                     return Ex(field(o, name), prog.member_type(m))
+                if m.kind == "func" and m.decl.static:
+                    return self.static_callable(self.class_ref(m.owner), name)
                 if m.kind == "const":
                     return Ex(field(o, name), prog.member_type(m))
                 if m.kind == "signal":
@@ -1519,8 +1853,12 @@ class Emitter:
     def index_read(self, obj: Ex, ix: Ex) -> Ex:
         if obj.t == "String":
             return Ex(f"idx({obj.c}, {ix.c})", "String")
-        if obj.t in ("Vector2", "Vector2i"):
+        if obj.t in ("Vector2", "Vector3", "Vector4", "Quaternion"):
             return Ex(f"idx({obj.c}, {ix.c})", "float")
+        if obj.t == "Basis":
+            return Ex(f"idx({obj.c}, {ix.c})", "Vector3")
+        if obj.t == "Projection":
+            return Ex(f"idx({obj.c}, {ix.c})", "Vector4")
         # An untyped local can hold a string, including a save path. Luau
         # string indexing with [0] silently returns nil and can stall a loop.
         if obj.t in (None, "Variant", "StringName") and ix.t != "String":
@@ -1556,7 +1894,7 @@ class Emitter:
         self.push_scope()
         params = []
         for p in n.params:
-            pt = self.prog.decl_type(p.type)
+            pt = self.prog.decl_type(p.type, self.cls)
             loc = self.declare(p.name, pt, p, hard=pt is not None)
             params.append(loc.lua)
         saved_out, saved_ind = self.out, self.ind
@@ -1613,6 +1951,9 @@ class Emitter:
 
     def type_token(self, tname, node) -> str:
         prog = self.prog
+        sc = prog.lookup_class(tname, self.cls)
+        if sc is not None and (sc.outer is not None or "." in tname):
+            return self.class_ref(sc)
         if tname in prog.class_names:
             return f"G.{tname}"
         if tname in BUILTIN_TYPES:
@@ -1636,7 +1977,7 @@ class Emitter:
             return f'type({ex.c}) == "string"'
         if tn == "bool":
             return f'type({ex.c}) == "boolean"'
-        if tn in ("Vector2", "Vector2i"):
+        if tn in ("Vector2", "Vector2i", "Vector3", "Vector3i"):
             return f'type({ex.c}) == "vector"'
         if tn == "float":
             return f'type({ex.c}) == "number"'
@@ -1645,7 +1986,7 @@ class Emitter:
     def e_AsExpr(self, n: P.AsExpr) -> Ex:
         ex = self.e(n.expr)
         tn = n.type.name
-        nt = norm_type(tn)
+        nt = self.prog.type_name(tn, self.cls)
         if ex.t is not None and ex.t == nt:
             return ex
         return Ex(f"as_({ex.c}, {self.type_token(tn, n)})", nt)
@@ -1714,6 +2055,29 @@ class Emitter:
             return "Array"
         if at == "Transform2D" and op == "*":
             return bt if bt in ("Vector2", "Transform2D", "Rect2") else None
+        for vt in ("Vector3", "Vector4"):
+            if at == vt and (bt == vt or bt in NUM):
+                return vt
+            if bt == vt and at in NUM and op == "*":
+                return vt
+        if at == "Vector3" and op == "*" and bt in ("Basis", "Quaternion", "Transform3D"):
+            return "Vector3"
+        if op == "*" and at in TYPES_3D and at != "Vector4":
+            if bt in NUM:
+                return at
+            products = {
+                "Basis": ("Basis", "Vector3"),
+                "Transform3D": ("Transform3D", "Vector3", "AABB", "Plane"),
+                "Quaternion": ("Quaternion", "Vector3"),
+                "Projection": ("Projection", "Vector4", "Vector3"),
+            }
+            if bt in products.get(at, ()):
+                return bt if bt != at else at
+            return None
+        if at == "Quaternion" and bt == "Quaternion" and op in ("+", "-"):
+            return "Quaternion"
+        if at in ("Quaternion", "Basis", "Transform3D") and op == "/" and bt in NUM:
+            return at
         return None
 
     def binop(self, op, a: Ex, b: Ex, node) -> Ex:
@@ -1743,6 +2107,8 @@ class Emitter:
                 return infix("..", P_CONCAT, True)
             if (at in NUM or at == "Vector2") and (bt in NUM or bt == "Vector2"):
                 return infix("+", P_ADD)
+            if at == bt and at in ("Vector3", "Vector4", "Quaternion"):
+                return infix("+", P_ADD)
             if at in ("Color",) and bt in ("Color",):
                 return infix("+", P_ADD)
             if at == "Array" and bt == "Array":
@@ -1759,7 +2125,8 @@ class Emitter:
                     v = a.lit // b.lit
                     return Ex(str(v), "int", P_ATOM if v >= 0 else P_UNARY, lit=v)
                 return Ex(f"idiv({a.c}, {b.c})", "int")
-            definite = ("float", "Vector2", "Color", "String", "Transform2D")
+            definite = ("float", "Vector2", "Color", "String", "Transform2D", "Vector3", "Vector4", "Quaternion",
+                        "Basis", "Transform3D")
             key = self.where(node)
             decision = self.prog.decisions.get(key)
             if decision == "int":
@@ -1842,6 +2209,8 @@ class Emitter:
             args = self.args(n.args)
             al = ", ".join(a.c for a in args)
             if m.kind == "func":
+                if m.decl.static:
+                    return Ex(f"{field('C', name)}({al})", prog.func_ret(m))
                 return Ex(mcall("self", name, al), prog.func_ret(m))
             self.rep("call_of_member", name, n)
             return Ex("call(" + ", ".join([field("self", name)] + [a.c for a in args]) + ")", None)
@@ -1883,6 +2252,8 @@ class Emitter:
                     return Ex(a.c, "String", a.p)
                 if a.t == "float":
                     return Ex(f"strf({a.c})", "String")
+                if a.t == "Vector3":
+                    return Ex(f"V3.tostring({a.c})", "String")
                 if a.t in ("num", None):
                     self.str_review(a, n)
                 return Ex(f"str({a.c})", "String")
@@ -1890,6 +2261,8 @@ class Emitter:
             for a in args:
                 if a.t == "float":
                     parts.append(f"strf({a.c})")
+                elif a.t == "Vector3":
+                    parts.append(f"V3.tostring({a.c})")
                 else:
                     if a.t in ("num", None):
                         self.str_review(a, n)
@@ -1941,6 +2314,22 @@ class Emitter:
         if name == "Transform2D":
             args = self.args(A)
             return Ex(f"Transform2D.new({', '.join(a.c for a in args)})", "Transform2D")
+        if name in ("Vector3", "Vector3i"):
+            args = self.args(A)
+            if len(args) == 0:
+                return Ex("V3.ZERO", "Vector3")
+            if len(args) == 3:
+                if name == "Vector3i" and not all(a.t == "int" for a in args):
+                    return Ex(f"V3.newi({', '.join(a.c for a in args)})", "Vector3")
+                return Ex(f"vector.create({', '.join(a.c for a in args)})", "Vector3")
+            return Ex(f"{'V3.newi' if name == 'Vector3i' else 'V3.new'}({args[0].c})", "Vector3")
+        if name in ("Vector4", "Vector4i"):
+            args = self.args(A)
+            return Ex(f"{'Vector4.newi' if name == 'Vector4i' else 'Vector4.new'}({', '.join(a.c for a in args)})",
+                      "Vector4")
+        if name in TYPES_3D:
+            args = self.args(A)
+            return Ex(f"{name}.new({', '.join(a.c for a in args)})", name)
         if name == "Callable":
             args = self.args(A)
             return Ex(f"callable({', '.join(a.c for a in args)})", "Callable")
@@ -1955,7 +2344,7 @@ class Emitter:
             args = self.args(A)
             if not args:
                 return Ex("A({n = 0})", "Array")
-            return Ex(f"G.{name}({', '.join(a.c for a in args)})", "Array")
+            return Ex(field("G", name) + f"({', '.join(a.c for a in args)})", "Array")
         if name == "Dictionary":
             args = self.args(A)
             if not args:
@@ -1964,7 +2353,7 @@ class Emitter:
         if name in BUILTIN_TYPES:
             args = self.args(A)
             self.rep("builtin_ctor", name, n)
-            return Ex(f"G.{name}({', '.join(a.c for a in args)})", norm_type(name))
+            return Ex(field("G", name) + f"({', '.join(a.c for a in args)})", norm_type(name))
         if name == "range":
             args = self.args(A)
             return Ex(f"GD.range({', '.join(a.c for a in args)})", "Array")
@@ -1992,7 +2381,7 @@ class Emitter:
                         ret = "int" if ts == {"int"} else ("float" if "float" in ts and "num" not in ts else "num")
                     return Ex(f"{MATH_POLY[name]}({al})", ret)
                 self.rep("global_func", name)
-                return Ex(f"G.{name}({al})", None)
+                return Ex(field("G", name) + f"({al})", None)
             if name in ("clamp", "lerp", "snapped", "wrap", "move_toward"):
                 if all_num:
                     ts = {a.t for a in args}
@@ -2002,11 +2391,11 @@ class Emitter:
                 else:
                     ret = None
             self.rep("global_func", name)
-            return Ex(f"G.{name}({al})", ret)
+            return Ex(field("G", name) + f"({al})", ret)
         if name in prog.class_names or api.is_class(name):
             args = self.args(A)
             self.rep("class_called_as_function", name, n)
-            return Ex(f"G.{name}({', '.join(a.c for a in args)})", None)
+            return Ex(field("G", name) + f"({', '.join(a.c for a in args)})", None)
         args = self.args(A)
         self.rep("unresolved_call", name, n)
         return Ex(mcall("self", name, ", ".join(a.c for a in args)), None)
@@ -2024,6 +2413,8 @@ class Emitter:
             args = self.args(n.args)
             al = ", ".join(a.c for a in args)
             if m is not None and m.kind == "func":
+                if m.decl.static:
+                    return Ex(f"{field('C', name)}({al})", prog.func_ret(m))
                 return Ex(mcall("self", name, al), prog.func_ret(m))
             nm = api.find_method(self.cls.native_base, name)
             if nm is not None:
@@ -2048,24 +2439,24 @@ class Emitter:
             b = api.builtins.get(tname)
             ret = b.methods[name][0] if (b and name in b.methods) else None
             if tname in ("Vector2", "Vector2i"):
-                return Ex(f"V2.{name}({al})", ret)
+                return Ex(field("V2", name) + f"({al})", ret)
             if tname in ("String", "StringName"):
-                return Ex(f"S.{name}({al})", ret)
+                return Ex(field("S", name) + f"({al})", ret)
             if tname in ("Color", "Rect2", "Transform2D"):
-                return Ex(f"{tname}.{name}({al})", ret)
-            if tname == "Rect2i":
-                return Ex(f"Rect2.{name}({al})", ret)
+                return Ex(field(tname, name) + f"({al})", ret)
+            if tname in STATIC_TABLE:
+                return Ex(field(STATIC_TABLE[tname], name) + f"({al})", ret)
             self.rep("builtin_static", f"{tname}.{name}", n)
-            return Ex(f"G.{tname}.{name}({al})", ret)
+            return Ex(field("G." + tname, name) + f"({al})", ret)
         if kind == "class":
             sc: ScriptClass = obj.ns[1]
             if name == "new":
                 return Ex(f"{obj.c}.new({al})", sc.tname)
             m = prog.find_member(sc, name)
-            if m is not None and m.kind in ("enum",):
-                pass
+            if m is not None and m.kind == "func":
+                return Ex(field(obj.c, name) + f"({al})", prog.func_ret(m))
             self.rep("static_script_call", f"{sc.tname}.{name}", n)
-            return Ex(f"{obj.c}.{name}({al})", None)
+            return Ex(field(obj.c, name) + f"({al})", None)
         if kind == "native":
             cname = obj.ns[1]
             if name == "new":
@@ -2073,17 +2464,17 @@ class Emitter:
                 return Ex(f"{obj.c}.new({al})", cname)
             nm = api.find_method(cname, name)
             self.rep("native_static_call", f"{cname}.{name}", n)
-            return Ex(f"{obj.c}.{name}({al})", nm[0] if nm else None)
+            return Ex(field(obj.c, name) + f"({al})", nm[0] if nm else None)
         if kind == "singleton":
             sname = obj.ns[1]
             cname = api.singletons[sname]
             nm = api.find_method(cname, name)
             self.rep("singleton_member", f"{sname}.{name}", n)
-            return Ex(f"{obj.c}.{name}({al})", nm[0] if nm else None)
+            return Ex(field(obj.c, name) + f"({al})", nm[0] if nm else None)
         self.rep("unknown_global_member", f"{obj.ns[1]}.{name}", n)
         if name == "new":
             return Ex(f"{obj.c}.new({al})", None)
-        return Ex(f"{obj.c}.{name}({al})", None)
+        return Ex(field(obj.c, name) + f"({al})", None)
 
     def method_call(self, obj: Ex, name, args: List[Ex], n) -> Ex:
         prog, api = self.prog, self.api
@@ -2100,15 +2491,22 @@ class Emitter:
             self.rep("string_method", name)
             if name == "format":
                 ret = "String"
-            return Ex(f"S.{name}({recv_al})", ret)
+            return Ex(field("S", name) + f"({recv_al})", ret)
         if ot == "Vector2":
             b = api.builtins["Vector2"]
             ret = b.methods[name][0] if name in b.methods else None
             if name not in b.methods:
                 self.rep("bad_vector_method", name, n)
             self.rep("vector_method", name)
-            return Ex(f"V2.{name}({recv_al})", ret)
-        if ot in ("Array", "Dictionary", "Color", "Rect2", "Transform2D", "Signal"):
+            return Ex(field("V2", name) + f"({recv_al})", ret)
+        if ot == "Vector3":
+            b = api.builtins["Vector3"]
+            ret = b.methods[name][0] if name in b.methods else None
+            if name not in b.methods:
+                self.rep("bad_vector_method", name, n)
+            self.rep("vector_method", name)
+            return Ex(field("V3", name) + f"({recv_al})", ret)
+        if ot in ("Array", "Dictionary", "Signal") or ot in TABLE_VALUES:
             bname = ot
             b = api.builtins[bname]
             ret = b.methods[name][0] if name in b.methods else None
@@ -2120,12 +2518,14 @@ class Emitter:
             b = api.builtins["Callable"]
             ret = b.methods[name][0] if name in b.methods else None
             self.rep("m_dispatch", name)
-            return Ex(f"M.{name}({recv_al})", ret)
+            return Ex(field("M", name) + f"({recv_al})", ret)
         sc = prog.script_of(ot)
         native = prog.native_of(ot)
         if sc is not None:
             m = prog.find_member(sc, name)
             if m is not None and m.kind == "func":
+                if m.decl.static:
+                    return Ex(f"{field(self.class_ref(m.owner), name)}({al})", prog.func_ret(m))
                 return Ex(mcall(pre(obj), name, al), prog.func_ret(m))
         if native is not None:
             nm = api.find_method(native, name)
@@ -2140,7 +2540,7 @@ class Emitter:
         # unknown receiver
         if name in prog.m_names:
             self.rep("m_dispatch", name)
-            return Ex(f"M.{name}({recv_al})", self.dyn_ret(name))
+            return Ex(field("M", name) + f"({recv_al})", self.dyn_ret(name))
         if name not in prog.funcs_by_name:
             self.rep("dyn_method", name, n)
         return Ex(mcall(pre(obj), name, al), self.dyn_ret(name))
@@ -2156,13 +2556,13 @@ class Emitter:
                 mi = api.classes[cname].methods.get(name)
                 if mi is not None:
                     ts.add(mi[0])
-        for b in ("String", "Vector2", "Array", "Dictionary", "Color", "Rect2", "Transform2D", "Callable", "Signal"):
+        for b in ("String", "Vector2", "Vector3", "Array", "Dictionary", "Callable", "Signal") + TABLE_VALUES:
             mi = api.builtins[b].methods.get(name)
             if mi is not None:
                 ts.add(mi[0])
         if len(ts) == 1:
             t = next(iter(ts))
-            if t in ("bool", "int", "float", "String", "Vector2"):
+            if t in ("bool", "int", "float", "String", "Vector2", "Vector3"):
                 return t
         return None
 
@@ -2262,7 +2662,7 @@ def main(argv):
             engine_api = json.load(f)
     prog.setup_native_sets(used, engine_api)
 
-    targets = [sc for sc in prog.by_path.values()]
+    targets = [sc for sc in prog.by_path.values() if sc.outer is None]  # inner classes go with their file
     outputs: Dict[str, str] = {}
     npass = 0
     while True:
@@ -2320,7 +2720,7 @@ def main(argv):
         idx.append(f"\t\t{{{lua_str(name)}, {lua_str(path)}}},")
     idx.append("\t},")
     idx.append("\tscripts = {")
-    for sc in sorted(prog.by_path.values(), key=lambda s: s.path):
+    for sc in sorted(targets, key=lambda s: s.path):
         idx.append(f"\t\t{lua_str(sc.path)},")
     idx.append("\t},")
     idx.append("}")

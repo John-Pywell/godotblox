@@ -133,8 +133,9 @@ VALUE ENCODING (Godot text value -> Luau expression)
                                       decoded first (surrogate pairs are joined).
     Vector2 / Vector2i                V2(x, y)
     Vector3 / Vector3i                GD.V3(x, y, z)
-    Vector4 / Vector4i / Quaternion
-      / Plane                         GD.V4(a, b, c, d)
+    Vector4 / Vector4i                GD.V4(x, y, z, w)
+    Quaternion                        GD.Q(x, y, z, w)
+    Plane                             GD.Plane(a, b, c, d)
     Color(r, g, b, a), #rrggbbaa      C(r, g, b, a)
     Rect2 / Rect2i                    R2(x, y, w, h)
     Transform2D(xx,xy,yx,yy,ox,oy)    GD.T2(xx, xy, yx, yy, ox, oy)
@@ -307,7 +308,7 @@ def _le_bytes(arr: array) -> bytes:
 _CTOR_FUNCS = {
     "Vector2": ("V2", 2), "Vector2i": ("V2", 2),
     "Vector3": ("GD.V3", 3), "Vector3i": ("GD.V3", 3),
-    "Vector4": ("GD.V4", 4), "Vector4i": ("GD.V4", 4), "Quaternion": ("GD.V4", 4), "Plane": ("GD.V4", 4),
+    "Vector4": ("GD.V4", 4), "Vector4i": ("GD.V4", 4), "Quaternion": ("GD.Q", 4), "Plane": ("GD.Plane", 4),
     "Color": ("C", 4),
     "Rect2": ("R2", 4), "Rect2i": ("R2", 4),
     "Transform2D": ("GD.T2", 6),
