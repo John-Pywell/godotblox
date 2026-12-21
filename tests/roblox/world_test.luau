@@ -172,7 +172,8 @@ local function asVector3(v)
 	return if type(v) == "vector" then Vector3.new(v.x, v.y, v.z) else v
 end
 local newInstance = Instance.new
-local environment = {
+local environment
+environment = {
 	game = { GetService = function(_, name: string)
 		return services[name]
 	end },
@@ -192,7 +193,13 @@ local environment = {
 		return { uri = uri }
 	end },
 	task = task,
+	NumberRange = roblox.NumberRange, NumberSequence = roblox.NumberSequence, NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
+	ColorSequence = roblox.ColorSequence, ColorSequenceKeypoint = roblox.ColorSequenceKeypoint,
 	require = function(path: string)
+		if string.sub(path, 1, 2) == "./" then
+			local name = string.sub(path, 3)
+			return luau.load(fs.readFile(`src/roblox/{name}.luau`), { debugName = name, environment = environment })()
+		end
 		return (require)("../../src/" .. string.gsub(path, "^%.%./", ""))
 	end,
 }
@@ -375,6 +382,69 @@ do
 	T.ok(told == source and source.ready == true, "made in the background")
 	T.ok(made.trimmed.faces[1] ~= nil and made.trimmed.faces[2] == nil, "the triangle that the bone holds is gone")
 	T.eq(#source.template:GetChildren(), 2, "it has the same bones")
+end
+
+T.section("particles")
+do
+	local calls = { Emit = 0, Clear = 0 }
+	for name in { Emit = true, Clear = true } do
+		roblox.implementMethod("ParticleEmitter", name, function(_emitter, count: number?)
+			calls[name] += count or 1
+		end)
+	end
+	local function emitters()
+		local out = {}
+		for _, item in world:GetDescendants() do
+			if item:IsA("ParticleEmitter") then
+				table.insert(out, item)
+			end
+		end
+		return out
+	end
+	local material = make("StandardMaterial3D", { billboard_mode = 3, blend_mode = 1, particles_anim_h_frames = 2, particles_anim_v_frames = 2 })
+	local node = add("CPUParticles3D", { mesh = make("QuadMesh", { size = V(1, 4, 0), material = material }), amount = 20, lifetime = 2,
+		initial_velocity_max = 3, damping_min = 1, damping_max = 1, anim_speed_max = 2, position = V(0, 1, 0), emission_shape = 3, emission_box_extents = V(1, 1, 1) })
+	frame()
+	local emitter = emitters()[1]
+	T.ok(emitter.Enabled and emitter.Rate == 10)
+	T.ok(near(emitter.Parent.CFrame.Position, V(0, 4, 0)) and near(emitter.Parent.Size, V(8, 8, 8)) and emitter.Parent.Transparency == 1)
+	T.eq(emitter.Speed.Max, 12)
+	T.ok(near(emitter.Acceleration, V(0, -9.8 * 4, 0)))
+	T.eq(emitter.Size.Keypoints[1].Value, 8, "the side of a square as big as the picture")
+	T.eq(emitter.Squash.Keypoints[1].Value, 1, "twice as high, half as wide")
+	T.eq(emitter.LightEmission, 1)
+	T.ok(emitter.Drag > 0)
+	T.ok(emitter.FlipbookLayout == Enum.ParticleFlipbookLayout.Custom and emitter.FlipbookSizeX == 2)
+	node:set_visible(false)
+	frame()
+	T.eq(#emitters(), 0)
+	node:set_visible(true)
+	node:set_one_shot(true)
+	node:set_explosiveness(1)
+	node:restart()
+	frame()
+	T.eq(emitters()[1].Enabled, false)
+	T.eq(calls.Emit, 20)
+	T.ok(calls.Clear > 0)
+	node:free()
+
+	-- a part for each
+	local plain = make("StandardMaterial3D", { transparency = 1, vertex_color_use_as_albedo = true, vertex_color_is_srgb = true })
+	local bricks = make("ImageTexture")
+	bricks.resource_path = "res://bricks.png"
+	local pictured = make("StandardMaterial3D", { albedo_texture = bricks, vertex_color_use_as_albedo = true, vertex_color_is_srgb = true })
+	for _, look in { plain, pictured } do
+		node = add("CPUParticles3D", { mesh = make("BoxMesh", { material = look }), amount = 3, explosiveness = 1, color = Color.new(1, 0, 0, 0.5) })
+		frame()
+		frame()
+		T.eq(#parts(), 3)
+		local skin = parts()[1]:FindFirstChildOfClass("SurfaceAppearance")
+		T.eq((skin or parts()[1]).Color, roblox.Color3.new(1, 0, 0))
+		T.eq(parts()[1].Transparency, if skin then 0 else 0.5)
+		node:free()
+	end
+	clean()
+	T.eq(#world:FindFirstChild("World"):GetChildren(), 0, "nothing is left")
 end
 
 T.section("lights and camera")

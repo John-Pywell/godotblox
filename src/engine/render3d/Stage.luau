@@ -9,7 +9,7 @@
 --     Stage.frame(tree)          once a frame, after the scripts (Main does it)
 --
 -- A MeshInstance3D is a part for each surface, a MultiMeshInstance3D one for each surface of
--- each visible instance, a Label3D its mesh of glyphs. A node that isn't seen (hidden, or on no layer that the
+-- each visible instance, a Label3D its mesh of glyphs. Particles.luau has the emitters. A node that isn't seen (hidden, or on no layer that the
 -- camera of its world draws) has no parts until it is seen for the first time.
 --
 -- A surface that hangs on a skeleton is a part with bones. A bone of a mesh file rests unturned at
@@ -45,6 +45,24 @@
 --   resize(part, size)
 --   pose(part, rests, frames, count)         where the bones of the mesh file are in the part, from
 --                                            1 to count, and where they rest (a list of vectors)
+--   tint(part, color, alpha)                 its look with another colour and alpha (for a particle)
+--   nozzle(container) -> part                what lets out particles: like a part to `move`, `show`
+--                                            and `free`. They fly along its `up`
+--   sprays(look) -> boolean                  whether a nozzle can show this look
+--   spray(part, values)                      what the particles are like: box (they start inside, along
+--                                            the axes of the part), lifetime, speed, angle and spin
+--                                            (each {least, most}; degrees), spread ({towards right,
+--                                            towards back}, degrees to either side), acceleration (in the
+--                                            world), drag (the share of the speed lost a second, as the
+--                                            power of e), sizes ({age, size, more or less}...), tall
+--                                            (height for a width of 1), colors ({age, color}...), alphas
+--                                            ({age, alpha}...), frames (nil, or {columns, rows, loop, rate,
+--                                            once, any}: frames a second; the sheet once in a life; any
+--                                            frame to begin with), stays (they go where the part goes),
+--                                            add, lit, texture, nearest, round (a disc), upright
+--   rate(part, count)                        particles let out every second, on and on (0: none)
+--   emit(part, count)                        that many, now
+--   pace(part, factor)                       0: the particles stand still     clear(part)   none left
 --   light(kind, container) -> light          kind "omni", "spot" or "sun"
 --   setLight(light, values)                  {color, energy, range, angle, attenuation, shadow, on}
 --   moveLight(light, frame)                  freeLight(light)
@@ -61,6 +79,7 @@ local Node3DModule = require("../scene/Node3D")
 local Materials = require("../scene/graphics/Materials")
 local Renderer = require("../render/Renderer")
 local Looks = require("./Looks")
+local Particles = require("./Particles")
 
 local Node3D = Node3DModule.Node3D
 local Camera3D = Node3DModule.Camera3D
@@ -85,6 +104,8 @@ local NOTHING = 1e-6
 -- What has to be done for a node, in bits.
 local BUILD, LOOK, PLACE, SHOW, POSE = 1, 2, 4, 8, 16
 local ALL = 31
+-- A part that a particle shows gets another size when that differs by this share.
+local COARSE = 0.03
 local WORK = {
 	mesh = BUILD, skin = BUILD, multimesh = BUILD, text = BUILD, text_colors = BUILD, -- (a glyph has its colour in its corners)
 	materials = LOOK, look = LOOK + SHOW, instance_params = LOOK,
@@ -452,6 +473,19 @@ local function clear(state)
 	state.pieces = {}
 end
 
+-- What changes of the material is work for the state.
+local function uses(state, material)
+	if not state.materials[material] then
+		state.materials[material] = true
+		local users = withMaterial[material]
+		if users == nil then
+			users = setmetatable({}, { __mode = "k" })
+			withMaterial[material] = users
+		end
+		users[state] = true
+	end
+end
+
 local function materialOf(state, node, mesh, surface: number)
 	local material
 	if state.active == nil then
@@ -462,14 +496,8 @@ local function materialOf(state, node, mesh, surface: number)
 	else
 		material = node.material_override or mesh:surface_get_material(surface)
 	end
-	if material and not state.materials[material] then
-		state.materials[material] = true
-		local users = withMaterial[material]
-		if users == nil then
-			users = setmetatable({}, { __mode = "k" })
-			withMaterial[material] = users
-		end
-		users[state] = true
+	if material then
+		uses(state, material)
 	end
 	return material
 end
@@ -547,6 +575,26 @@ local function unmirrored(file: string)
 	end
 end
 
+-- What shows a surface: {source, middle, size, density, file (the row of the manifest, if it has one)}.
+local function shapesOf(mesh, surface: number, look, inverted: boolean)
+	local held = mesh._surfaces
+	held = held and held[surface + 1]
+	local files = held and held.file and manifest[held.file]
+	local out = {}
+	if files then
+		for i, f in files do
+			out[i] = { source = driver.file(inverted and f[9] or f[1]), middle = vcreate(f[2], f[3], f[4]), size = vcreate(f[5], f[6], f[7]),
+				density = f[8], file = f, name = held.file }
+		end
+	else
+		local source = builtSource(mesh, surface, look, inverted)
+		if source then
+			out[1] = { source = source, middle = source.middle, size = source.size, density = source.density }
+		end
+	end
+	return out
+end
+
 local function build(state)
 	local old = state.pieces
 	state.pieces = {}
@@ -570,28 +618,18 @@ local function build(state)
 		hang(state, reference and reference._skeleton_node)
 		for surface = 0, mesh:get_surface_count() - 1 do
 			local look = Looks.of(materialOf(state, node, mesh, surface), node)
-			local held = mesh._surfaces
-			held = held and held[surface + 1]
-			local files = held and held.file and manifest[held.file]
-			for i = 0, instances - 1 do
-				local instance = if multimesh then i else nil
-				if files then
-					for _, f in files do
-						local rig = reference and rigOf(f)
-						if rig then
-							addSkinned(state, f, rig, surface, reference)
-							continue
-						end
-						if inverted and f[9] == nil then
-							unmirrored(held.file)
-						end
-						addPiece(state, driver.file(inverted and f[9] or f[1]), surface, instance, vcreate(f[2], f[3], f[4]), vcreate(f[5], f[6], f[7]), f[8])
+			for _, shape in shapesOf(mesh, surface, look, inverted) do
+				local f = shape.file
+				local rig = f and reference and rigOf(f)
+				for i = 0, instances - 1 do
+					if rig then
+						addSkinned(state, f, rig, surface, reference)
+						continue
 					end
-				else
-					local source = builtSource(mesh, surface, look, inverted)
-					if source then
-						addPiece(state, source, surface, instance, source.middle, source.size, source.density)
+					if f and inverted and f[9] == nil then
+						unmirrored(shape.name)
 					end
+					addPiece(state, shape.source, surface, if multimesh then i else nil, shape.middle, shape.size, shape.density)
 				end
 			end
 		end
@@ -656,6 +694,11 @@ end
 
 local moving, frames, moved = {}, {}, 0
 
+local function goes(part, frame)
+	moved += 1
+	moving[moved], frames[moved] = part, frame
+end
+
 -- Where a part goes whose axes are the columns x, y, z: its frame, or nil if it shows nothing.
 local function put(state, piece, x, y, z, origin)
 	local a, b, c = magnitude(x), magnitude(y), magnitude(z)
@@ -677,13 +720,13 @@ local function put(state, piece, x, y, z, origin)
 	right = vector.normalize(right)
 	back = cross(right, up)
 	local last = piece.extent
-	if last == nil or magnitude(last - extent) > 1e-5 * (1 + magnitude(extent)) then
+	if last == nil or magnitude(last - extent) > (if piece.coarse then COARSE * magnitude(extent) else 1e-5 * (1 + magnitude(extent))) then
 		piece.extent = extent
 		driver.resize(piece.part, extent)
 		if piece.rig then
 			bend(piece)
 		end
-		if octaveOf(piece.density, x, y, z) ~= piece.octave then
+		if not piece.coarse and octaveOf(piece.density, x, y, z) ~= piece.octave then
 			ask(state, LOOK)
 		end
 	end
@@ -729,7 +772,10 @@ local function place(state)
 		end
 		local look = piece.look
 		if eye and look and look.billboard > 0 then
-			local a, b, c = magnitude(x), magnitude(y), magnitude(z)
+			local a, b, c = 1, 1, 1
+			if look.keepScale then
+				a, b, c = magnitude(x), magnitude(y), magnitude(z)
+			end
 			if look.billboard == BILLBOARD_FIXED_Y then
 				local side = vector.normalize(cross(vcreate(0, 1, 0), eye.z))
 				x, y, z = side * a, vcreate(0, b, 0), cross(side, vcreate(0, 1, 0)) * c
@@ -739,8 +785,7 @@ local function place(state)
 		end
 		local frame = put(state, piece, x, y, z, o)
 		if frame then
-			moved += 1
-			moving[moved], frames[moved] = part, frame
+			goes(part, frame)
 		end
 		local drawn = visible and frame ~= nil and not (look and look.hidden) and (look == nil or piece.alpha > 0)
 		if piece.drawn ~= drawn then
@@ -757,6 +802,9 @@ end
 
 local function hide(state)
 	state.shown = false
+	if state.kind == "particles" then
+		Particles.hide(state)
+	end
 	for _, piece in state.pieces do
 		if piece.part and piece.drawn ~= false then
 			piece.drawn = false
@@ -764,6 +812,29 @@ local function hide(state)
 		end
 	end
 end
+
+-- What Particles.luau uses of this.
+local given = {
+	driver = function()
+		return driver
+	end,
+	scale = function(): number
+		return Stage.scale
+	end,
+	count = function(more: number)
+		Stage.stats.parts += more
+	end,
+	look = function(state, mesh, surface: number)
+		return Looks.of(materialOf(state, state.node, mesh, surface), state.node)
+	end,
+	uses = uses,
+	hold = function(source)
+		if source.users then
+			source.users += 1
+		end
+	end,
+	release = release, shapes = shapesOf, addPiece = addPiece, clear = clear, put = put, moved = goes,
+}
 
 ---------------------------------------------------------------------------------------------
 -- Lights
@@ -807,6 +878,7 @@ local function kindOf(node)
 	if kind == nil then
 		local C = Class.byName
 		kind = if node._light then "light"
+			elseif Class.isInstance(node, C.CPUParticles3D) or Class.isInstance(node, C.GPUParticles3D) then "particles"
 			elseif Class.isInstance(node, C.MultiMeshInstance3D) then "multimesh"
 			elseif Class.isInstance(node, C.MeshInstance3D) or Class.isInstance(node, C.Label3D) then "mesh"
 			else false
@@ -844,7 +916,11 @@ local function exited(node)
 		driver.freeLight(state.light)
 		Stage.stats.lights -= 1
 	end
-	clear(state)
+	if state.kind == "particles" then
+		Particles.gone(state)
+	else
+		clear(state)
+	end
 	forgetMaterials(state)
 	hang(state, nil)
 end
@@ -867,7 +943,7 @@ local function changed(node, what: string)
 			ask(state, LOOK)
 			return
 		end
-		local work = WORK[what]
+		local work = if state.kind == "particles" and Particles.heard(state, what) then PLACE else WORK[what]
 		if work then
 			ask(state, work)
 		end
@@ -908,6 +984,14 @@ local function run(state)
 		return
 	end
 	state.late = 0
+	if state.kind == "particles" then
+		if band(work, BUILD + LOOK) ~= 0 then
+			forgetMaterials(state)
+		end
+		state.shown = true
+		Particles.update(state, band(work, BUILD + LOOK) ~= 0)
+		return
+	end
 	if not state.shown then
 		state.shown = true
 		work = bit32.bor(work, PLACE)
@@ -982,7 +1066,8 @@ end
 -- Viewports besides the root that have a camera (kept by the hook of `current`).
 Stage.viewports = setmetatable({}, { __mode = "k" })
 
-function Stage.frame(tree)
+-- `delta`: the time that has passed for the nodes, unless it is that of the tree's last frame.
+function Stage.frame(tree, delta: number?)
 	if driver == nil then
 		return
 	end
@@ -997,6 +1082,7 @@ function Stage.frame(tree)
 		i += 1
 	end
 	queued = 0
+	Particles.frame(delta or tree._processDelta or 0)
 	for state in facing do
 		if state.shown then
 			place(state)
@@ -1005,6 +1091,7 @@ function Stage.frame(tree)
 	if moved > 0 then
 		driver.move(moving, frames, moved)
 	end
+	Particles.send()
 	Stage.stats.placed = moved
 	for w, held in worlds do
 		local camera = held.camera
@@ -1046,6 +1133,7 @@ function Stage.install(use)
 	Stage.scale = data and data.studsPerMetre or 1
 	manifest = data and data.meshes or {}
 	boneData, rigs = data and data.bones or {}, {}
+	Particles.setup(given)
 	world.entered, world.exited, world.moved = entered, exited, onMoved
 	world.changed = function(node, what)
 		if what == "camera" then

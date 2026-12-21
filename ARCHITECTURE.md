@@ -378,6 +378,14 @@ is one that keeps what it is told, for tests and for counting what a level needs
   tint, a glow, how alpha is used (`render3d/Looks.luau`). A shader is a program that nothing can be
   read off, so the game says what it looks like (`Hooks.looks`). A look also has the size that a
   texel should have on the surface: the build makes coarser copies of the pictures for that.
+* **Particles** (`render3d/Particles.luau`). A CPUParticles3D or GPUParticles3D whose particles are
+  pictures that face the camera, or little plain balls, is drawn by emitters of the platform: what the node
+  and its material say is put under one set of names (`Recipe.luau`) and turned into the few terms
+  an emitter has (`Spray.luau`: the comment at the top of `Stage.luau` lists them). A steady one is told its
+  rate once; a burst is told how many to let out, when Godot would. Other meshes, and few particles
+  with forces that no emitter has, are worked out one by one (`Swarm.luau`, the steps of
+  Godot's CPUParticles3D, compared with it in `tests/render3d/swarm_test.luau`) and shown as a part each,
+  `Particles.most` at once. A node without particles costs nothing.
 * **Views.** The world of the root viewport is behind the interface. A SubViewport with a world of
   its own is a ViewportFrame, shown where the interface draws its texture. The picture of a
   viewport whose camera looks into the main world is the main world: nothing is drawn for it.
@@ -495,7 +503,7 @@ vehicles  vehicle_set(body, vehicle?)  vehicle_update(body, dt)
 ## Known limits
 
 * The 3D world on Roblox has only been checked against Lune's instances, not in Studio. Not drawn:
-  the size of scaled bones, particles, decals, skies, reflections, and the
+  the size of scaled bones, decals, skies, reflections, and the
   picture of a SubViewport on a model. 3D navigation is a stub. What the 3D classes tell a back end
   is listed at the top of `scene/Node3D.luau`, `scene/MeshInstance3D.luau`,
   `scene/Skeleton3D.luau`, `scene/graphics/Materials.luau` and `scene/Label3D.luau`.
@@ -539,8 +547,12 @@ vehicles  vehicle_set(body, vehicle?)  vehicle_update(body, dt)
 * A class of Godot's that the runtime does not implement still exists, with its constants,
   property defaults and signals (`scene/Natives.luau`): its properties can be set and read, and
   a method of it that nothing implements warns once and returns the default of its return type.
-* `CPUParticles3D` and `GPUParticles3D` keep their properties and their time (`emitting`,
-  `finished`), but have no particles to draw or to ask for.
+* 3D particles have no trails, sub-emitters, attractors, collisions, turbulence, inherited velocity
+  or `emit_particle`, and a GPUParticles3D has none of the velocities that a CPUParticles3D lacks. In
+  a ParticleEmitter, `preprocess` does nothing, curves of the speed and of the turning count with one
+  value, every particle has the same hue, damping slows by a share of the speed (over a life it comes
+  as far), points and wide rings are eight places, the picture must be a file, and no particle lives
+  longer than 20 seconds. ViewportFrames show no emitters: there each particle is a part.
 * `FastNoiseLite` ignores domain warp, and there is no `get_seamless_image_3d` or
   `NoiseTexture3D`.
 * `RegEx` knows what most patterns need of PCRE2; the header of `core/Regex.luau` lists what it

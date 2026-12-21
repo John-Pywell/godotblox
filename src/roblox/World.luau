@@ -21,6 +21,7 @@ local Lighting = game:GetService("Lighting")
 local Platform = require("../engine/core/Platform")
 local Stage = require("../engine/render3d/Stage")
 local Hooks = require("../engine/core/Hooks")
+local Emitters = require("./Emitters")
 
 local World = {
 	-- Roblox's Brightness for a Godot light_energy of 1.
@@ -274,11 +275,21 @@ function World.driver(root)
 	-- A picture as Content: a file of the build, or what a script painted.
 	local painted = setmetatable({}, { __mode = "k" }) -- Texture2D -> {edit, version}
 
-	local function content(texture)
+	local function isFile(texture): boolean
 		local path = texture.resource_path
-		if path ~= "" and Platform.loadAsset("images")[path] then
-			local uri = Platform.contentUri(if string.lower(string.sub(path, -4)) == ".png" then string.sub(path, 7) else string.sub(path, 7) .. ".png")
-			return if uri ~= "" then Content.fromUri(uri) else nil
+		return path ~= "" and Platform.loadAsset("images")[path] ~= nil
+	end
+
+	local function uriOf(texture): string?
+		local path = texture.resource_path
+		local uri = Platform.contentUri(if string.lower(string.sub(path, -4)) == ".png" then string.sub(path, 7) else string.sub(path, 7) .. ".png")
+		return if uri ~= "" then uri else nil
+	end
+
+	local function content(texture)
+		if isFile(texture) then
+			local uri = uriOf(texture)
+			return if uri then Content.fromUri(uri) else nil
 		end
 		local held = painted[texture]
 		if held == nil then
@@ -338,6 +349,8 @@ function World.driver(root)
 		return n
 	end
 
+	local worn = setmetatable({}, { __mode = "k" }) -- part -> {skin: key of its appearance, look, tint}
+
 	local function dress(part, look, template)
 		local old = part:FindFirstChildOfClass("SurfaceAppearance")
 		if old then
@@ -346,8 +359,9 @@ function World.driver(root)
 		local skin = template:Clone()
 		skin.ResampleMode = if look.nearest then Enum.ResamplerMode.Pixelated else Enum.ResamplerMode.Default
 		skin.AlphaMode = if look.mode == "solid" then Enum.AlphaMode.Overlay else Enum.AlphaMode.Transparency
-		skin.Color = rgb(look.color)
-		local glow = if look.unshaded then look.color else look.glow
+		local color = worn[part].tint or look.color
+		skin.Color = rgb(color)
+		local glow = if look.unshaded then color else look.glow
 		if glow then
 			skin.EmissiveTint = rgb(glow)
 			skin.EmissiveStrength = if look.unshaded then 1 else look.glowEnergy
@@ -388,8 +402,10 @@ function World.driver(root)
 		return key, held
 	end
 
-	-- part -> {skin: key of its appearance, look}
-	local worn = setmetatable({}, { __mode = "k" })
+	-- The colour of a part that has no picture.
+	local function plainColor(look, color): Color3
+		return rgb(if look.glow and not look.unshaded then color * 0.5 + look.glow * look.glowEnergy else color)
+	end
 
 	function driver.look(part, look, alpha: number, shadow: boolean, density: number)
 		local wear = worn[part]
@@ -397,7 +413,7 @@ function World.driver(root)
 			wear = {}
 			worn[part] = wear
 		end
-		wear.look = look
+		wear.look, wear.tint = look, nil
 		part.DoubleSided = look.doubleSided
 		part.CastShadow = shadow and look.mode ~= "blend"
 		part.Transparency = if look.mode == "blend" then max(1 - alpha, BLENDING) else 1 - alpha
@@ -420,12 +436,25 @@ function World.driver(root)
 				old:Destroy()
 			end
 		end
-		if look.unshaded then
-			part.Material, part.Color = Enum.Material.Neon, rgb(look.color)
-		elseif look.glow then
-			part.Material, part.Color = Enum.Material.Neon, rgb(look.color * 0.5 + look.glow * look.glowEnergy)
+		part.Material = if look.unshaded or look.glow then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		part.Color = plainColor(look, look.color)
+	end
+
+	function driver.tint(part, color, alpha: number)
+		local wear = worn[part]
+		local look = wear.look
+		wear.tint = color
+		part.Transparency = if look.mode == "blend" then max(1 - alpha, BLENDING) else 1 - alpha
+		if wear.skin then
+			local skin = part:FindFirstChildOfClass("SurfaceAppearance")
+			if skin then
+				skin.Color = rgb(color)
+				if look.unshaded then
+					skin.EmissiveTint = rgb(color)
+				end
+			end
 		else
-			part.Material, part.Color = Enum.Material.SmoothPlastic, rgb(look.color)
+			part.Color = plainColor(look, color)
 		end
 	end
 
@@ -485,6 +514,22 @@ function World.driver(root)
 		end
 		workspace:BulkMoveTo(parts, frames, FIRE_NO_EVENTS)
 	end
+
+	Emitters.add(driver, {
+		part = function()
+			local part = plain(Instance.new("Part"))
+			part.Transparency = 1
+			part.CastShadow = false
+			return part
+		end,
+		home = function(part, view)
+			homes[part] = view.folder
+			part.Parent = view.folder
+		end,
+		file = function(texture): string?
+			return if isFile(texture) then uriOf(texture) else nil
+		end,
+	})
 
 	------------------------------------------------------------------------------------------
 	-- Lights

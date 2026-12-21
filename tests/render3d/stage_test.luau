@@ -414,7 +414,10 @@ do
 	frame()
 	local part = shown()[1]
 	T.ok(near(part.frame.back, camera:get_global_transform().basis.z))
-	T.ok(near(part.size, V(3, 6, 0) * STUDS))
+	T.ok(near(part.size, V(1, 2, 0) * STUDS), "without the scale of its node")
+	material:set_billboard_keep_scale(true)
+	frame()
+	T.ok(near(part.size, V(3, 6, 0) * STUDS), "unless the material keeps it")
 	camera:set_position(V(8, 0, 0))
 	camera:look_at(V(0, 0, 0))
 	frame()

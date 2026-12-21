@@ -18,6 +18,7 @@ Suites (default: all):
 	tween      tests/tween/ref/tween_ref.json
 	node3d     tests/node3d/ref/node3d_ref.json
 	math       tests/math/ref/math_ref.json: the 3D value types
+	render3d   tests/render3d/ref/swarm_ref.json: where the particles of CPUParticles3D are
 	bytes      tests/bytes/ref: the PackedByteArray methods, and StreamPeerBuffer
 	regex      tests/regex/ref/regex_ref.json: RegEx
 	random     tests/random/ref/random_ref.json: RandomNumberGenerator and the global random functions
@@ -163,6 +164,11 @@ def suite_math(exe: Path) -> None:
 	write(ref / "math_ref.json", record(exe, "math_ref", [ref / "gen_math_ref.gd"], "gen_math_ref.gd"))
 
 
+def suite_render3d(exe: Path) -> None:
+	ref = TESTS / "render3d" / "ref"
+	write(ref / "swarm_ref.json", record(exe, "swarm_ref", [ref / "gen_swarm_ref.gd"], "gen_swarm_ref.gd", flags=["--fixed-fps", "60"]))
+
+
 def suite_bytes(exe: Path) -> None:
 	ref = TESTS / "bytes" / "ref"
 	for name in ["bytes_ref", "streams_ref"]:
@@ -283,6 +289,7 @@ SUITES = {
 	"tween": suite_tween,
 	"node3d": suite_node3d,
 	"math": suite_math,
+	"render3d": suite_render3d,
 	"bytes": suite_bytes,
 	"regex": suite_regex,
 	"random": suite_random,

@@ -5,7 +5,9 @@
 --     local recorder = require("@headless/StageRecorder").new()
 --     Stage.install(recorder.driver)
 --     recorder.parts      { [part] = true }; part: source, container, look, alpha, shadow, density,
---                         shown, frame, size, bones and rests (their frames and rest places)
+--                         shown, frame, size, tint, bones and rests (their frames and rest places)
+--     recorder.nozzles    { [part] = true } of what lets out particles: container, shown, frame, values,
+--                         rate, pace, sent (all that were let out at once), cleared (how often)
 --     recorder.lights     the same of lights: kind, container, values, frame
 --     recorder.sources    { [source] = true } of what was built and not dropped
 --     recorder.calls      { [function] = how often }; recorder.moves: parts moved in all
@@ -15,7 +17,7 @@
 local Recorder = {}
 
 function Recorder.new()
-	local self = { parts = {}, lights = {}, sources = {}, cameras = {}, views = {}, shownViews = {}, calls = {}, moves = 0, files = {} }
+	local self = { parts = {}, nozzles = {}, lights = {}, sources = {}, cameras = {}, views = {}, shownViews = {}, calls = {}, moves = 0, files = {} }
 	local driver = {}
 	self.driver = driver
 
@@ -49,8 +51,8 @@ function Recorder.new()
 		return part
 	end
 	function driver.free(part)
-		assert(self.parts[part], "freed twice")
-		self.parts[part] = nil
+		assert(self.parts[part] or self.nozzles[part], "freed twice")
+		self.parts[part], self.nozzles[part] = nil, nil
 	end
 	function driver.show(part, on: boolean)
 		part.shown = on
@@ -63,7 +65,7 @@ function Recorder.new()
 	end
 	function driver.move(parts, frames, count: number)
 		for i = 1, count do
-			assert(self.parts[parts[i]], "moved a part that is gone")
+			assert(self.parts[parts[i]] or self.nozzles[parts[i]], "moved a part that is gone")
 			parts[i].frame = frames[i]
 		end
 		self.moves += count
@@ -73,6 +75,33 @@ function Recorder.new()
 	end
 	function driver.resize(part, size)
 		part.size = size
+	end
+	function driver.tint(part, color, alpha: number)
+		part.tint, part.alpha = color, alpha
+	end
+	function driver.nozzle(container)
+		local part = { container = container, shown = true, rate = 0, pace = 1, sent = 0, cleared = 0 }
+		self.nozzles[part] = true
+		return part
+	end
+	function driver.sprays(_look): boolean
+		return not self.noSprays
+	end
+	function driver.spray(part, values)
+		part.values = values
+	end
+	function driver.rate(part, count: number)
+		part.rate = count
+	end
+	function driver.emit(part, count: number)
+		assert(self.nozzles[part] and part.frame, "particles out of nowhere")
+		part.sent += count
+	end
+	function driver.pace(part, factor: number)
+		part.pace = factor
+	end
+	function driver.clear(part)
+		part.cleared += 1
 	end
 	function driver.light(kind: string, container)
 		local light = { kind = kind, container = container }

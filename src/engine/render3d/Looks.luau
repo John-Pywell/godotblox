@@ -16,7 +16,11 @@
 --                  It is drawn in the size that comes closest (tools/assets_surfaces.py)
 --   vertexColors   the mesh's colours count    metallic, roughness
 --   normalTexture  a Texture2D or nil          billboard      BaseMaterial3D.billboard_mode
+--   keepScale      a surface that turns to the camera is as big as its node says
 --   uvScale, uvOffset                          the transform of the texture coordinates
+--   sheet          of a particle's picture: its frames across and down, and 1 if they repeat; nil
+--                  unless the billboard mode is that of particles
+--   srgbVertices   the mesh's colours are sRGB, not plain numbers of light
 --   hidden         nothing of it is seen
 --
 -- A shader is a program of the GPU, and what it draws cannot be read off it. A game says it in
@@ -49,14 +53,14 @@ local Looks = {}
 local FIELDS = {
 	"texture", "color", "alpha", "mode", "glow", "glowEnergy", "glowTexture", "unshaded", "doubleSided",
 	"nearest", "add", "vertexColors", "metallic", "roughness", "normalTexture", "billboard", "uvScale",
-	"uvOffset", "hidden", "texel",
+	"uvOffset", "hidden", "texel", "keepScale", "sheet", "srgbVertices",
 }
 
 local function fresh()
 	return {
 		color = WHITE, alpha = 1, mode = "solid", glowEnergy = 1, unshaded = false, doubleSided = false,
 		nearest = false, add = false, vertexColors = false, metallic = 0, roughness = 1, billboard = 0,
-		uvScale = WHITE, uvOffset = ZERO, hidden = false,
+		uvScale = WHITE, uvOffset = ZERO, hidden = false, keepScale = false, srgbVertices = false,
 	}
 end
 
@@ -142,6 +146,11 @@ local function ofBase(material, look)
 	look.metallic = material.metallic
 	look.roughness = material.roughness
 	look.billboard = if material.billboard_mode == PARTICLES then 1 else material.billboard_mode
+	look.keepScale = material.billboard_keep_scale
+	look.srgbVertices = material.vertex_color_is_srgb
+	if material.billboard_mode == PARTICLES then
+		look.sheet = vcreate(material.particles_anim_h_frames, material.particles_anim_v_frames, if material.particles_anim_loop then 1 else 0)
+	end
 	look.uvScale, look.uvOffset = material.uv1_scale, material.uv1_offset
 	if material.normal_enabled then
 		look.normalTexture = material.normal_texture

@@ -4,6 +4,7 @@
 --   * classes the engine does not implement by hand become stubs (data-only classes)
 --   * integer constants / enum values, signals and property defaults that a hand-written class
 --     does not define itself are filled in
+--   * a class with a `_told(self, name, before)` hears of every value written to such a property
 --   * a method of Godot's that sets or gets a property does that (`set_faces` writes `data`,
 --     `set_flag(index, value)` writes the property with that index)
 --   * any other method of Godot's that no class implements exists all the same: it warns once
@@ -191,18 +192,27 @@ function Natives.install()
 			end
 		end
 		local containers
+		local told = C._told
 		for i = 1, #props, 2 do
 			local pn, dv = props[i], props[i + 1]
 			if C["set_" .. pn] == nil and C["get_" .. pn] == nil then
+				local setter = nil
+				if told then
+					setter = function(self, value)
+						local before = self[pn]
+						self[pn] = value
+						told(self, pn, before)
+					end
+				end
 				if dv == ARR or dv == DICT then
 					containers = containers or {}
 					containers[#containers + 1] = pn
 					containers[#containers + 1] = dv == ARR
-					Class.prop(C, pn, nil)
-				elseif dv == NIL then
-					Class.prop(C, pn, nil)
+				end
+				if dv == ARR or dv == DICT or dv == NIL then
+					Class.prop(C, pn, nil, setter)
 				else
-					Class.prop(C, pn, dv)
+					Class.prop(C, pn, dv, setter)
 				end
 			end
 		end
