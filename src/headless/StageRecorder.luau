@@ -5,7 +5,7 @@
 --     local recorder = require("@headless/StageRecorder").new()
 --     Stage.install(recorder.driver)
 --     recorder.parts      { [part] = true }; part: source, container, look, alpha, shadow, density,
---                         shown, frame, size
+--                         shown, frame, size, bones and rests (their frames and rest places)
 --     recorder.lights     the same of lights: kind, container, values, frame
 --     recorder.sources    { [source] = true } of what was built and not dropped
 --     recorder.calls      { [function] = how often }; recorder.moves: parts moved in all
@@ -26,6 +26,9 @@ function Recorder.new()
 			self.files[name] = source
 		end
 		return source
+	end
+	function driver.without(name: string, gone)
+		return { name = name, gone = gone }
 	end
 	function driver.build(shape)
 		local source = { shape = shape, ready = not self.slow }
@@ -64,6 +67,9 @@ function Recorder.new()
 			parts[i].frame = frames[i]
 		end
 		self.moves += count
+	end
+	function driver.pose(part, rests, frames, count: number)
+		part.rests, part.bones = table.move(rests, 1, count, 1, {}), table.move(frames, 1, count, 1, {})
 	end
 	function driver.resize(part, size)
 		part.size = size

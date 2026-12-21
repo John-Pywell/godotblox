@@ -177,6 +177,12 @@ def vector3(name: str, x: float, y: float, z: float) -> str:
     return f'<Vector3 name="{name}"><X>{x:.6g}</X><Y>{y:.6g}</Y><Z>{z:.6g}</Z></Vector3>'
 
 
+def position(name: str, x: float, y: float, z: float) -> str:
+    """A CFrame that turns nothing."""
+    turn = "".join(f"<R{r}{c}>{int(r == c)}</R{r}{c}>" for r in range(3) for c in range(3))
+    return f'<CoordinateFrame name="{name}"><X>{x:.6g}</X><Y>{y:.6g}</Y><Z>{z:.6g}</Z>{turn}</CoordinateFrame>'
+
+
 def add_models(root: Node, port: project.Port, assets: Path | None) -> bool:
     """The folders Meshes and Surfaces. False for a game without models."""
     held = [port.assets / name for name in ("meshes.json", "surfaces.json")]
@@ -197,13 +203,18 @@ def add_models(root: Node, port: project.Port, assets: Path | None) -> bool:
              '<bool name="CanQuery">false</bool><token name="CollisionFidelity">2</token>')
     made = set()
     for files in meshes["meshes"].values():
-        for name, _, _, _, x, y, z, _, *mirrored in files:
+        for name, *middle, x, y, z, _, mirrored in ((*f[:8], f[8:]) for f in files):
             for file in (name, *mirrored):
                 if file not in made:
                     made.add(file)
                     size = [max(v * studs, 0.001) for v in (x, y, z)]
-                    folder.add(Node("MeshPart", file, props=content("MeshId", f"_meshes/{file}.mesh")
+                    part = folder.add(Node("MeshPart", file, props=content("MeshId", f"_meshes/{file}.mesh")
                         + vector3("InitialSize", *size) + vector3("size", *size) + still))
+                    bones = meshes["bones"].get(file, ())
+                    for i in range(0, len(bones), 4): # (the driver of the 3D world moves them: its order counts)
+                        bind, *rest = bones[i:i + 4]
+                        part.add(Node("Bone", str(bind), props=position("CFrame",
+                            *((v - m) * studs for v, m in zip(rest, middle)))))
     folder = root.add(Node("Folder", "Surfaces"))
     for path in sorted({file for entry in surfaces.values() for file in entry["files"]}):
         folder.add(Node("SurfaceAppearance", path, props=content("ColorMap", path)))

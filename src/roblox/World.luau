@@ -98,6 +98,97 @@ function World.driver(root)
 		return source
 	end
 
+	-- The bones of a mesh file are children of its MeshPart, named by the binds they stand for.
+	local function bonesOf(part)
+		local bones = {}
+		for _, child in part:GetChildren() do
+			if child:IsA("Bone") then
+				bones[#bones + 1] = child
+			end
+		end
+		return bones -- (in the order of the build's list)
+	end
+
+	-- A mesh file without the triangles that some of its bones hold.
+	local function trimmed(template, gone)
+		local mesh = AssetService:CreateEditableMeshAsync(template.MeshContent)
+		if mesh == nil then
+			return nil -- no memory left for one
+		end
+		local names = {}
+		for i, bone in bonesOf(template) do
+			names[bone.Name] = gone[i]
+		end
+		local lost = {}
+		for _, id in mesh:GetBones() do
+			lost[id] = names[mesh:GetBoneName(id)]
+		end
+		local held = {}
+		for _, vertex in mesh:GetVertices() do
+			local bones, weights = mesh:GetVertexBones(vertex), mesh:GetVertexBoneWeights(vertex)
+			local strongest = 1
+			for i = 2, #weights do
+				if weights[i] > weights[strongest] then
+					strongest = i
+				end
+			end
+			held[vertex] = lost[bones[strongest]]
+		end
+		for _, face in mesh:GetFaces() do
+			local all = true
+			for _, vertex in mesh:GetFaceVertices(face) do
+				all = all and held[vertex] == true
+			end
+			if all then
+				mesh:RemoveFace(face)
+			end
+		end
+		mesh:RemoveUnused()
+		return mesh
+	end
+
+	function driver.without(name: string, gone)
+		local source = { ready = false }
+		local template = driver.file(name).template
+		task.spawn(function()
+			local ok, mesh = pcall(trimmed, template, gone)
+			local part = nil
+			if ok and mesh then
+				ok, part = pcall(AssetService.CreateMeshPartAsync, AssetService, Content.fromObject(mesh), {
+					CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise })
+			end
+			if not (ok and part) then
+				warnOnce("trim", "World: a part of a body cannot be hidden: " .. tostring(if ok then "no memory" else part or mesh))
+				return
+			end
+			for _, bone in bonesOf(template) do
+				bone:Clone().Parent = part
+			end
+			source.mesh, source.template, source.ready = mesh, plain(part), true
+			Stage.sourceReady(source)
+		end)
+		return source
+	end
+
+	local rigged = setmetatable({}, { __mode = "k" }) -- part -> its bones
+
+	function driver.pose(part, rests, places, n: number)
+		local bones = rigged[part]
+		if bones == nil then
+			bones = bonesOf(part)
+			rigged[part] = bones
+		end
+		for i = 1, n do
+			local bone, rest = bones[i], CFrame.new(rests[i])
+			if bone then
+				if bone.CFrame ~= rest then -- (the part got another size)
+					bone.CFrame = rest
+				end
+				bone.Transform = rest:Inverse() * places[i]
+			end
+		end
+	end
+
 	local function editable(shape)
 		local mesh = AssetService:CreateEditableMesh()
 		if mesh == nil then

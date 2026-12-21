@@ -2,5 +2,7 @@
 	"name": "ModelTests",
 	"project": "../project",
 	"files": "all",
-	"meshes": {"mirrored": ["crate.obj"]}
+	"meshes": {"mirrored": ["crate.obj"], "data_colors": ["sway_*"]},
+	"hooks": "hooks.py",
+	"surfaces": {"also": ["drawn/"]}
 }

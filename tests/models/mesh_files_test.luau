@@ -13,8 +13,12 @@ Headless.prime()
 local Platform = require("../../src/engine/core/Platform")
 local Main = require("../../src/engine/Main")
 local GD = require("../../src/engine/core/GD")
+local Types = require("../../src/engine/core/Types")
 local Stage = require("../../src/engine/render3d/Stage")
-Main.boot({ autoloads = false, mainScene = "" })
+local Recorder = require("../../src/headless/StageRecorder")
+local recorder = Recorder.new()
+Stage.install(recorder.driver)
+local tree = Main.boot({ autoloads = false, mainScene = "" })
 
 local FOLDER = "tests/models/port/generated/assets/_meshes/"
 local VERTEX, NORMAL, COLOR, UV, INDEX = 0, 1, 3, 4, 12
@@ -158,6 +162,186 @@ local badge = read(manifest.meshes["badge.tres.mesh0#0"][1][1])
 for i, corner in badge do
 	T.ok(math.abs(math.abs(corner.normal.z) - 1) < EPSILON, `corner {i} faces along the badge's axis`)
 	T.eq(table.concat(corner.color, " "), "255 255 255 255", "colours that no material uses are left out")
+end
+
+T.section("a picture that the port's hook drew")
+do
+	local picture = GD.G.load("res://drawn/dot.png")
+	T.eq(picture and picture:get_width(), 8)
+	T.eq(Platform.loadAsset("surfaces")["res://drawn/dot.png"][4][1], "drawn/dot.png")
+end
+
+T.section("a mesh on a skeleton")
+do
+	-- The vertices of a mesh file with bones: where they are, and for each corner of each triangle
+	-- what holds it, by the names of the bones: {position, {[bind] = weight}}
+	local function readBones(name: string)
+		local data = buffer.fromstring(fs.readFile(FOLDER .. name .. ".mesh"))
+		local head = #"version 4.00\n"
+		T.eq(buffer.readstring(data, 0, head), "version 4.00\n", "its version")
+		T.eq(buffer.readu16(data, head), 24)
+		local count, faces = buffer.readu32(data, head + 4), buffer.readu32(data, head + 8)
+		local lods, bones, text, subsets = buffer.readu16(data, head + 12), buffer.readu16(data, head + 14), buffer.readu32(data, head + 16), buffer.readu16(data, head + 20)
+		local vertices = head + 24
+		local skin = vertices + count * 40
+		local triangles = skin + count * 8
+		local levels = triangles + faces * 12
+		T.eq(buffer.readu32(data, levels), 0)
+		T.eq(buffer.readu32(data, levels + 4), faces, "one level of detail")
+		local rig = levels + lods * 4
+		local names = rig + bones * 60
+		local groups = names + text
+		T.eq(buffer.len(data), groups + subsets * 72, "its length")
+		local binds, rests = {}, {}
+		for i = 0, bones - 1 do
+			local at = names + buffer.readu32(data, rig + i * 60)
+			local last = at
+			while buffer.readu8(data, last) ~= 0 do
+				last += 1
+			end
+			binds[i] = tonumber(buffer.readstring(data, at, last - at))
+			T.eq(buffer.readu16(data, rig + i * 60 + 4), 0xFFFF, "a bone of the part")
+			local o = rig + i * 60 + 48
+			rests[i] = vector.create(buffer.readf32(data, o), buffer.readf32(data, o + 4), buffer.readf32(data, o + 8))
+		end
+		local corners, covered = {}, 0
+		for i = 0, subsets - 1 do
+			local o = groups + i * 72
+			local firstFace, nFaces, firstVertex, nVertices, nBones = buffer.readu32(data, o), buffer.readu32(data, o + 4), buffer.readu32(data, o + 8), buffer.readu32(data, o + 12), buffer.readu32(data, o + 16)
+			T.eq(firstFace, covered, "the subsets follow each other")
+			covered += nFaces
+			T.ok(nBones <= 26, "no more bones than a subset may have")
+			for k = firstFace * 3, (firstFace + nFaces) * 3 - 1 do
+				local v = buffer.readu32(data, triangles + k * 4)
+				T.ok(v >= firstVertex and v < firstVertex + nVertices, "a vertex of the subset")
+				local at = vertices + v * 40
+				local held, whole = {}, 0
+				for h = 0, 3 do
+					local weight = buffer.readu8(data, skin + v * 8 + 4 + h)
+					whole += weight
+					if weight > 0 then
+						local bone = buffer.readu16(data, o + 20 + buffer.readu8(data, skin + v * 8 + h) * 2)
+						T.ok(buffer.readu8(data, skin + v * 8 + h) < nBones)
+						held[bone] = weight / 255
+					end
+				end
+				T.eq(whole, 255, "held entirely")
+				T.eq(buffer.readu32(data, at + 36), 0xFFFFFFFF, "colours that are data are left out")
+				table.insert(corners, { position = vector.create(buffer.readf32(data, at), buffer.readf32(data, at + 4), buffer.readf32(data, at + 8)), held = held })
+			end
+		end
+		T.eq(covered, faces)
+		return corners, binds, rests, subsets
+	end
+
+	local scene = GD.G.load("res://vine.gltf"):instantiate()
+	local holder = GD.G.Node3D.new()
+	holder:set_position(vector.create(3, 1, -2))
+	holder:set_scale(vector.one * 1.5)
+	tree.root:add_child(holder)
+	holder:add_child(scene)
+	local ribbon = scene:find_child("Ribbon")
+	local skeleton = ribbon:get_parent()
+	T.eq(skeleton:get_bone_count(), 32)
+	local corners, binds, rests, subsets = readBones(manifest.meshes["vine.gltf.mesh0#0"][1][1])
+	T.eq(subsets, 2, "32 bones are too many for one subset")
+	local arrays = ribbon.mesh:surface_get_arrays(0)
+	T.eq(#corners, arrays[INDEX].n)
+	-- (the triangles may be in another order: every corner is found by where it rests)
+	local file = manifest.meshes["vine.gltf.mesh0#0"][1]
+	local middle = vector.create(file[2], file[3], file[4])
+	local vertexOf = {}
+	for i, corner in corners do
+		for v = 0, arrays[VERTEX].n - 1 do
+			if vector.magnitude(corner.position / 4 + middle - arrays[VERTEX][v]) < EPSILON then
+				vertexOf[i] = v
+			end
+		end
+	end
+
+	-- How far the corners are from where Godot's skinning has them, with the bones that the stage
+	-- tells the driver.
+	local function off(part): number
+		local worst = 0
+		local skin = ribbon:get_skin_reference():get_skin()
+		local f = part.frame
+		for i, corner in corners do
+			local shown = vector.zero
+			for bone, weight in corner.held do
+				local frame = part.bones[bone + 1]
+				T.ok(vector.magnitude(part.rests[bone + 1] - rests[bone] * 1.5) < 1e-3, "where a bone rests, as big as the part is")
+				local p = corner.position * 1.5 - part.rests[bone + 1]
+				shown += (frame.position + frame.right * p.x + frame.up * p.y + frame.back * p.z) * weight
+			end
+			shown = f.position + f.right * shown.x + f.up * shown.y + f.back * shown.z
+			local v = vertexOf[i]
+			local want = vector.zero
+			for h = v * 4, v * 4 + 3 do
+				local bind, weight = arrays[10][h], arrays[11][h]
+				if weight > 0 then
+					local bone = skin:get_bind_bone(bind)
+					if skin:get_bind_name(bind) ~= "" then
+						bone = skeleton:find_bone(skin:get_bind_name(bind))
+					end
+					want += (skeleton:get_bone_global_pose(bone) * skin:get_bind_pose(bind) * arrays[VERTEX][v]) * weight
+				end
+			end
+			want = (ribbon:get_global_transform() * want) * 4
+			worst = math.max(worst, vector.magnitude(shown - want))
+		end
+		return worst
+	end
+	local function part()
+		local found = nil
+		for each in recorder.parts do
+			T.eq(found, nil, "one part")
+			found = each
+		end
+		return found
+	end
+	Main.frame(1 / 60)
+	T.ok(off(part()) < 0.02, `at rest: off by {off(part())} studs`)
+	for b = 0, 31 do
+		skeleton:set_bone_pose_rotation(b, Types.Quaternion.from_euler(vector.create(0.05 * b, 0.1, 0.2)))
+	end
+	Main.frame(1 / 60)
+	Main.frame(1 / 60)
+	T.ok(off(part()) < 0.05, `bent: off by {off(part())} studs`)
+	local told = recorder.calls.pose
+	Main.frame(1 / 60)
+	T.eq(recorder.calls.pose, told, "a pose that stays is not told again")
+
+	-- shrunk from joint 16 on: what these hold is taken out
+	skeleton:set_bone_pose_scale(16, vector.one * 0.001)
+	Main.frame(1 / 60)
+	Main.frame(1 / 60)
+	local gone = part().source.gone
+	T.ok(gone ~= nil, "without a part of it")
+	for i, bind in binds do
+		T.eq(gone[i + 1] == true, bind >= 16, `bind {bind}`)
+	end
+	skeleton:set_bone_pose_scale(0, vector.one * 0.001)
+	Main.frame(1 / 60)
+	Main.frame(1 / 60)
+	T.eq(next(recorder.parts), nil, "nothing is left of it")
+	skeleton:set_bone_pose_scale(0, vector.one)
+	skeleton:set_bone_pose_scale(16, vector.one)
+	Main.frame(1 / 60)
+	Main.frame(1 / 60)
+	T.eq(part().source.gone, nil, "whole again")
+	T.ok(off(part()) < 0.05)
+
+	-- a pose that comes while it is hidden is there when it is seen again
+	ribbon:hide()
+	Main.frame(1 / 60)
+	skeleton:reset_bone_poses()
+	Main.frame(1 / 60)
+	ribbon:show()
+	Main.frame(1 / 60)
+	T.ok(off(part()) < 0.02, `seen again: off by {off(part())} studs`)
+	holder:free()
+	Main.frame(1 / 60)
+	T.eq(next(recorder.parts), nil)
 end
 
 T.finish("mesh_files_test")

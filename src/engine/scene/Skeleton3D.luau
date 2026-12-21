@@ -491,6 +491,16 @@ local function bindBones(self, reference)
 	reference._version = self._version
 end
 
+-- For a back end that has to show the skeleton before its next update: brings the global poses and
+-- the bones of a SkinReference up to date, and asks for an update, in which modifiers have their say.
+function Skeleton3D._ready_poses(self, reference)
+	updateDirty(self)
+	if reference._version ~= self._version then
+		bindBones(self, reference)
+	end
+	self:_make_dirty()
+end
+
 function Skeleton3D._update_skeleton(self)
 	updateDirty(self)
 	self._updating = true

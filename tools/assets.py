@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import io
 import json
 import os
 import re
@@ -400,9 +401,30 @@ def light_grid(src: Path) -> str:
 		return base64.b64encode(grid.tobytes()).decode("ascii")
 
 
+def draw_pictures(draw) -> None:
+	"""The pictures that the port's hook makes, as files under generated/drawn."""
+	kept = set()
+
+	def save(rel: str, picture=None) -> None:
+		if picture is not None: # (None: the one from an earlier build stays)
+			held = io.BytesIO()
+			picture.save(held, "PNG")
+			write_if_changed(PORT.drawn / rel, held.getvalue())
+		kept.add(PORT.drawn / rel)
+
+	draw(save)
+	for path in PORT.drawn.rglob("*.png") if PORT.drawn.is_dir() else ():
+		if path not in kept:
+			path.unlink()
+	print(f"  {len(kept)} pictures drawn for this game")
+
+
 def cmd_images(args) -> int:
 	t0 = time.time()
 	print("[images]")
+	draw = PORT.hook("draw_pictures")
+	if draw:
+		draw_pictures(draw)
 	files = game_files()
 	# (with the pictures that models hold, which the model export wrote as files)
 	pngs = sorted([f for f in files if f.lower().endswith(".png")] + PORT.pictures())

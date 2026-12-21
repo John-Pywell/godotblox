@@ -88,6 +88,7 @@ class Port:
         self.generated = self.dir / config.get("generated", "generated")
         self.res = self.generated / "res"
         self.models = self.generated / "models"
+        self.drawn = self.generated / "drawn"
         self.assets = self.generated / "assets"
         self.build = self.dir / config.get("build", "build")
         self.skip_autoloads = list(config.get("skip_autoloads", []))
@@ -220,22 +221,27 @@ class Port:
                 and not Path(str(self.source(rel)) + ".import").is_file()]
 
     def pictures(self) -> list[str]:
-        """The res-relative paths of the pictures that the game's models hold, sorted:
-        `<model>.image<N>.png`. They are no files of the project: the model export wrote them
-        (tools/models.py), and `files` leaves them out."""
-        if not self.models.is_dir():
-            return []
-        return sorted(path.relative_to(self.models).as_posix() for path in self.models.rglob("*.image*.png")
-                      if PICTURE.search(path.name))
+        """The res-relative paths of the pictures that are no files of the project, sorted: those
+        that the game's models hold, `<model>.image<N>.png`, which the model export wrote
+        (tools/models.py), and those that the port's hook `draw_pictures` made. `files` leaves
+        them out."""
+        out = [path.relative_to(self.models).as_posix() for path in self.models.rglob("*.image*.png")
+               if PICTURE.search(path.name)] if self.models.is_dir() else []
+        if self.drawn.is_dir():
+            out += [path.relative_to(self.drawn).as_posix() for path in self.drawn.rglob("*.png")]
+        return sorted(out)
 
     def source(self, rel: str) -> Path:
         """The file to read for a res-relative path: the overlay's copy if it has one, and for
-        a picture that a model holds the file the model export wrote."""
+        a picture that a model holds or the build drew the file that was written."""
         over = self.overlay / rel
         if over.is_file():
             return over
         if PICTURE.search(rel) and not (self.project / rel).is_file():
             return self.models / rel
+        drawn = self.drawn / rel
+        if rel.endswith(".png") and drawn.is_file():
+            return drawn
         return self.project / rel
 
     def relative(self, path) -> str:

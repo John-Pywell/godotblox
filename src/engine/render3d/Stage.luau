@@ -12,6 +12,12 @@
 -- each visible instance, a Label3D its mesh of glyphs. A node that isn't seen (hidden, or on no layer that the
 -- camera of its world draws) has no parts until it is seen for the first time.
 --
+-- A surface that hangs on a skeleton is a part with bones. A bone of a mesh file rests unturned at
+-- a place that the build chose, and stands for one bind of the skin: what the bind does to that
+-- place and to the axes there is the bone's frame in the part. So bones do not stretch what they
+-- hold, but they carry it to where it belongs in a stretched skeleton. A game hides a part of a
+-- body by shrinking a bone to nothing; the triangles which such a bone holds are taken out.
+--
 -- Where the geometry of a part comes from is a `source`:
 --   * a surface of a model file is one or more mesh files that the build made
 --     (tools/assets_meshes.py; Platform.loadAsset("meshes")): `driver.file(name)`;
@@ -27,6 +33,8 @@
 --   file(name) -> source      build(shape) -> source      drop(source)
 --       a source may be made in the background: its `ready` is false until then, and whoever
 --       finishes it sets it true and calls Stage.sourceReady(source)
+--   without(name, gone) -> source            the mesh file without the triangles that its bones
+--                                            `gone` hold ({[number of the bone] = true})
 --   stage(world3d, isMain) -> container      where the parts of a World3D go
 --   part(source, container) -> part          free(part)          show(part, on)
 --   look(part, look, alpha, shadow, density)     alpha counts the node's own transparency in;
@@ -35,6 +43,8 @@
 --   frame(position, right, up, back) -> frame
 --   move(parts, frames, count)               from 1 to count
 --   resize(part, size)
+--   pose(part, rests, frames, count)         where the bones of the mesh file are in the part, from
+--                                            1 to count, and where they rest (a list of vectors)
 --   light(kind, container) -> light          kind "omni", "spot" or "sun"
 --   setLight(light, values)                  {color, energy, range, angle, attenuation, shadow, on}
 --   moveLight(light, frame)                  freeLight(light)
@@ -67,14 +77,16 @@ local ARRAY_VERTEX, ARRAY_NORMAL, ARRAY_COLOR, ARRAY_TEX_UV, ARRAY_INDEX = 0, 1,
 local PRIMITIVE_TRIANGLES, PRIMITIVE_TRIANGLE_STRIP = 3, 4
 local SHADOWS_OFF, SHADOWS_ONLY = 0, 3
 local BILLBOARD_FIXED_Y = 2
+-- A bone that is shrunk to less than this shows nothing of what it holds.
+local SHRUNK = 0.02
 -- A part thinner than this along one of its axes shows nothing (metres).
 local NOTHING = 1e-6
 
 -- What has to be done for a node, in bits.
-local BUILD, LOOK, PLACE, SHOW = 1, 2, 4, 8
-local ALL = 15
+local BUILD, LOOK, PLACE, SHOW, POSE = 1, 2, 4, 8, 16
+local ALL = 31
 local WORK = {
-	mesh = BUILD, multimesh = BUILD, text = BUILD, text_colors = BUILD, -- (a glyph has its colour in its corners)
+	mesh = BUILD, skin = BUILD, multimesh = BUILD, text = BUILD, text_colors = BUILD, -- (a glyph has its colour in its corners)
 	materials = LOOK, look = LOOK + SHOW, instance_params = LOOK,
 	instances = PLACE + LOOK, visible = SHOW,
 }
@@ -88,6 +100,9 @@ local Stage = {
 
 local driver = nil
 local manifest = {}
+local boneData = {} -- mesh file -> the bones of the manifest
+local skinned = {} -- Skeleton3D -> { [state] = true }, the nodes whose skin is on it
+local trims = {} -- key -> source of driver.without
 local states = {} -- node -> its state
 local queue, queued = {}, 0 -- states with work to do
 local facing = {} -- states of nodes that turn to the camera
@@ -290,6 +305,140 @@ function Stage.sourceReady(source)
 end
 
 ---------------------------------------------------------------------------------------------
+-- Skeletons
+---------------------------------------------------------------------------------------------
+-- The bones of a mesh file: the binds that move them, and where they rest from the middle of the
+-- part (metres).
+local rigs = {}
+local function rigOf(file)
+	local rig = rigs[file[1]]
+	if rig == nil then
+		local data = boneData[file[1]]
+		if data == nil then
+			rigs[file[1]] = false
+			return nil
+		end
+		local middle = vcreate(file[2], file[3], file[4])
+		rig = { name = file[1], count = #data // 4, binds = {}, rests = {}, middle = middle }
+		for i = 1, rig.count do
+			local at = i * 4 - 3
+			rig.binds[i] = data[at] + 1
+			rig.rests[i] = vcreate(data[at + 1], data[at + 2], data[at + 3])
+		end
+		rigs[file[1]] = rig
+	end
+	return rig or nil
+end
+
+local function referenceOf(state)
+	return if state.kind == "mesh" then rawget(state.node, "_skin_reference") else nil
+end
+
+-- The skeleton that this node's skin is on, for `posed`.
+local function hang(state, skeleton)
+	if state.skeleton == skeleton then
+		return
+	end
+	local users = skinned[state.skeleton]
+	if users then
+		users[state] = nil
+		if next(users) == nil then
+			skinned[state.skeleton] = nil
+		end
+	end
+	state.skeleton = skeleton
+	if skeleton then
+		users = skinned[skeleton]
+		if users == nil then
+			users = {}
+			skinned[skeleton] = users
+		end
+		users[state] = true
+	end
+end
+
+-- Works out from the global poses where the bones of a piece are. -> the shrunk ones as {[bone] =
+-- true} and as a string, nil for none, and whether that is all of them
+local function measure(piece, reference)
+	local rig = piece.rig
+	local skeleton, skin = reference._skeleton_node, reference._skin
+	local bones, poses = reference._bones, skin._poses
+	local gx, gy, gz, go = skeleton._gcx, skeleton._gcy, skeleton._gcz, skeleton._gco
+	local places, ups, backs, rights = piece.places, piece.ups, piece.backs, piece.rights
+	local gone, key, left = nil, "", rig.count
+	for i = 1, rig.count do
+		local bind = rig.binds[i]
+		local b, pose = bones[bind], poses[bind - 1]
+		if b == nil or pose == nil then
+			continue
+		end
+		local bx, by, bz = gx[b], gy[b], gz[b]
+		local px, py, pz, p = pose.basis.x, pose.basis.y, pose.basis.z, pose.origin
+		local x = bx * px.x + by * px.y + bz * px.z
+		local y = bx * py.x + by * py.y + bz * py.z
+		local z = bx * pz.x + by * pz.y + bz * pz.z
+		local o = go[b] + bx * p.x + by * p.y + bz * p.z
+		local rest = rig.rests[i]
+		places[i] = o + x * rest.x + y * rest.y + z * rest.z - rig.middle
+		local across = cross(y, z)
+		if dot(x, across) < SHRUNK ^ 3 then
+			gone = gone or {}
+			gone[i] = true
+			key ..= i .. " "
+			left -= 1
+			rights[i], ups[i], backs[i] = vcreate(1, 0, 0), vcreate(0, 1, 0), vcreate(0, 0, 1)
+		else
+			local up, right = vector.normalize(y), vector.normalize(across)
+			rights[i], ups[i], backs[i] = right, up, cross(right, up)
+		end
+	end
+	return gone, key, left == 0
+end
+
+local boneFrames, boneRests = {}, {}
+
+-- Tells the driver, for the size the part has.
+local function bend(piece)
+	local rig, extent, size = piece.rig, piece.extent, piece.size
+	if extent == nil or not piece.part then
+		return
+	end
+	local ratio = vcreate(if size.x > 0 then extent.x / size.x else 0, if size.y > 0 then extent.y / size.y else 0,
+		if size.z > 0 then extent.z / size.z else 0)
+	local places, ups, backs, rights, rests, middle = piece.places, piece.ups, piece.backs, piece.rights, rig.rests, rig.middle
+	for i = 1, rig.count do
+		boneFrames[i] = driver.frame(places[i] * ratio, rights[i], ups[i], backs[i])
+		boneRests[i] = (rests[i] - middle) * ratio
+	end
+	driver.pose(piece.part, boneRests, boneFrames, rig.count)
+end
+
+-- The global poses of the skeleton are those to be drawn.
+local function pose(state, reference)
+	for _, piece in state.pieces do
+		if piece.rig then
+			local _, key = measure(piece, reference)
+			if key ~= piece.gone then
+				ask(state, BUILD) -- (its parts show too much or too little)
+			else
+				bend(piece)
+			end
+		end
+	end
+end
+
+local function posed(skeleton)
+	for state in skinned[skeleton] or {} do
+		local reference = referenceOf(state)
+		if state.shown and reference then
+			pose(state, reference)
+		else
+			state.late = bit32.bor(state.late, POSE)
+		end
+	end
+end
+
+---------------------------------------------------------------------------------------------
 -- Parts of a node
 ---------------------------------------------------------------------------------------------
 local function clear(state)
@@ -331,7 +480,9 @@ local function addPiece(state, source, surface: number, instance: number?, middl
 	end
 	local piece = { source = source, surface = surface, instance = instance, middle = middle, size = size,
 		density = density, octave = 0, part = nil, look = nil, alpha = nil, drawn = nil }
-	if source.ready == false then
+	if source.empty then
+		piece.drawn = false
+	elseif source.ready == false then
 		local held = waiting[source]
 		if held == nil then
 			held = {}
@@ -343,6 +494,32 @@ local function addPiece(state, source, surface: number, instance: number?, middl
 		Stage.stats.parts += 1
 	end
 	table.insert(state.pieces, piece)
+	return piece
+end
+
+local EMPTY = { empty = true }
+
+-- A surface of a mesh file whose vertices the bones of a skeleton hold.
+local function addSkinned(state, file, rig, surface: number, reference)
+	local piece = { rig = rig, places = {}, rights = {}, ups = {}, backs = {} }
+	local gone, key, all = measure(piece, reference)
+	local source
+	if all then
+		source = EMPTY
+	elseif gone then
+		source = trims[rig.name .. key]
+		if source == nil then
+			source = driver.without(rig.name, gone)
+			trims[rig.name .. key] = source
+		end
+	else
+		source = driver.file(rig.name)
+	end
+	local made = addPiece(state, source, surface, nil, rig.middle, vcreate(file[5], file[6], file[7]), file[8])
+	for name, value in piece do
+		made[name] = value
+	end
+	made.gone = key
 end
 
 local function instanceCount(multimesh): number
@@ -386,6 +563,11 @@ local function build(state)
 	end
 	if mesh then
 		local instances = if multimesh then instanceCount(multimesh) else 1
+		local reference = referenceOf(state)
+		if reference then
+			reference._skeleton_node:_ready_poses(reference)
+		end
+		hang(state, reference and reference._skeleton_node)
 		for surface = 0, mesh:get_surface_count() - 1 do
 			local look = Looks.of(materialOf(state, node, mesh, surface), node)
 			local held = mesh._surfaces
@@ -395,6 +577,11 @@ local function build(state)
 				local instance = if multimesh then i else nil
 				if files then
 					for _, f in files do
+						local rig = reference and rigOf(f)
+						if rig then
+							addSkinned(state, f, rig, surface, reference)
+							continue
+						end
 						if inverted and f[9] == nil then
 							unmirrored(held.file)
 						end
@@ -493,6 +680,9 @@ local function put(state, piece, x, y, z, origin)
 	if last == nil or magnitude(last - extent) > 1e-5 * (1 + magnitude(extent)) then
 		piece.extent = extent
 		driver.resize(piece.part, extent)
+		if piece.rig then
+			bend(piece)
+		end
 		if octaveOf(piece.density, x, y, z) ~= piece.octave then
 			ask(state, LOOK)
 		end
@@ -656,6 +846,7 @@ local function exited(node)
 	end
 	clear(state)
 	forgetMaterials(state)
+	hang(state, nil)
 end
 
 local function onMoved(node)
@@ -666,6 +857,10 @@ local function onMoved(node)
 end
 
 local function changed(node, what: string)
+	if what == "pose" then
+		posed(node)
+		return
+	end
 	local state = states[node]
 	if state then
 		if state.kind == "light" then
@@ -706,7 +901,7 @@ local function run(state)
 	-- What a node that isn't seen would need done is kept for when it is.
 	work = bit32.bor(work, state.late)
 	if not seen(state) then
-		state.late = band(work, BUILD + LOOK)
+		state.late = band(work, BUILD + LOOK + POSE)
 		if state.shown then
 			hide(state)
 		end
@@ -719,7 +914,18 @@ local function run(state)
 	end
 	if band(work, BUILD) ~= 0 then
 		build(state)
-		work = ALL
+		work = ALL - POSE
+	elseif band(work, POSE) ~= 0 and state.skeleton then
+		-- The pose it missed: as it is without what changes poses, and whole the next time that the
+		-- skeleton is updated.
+		local reference = referenceOf(state)
+		if reference then
+			reference._skeleton_node:_ready_poses(reference)
+			pose(state, reference)
+			if band(state.work, BUILD) ~= 0 then
+				return
+			end
+		end
 	end
 	if band(work, LOOK) ~= 0 then
 		paint(state)
@@ -839,6 +1045,7 @@ function Stage.install(use)
 	local data = Platform.loadAsset and Platform.loadAsset("meshes")
 	Stage.scale = data and data.studsPerMetre or 1
 	manifest = data and data.meshes or {}
+	boneData, rigs = data and data.bones or {}, {}
 	world.entered, world.exited, world.moved = entered, exited, onMoved
 	world.changed = function(node, what)
 		if what == "camera" then
@@ -859,6 +1066,7 @@ end
 function Stage.uninstall()
 	driver = nil
 	states, queue, queued, facing, worlds, waiting, suns = {}, {}, 0, {}, {}, {}, {}
+	skinned, trims, rigs = {}, {}, {}
 	withMaterial, builtFor = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
 	Stage.viewports = setmetatable({}, { __mode = "k" })
 	Stage.stats = { parts = 0, lights = 0, placed = 0, unmirrored = 0 }

@@ -149,6 +149,7 @@ uses; `docs/ENGINE_GUIDE.md` is the guide to adding it.
 | `assets.light_textures` | `[]` | Folders and files of 2D light textures (`docs/ASSETS.md`) |
 | `assets.page_width` | `{}` | Page width for images larger than 1,024 pixels, by folder or file |
 | `meshes.mirrored` | `[]` | Models that the game shows mirrored (a negative scale), as files, folders or single meshes (`"models/car.blend.mesh1"`): a part cannot be, so they get mirrored files as well (`docs/ASSETS.md`) |
+| `meshes.data_colors` | `[]` | Wildcards for the names of materials whose vertex colours are numbers for a shader and not to be seen (`"window_*"`) |
 | `fonts.use` | `[]` | Fonts, sizes, outlines and rendering settings that scripts set: `[{"font": "res://ui/body.ttf", "sizes": [15, 30], "outlines": [4], "antialiasing": 0}]` (`docs/ASSETS.md`, Fonts) |
 | `fonts.extra`, `fonts.single_phase`, `fonts.system_fallback` | none | Fonts that the scan of the scenes does not find (`docs/ASSETS.md`, Fonts) |
 | `parity.probe`, `parity.exclude`, `parity.ignore`, `parity.frames` | see `tools/dev/parity.py` | Comparison with Godot |
@@ -168,6 +169,7 @@ as a global of the module before it runs.
 | `place(place)` | with the whole place before it is written: add services, properties and modules, or take generated modules out to deliver them another way (`class Place` in `tools/place.py`) |
 | `verify(xml)` | with the finished place file; raise to refuse it |
 | `font_uses(uses, defs, need)` | by the font build, to ask for fonts and sizes that scripts choose at run time |
+| `draw_pictures(save)` | before the images are built: `save("rooms/bar.png", picture)` adds a PIL image that the port's Luau then loads as `res://rooms/bar.png`; `save("rooms/bar.png")` keeps the one of an earlier build (`port.drawn / "rooms/bar.png"`) |
 | `parity_project(directory)` | by `dev/parity.py` on its offline copy of the game |
 
 ### Runtime hooks

@@ -13,10 +13,16 @@ What is changed on the way:
   manifest says where that middle was, in metres.
 * Roblox always multiplies a mesh's colours in, and has no transform for texture coordinates.
   So the colours are written only for a surface whose material uses them
-  (vertex_color_use_as_albedo), and the material's uv1_scale and uv1_offset are worked into the
+  (vertex_color_use_as_albedo) and is not named in "meshes": {"data_colors": [...]} of
+  godotblox.json, wildcards for materials whose colours are numbers for a shader of the game; and the material's uv1_scale and uv1_offset are worked into the
   coordinates. A material that the game puts on instead at run time does not change the file.
 * A surface with more triangles than Roblox accepts in one mesh, or longer than a part can be,
   becomes several files. A triangle that is too long itself is cut.
+
+A surface that hangs on a skeleton becomes a mesh with bones (version 4 of the format), one for
+each bind of its skin that it uses, named by the number of the bind. Every bone rests unturned in the
+middle of the vertices it holds, so the file needs no skin and no skeleton: the manifest has the
+places where its bones rest, and what moves them is what the bind does to that place.
 
 A part cannot be turned inside out, so a model that the game shows mirrored (a scale with one or
 three negative numbers) needs a second file with its geometry mirrored along x around the
@@ -24,11 +30,12 @@ middle. "meshes": {"mirrored": [...]} of godotblox.json names those models, by f
 or single meshes of one ("street.blend.mesh1");
 the runtime warns about one that is missing there.
 
-Left out, and counted in the output: surfaces of lines or points, and those that hang on a
-skeleton or have blend shapes, whose vertices move.
+Left out, and counted in the output: surfaces of lines or points, and those that have blend
+shapes, whose vertices move.
 """
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import re
 import struct
@@ -45,12 +52,21 @@ STUDS_PER_METRE = 4.0
 TRIANGLES = 3 # Mesh.PRIMITIVE_TRIANGLES
 
 # The arrays of a surface (Mesh.ArrayType)
-VERTEX, NORMAL, COLOR, UV, BONES, INDEX = 0, 1, 3, 4, 10, 12
+VERTEX, NORMAL, COLOR, UV, BONES, WEIGHTS, INDEX = 0, 1, 3, 4, 10, 11, 12
 SLOTS = 13
 # How models_export.gd writes an array, by its kind: numpy type, numbers in an element
 KINDS = {1: ("<f4", 3), 2: ("<f4", 2), 3: ("<f4", 4), 4: ("<f4", 1), 5: ("<i4", 1), 6: ("u1", 1), 7: ("<f8", 1), 8: ("<f4", 4)}
 
 VERTEX_TYPE = np.dtype([("position", "<f4", 3), ("normal", "<f4", 3), ("uv", "<f4", 2), ("tangent", "u1", 4), ("color", "u1", 4)])
+
+# A mesh with bones: bones that hold a vertex, and bones that the triangles of a subset may use
+HOLDERS = 4
+SUBSET_BONES = 26
+NO_BONE = 0xFFFF
+FULL_WEIGHT = 255
+BONE_TYPE = np.dtype([("name", "<u4"), ("parent", "<u2"), ("lod_parent", "<u2"), ("reach", "<f4"), ("turn", "<f4", 9), ("position", "<f4", 3)])
+SUBSET_TYPE = np.dtype([("faces", "<u4"), ("face_count", "<u4"), ("vertices", "<u4"), ("vertex_count", "<u4"),
+	("bone_count", "<u4"), ("bones", "<u2", SUBSET_BONES)])
 
 A = None # the assets module (shared helpers), set in run()
 
@@ -94,7 +110,8 @@ def material_of(block: str) -> dict:
 	def vector(name: str, default):
 		found = re.search(rf"^{name} = Vector3\(([^)]*)\)", block, re.M)
 		return [float(n) for n in found[1].split(",")][:2] if found else default
-	return {"colors": re.search(r"^vertex_color_use_as_albedo = true", block, re.M) is not None,
+	name = re.search(r'^resource_name = "([^"]*)"', block, re.M)
+	return {"name": name[1] if name else "", "colors": re.search(r"^vertex_color_use_as_albedo = true", block, re.M) is not None,
 		"scale": vector("uv1_scale", [1.0, 1.0]), "offset": vector("uv1_offset", [0.0, 0.0])}
 
 
@@ -159,9 +176,71 @@ def density_of(corners: np.ndarray, uvs: np.ndarray) -> float:
 	return float(np.sqrt(np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]).sum() / area)) if area > 0 else 0.0
 
 
-def convert(arrays: dict[int, np.ndarray], material: dict, studs: float) -> list[tuple[bytes, np.ndarray, np.ndarray, float]]:
+def holders_of(arrays: dict[int, np.ndarray], vertices: int) -> tuple[np.ndarray, np.ndarray]:
+	"""The binds that hold each vertex and how much, as whole numbers that make FULL_WEIGHT together:
+	two tables of HOLDERS columns, the strongest first."""
+	binds, weights = arrays[BONES].reshape(vertices, -1), arrays[WEIGHTS].reshape(vertices, -1).astype(np.float64)
+	order = np.argsort(-weights, axis=1, kind="stable")[:, :HOLDERS]
+	binds, weights = np.take_along_axis(binds, order, axis=1), np.take_along_axis(weights, order, axis=1)
+	total = weights.sum(axis=1, keepdims=True)
+	weights = np.where(total > 0, weights / np.maximum(total, 1e-30), np.eye(1, HOLDERS)) * FULL_WEIGHT
+	parts = np.floor(weights).astype(np.int64)
+	parts[:, 0] += FULL_WEIGHT - parts.sum(axis=1)
+	return np.where(parts > 0, binds, -1), parts
+
+
+def with_bones(vertices: np.ndarray, faces: np.ndarray, binds: np.ndarray, parts: np.ndarray) -> tuple[bytes, list[tuple[int, np.ndarray]]]:
+	"""A mesh file whose vertices the binds hold (holders_of), and its bones: (bind, where it rests)."""
+	names = np.unique(binds[binds >= 0])
+	bones, rests = np.zeros(len(names), BONE_TYPE), []
+	text = b""
+	for i, bind in enumerate(names):
+		share = np.where(binds == bind, parts, 0).sum(axis=1)
+		held = vertices["position"][share > 0].astype(np.float64)
+		rest = np.average(held, axis=0, weights=share[share > 0])
+		bones[i] = (len(text), NO_BONE, NO_BONE, np.linalg.norm(held - rest, axis=1).max(), np.eye(3).ravel(), rest)
+		text += b"%d\0" % bind
+		rests.append((int(bind), rest))
+
+	# the triangles in subsets of no more than SUBSET_BONES bones
+	used = [frozenset(b for b in binds[face].ravel() if b >= 0) for face in faces]
+	groups: list[tuple[set, list[int]]] = []
+	for i, need in enumerate(used):
+		for bones_of, rows in groups:
+			if len(bones_of | need) <= SUBSET_BONES:
+				break
+		else:
+			bones_of, rows = set(), []
+			groups.append((bones_of, rows))
+		bones_of |= need
+		rows.append(i)
+	subsets = np.zeros(len(groups), SUBSET_TYPE)
+	out_vertices, out_skin, out_faces = [], [], []
+	first_vertex, first_face = 0, 0
+	for i, (bones_of, rows) in enumerate(groups):
+		table = np.array(sorted(bones_of))
+		own, local = np.unique(faces[rows], return_inverse=True)
+		skin = np.zeros((len(own), HOLDERS * 2), "u1")
+		skin[:, :HOLDERS] = np.where(binds[own] >= 0, np.searchsorted(table, np.maximum(binds[own], 0)), 0)
+		skin[:, HOLDERS:] = parts[own]
+		listed = np.full(SUBSET_BONES, NO_BONE)
+		listed[:len(table)] = np.searchsorted(names, table)
+		subsets[i] = (first_face, len(rows), first_vertex, len(own), len(table), listed)
+		out_vertices.append(vertices[own])
+		out_skin.append(skin)
+		out_faces.append(local.reshape(-1, 3).astype("<u4") + first_vertex)
+		first_vertex += len(own)
+		first_face += len(rows)
+	content = (b"version 4.00\n" + struct.pack("<HHIIHHIHBB", 24, 0, first_vertex, first_face, 2, len(bones), len(text), len(subsets), 1, 0)
+		+ b"".join(v.tobytes() for v in out_vertices) + b"".join(s.tobytes() for s in out_skin)
+		+ b"".join(f.astype("<u4").tobytes() for f in out_faces) + struct.pack("<II", 0, first_face)
+		+ bones.tobytes() + text + subsets.tobytes())
+	return content, rests
+
+
+def convert(arrays: dict[int, np.ndarray], material: dict, studs: float) -> list[tuple[bytes, np.ndarray, np.ndarray, float, list]]:
 	"""A surface as mesh files: (content, the middle of its box and the box's size, in metres,
-	density_of its triangles)."""
+	density_of its triangles, its bones: (bind, where it rests in metres))."""
 	positions = arrays[VERTEX].astype(np.float64)
 	if positions.shape[1] == 2: # (Mesh.ARRAY_FLAG_USE_2D_VERTICES)
 		positions = np.pad(positions, ((0, 0), (0, 1)))
@@ -188,7 +267,10 @@ def convert(arrays: dict[int, np.ndarray], material: dict, studs: float) -> list
 
 	# a triangle too long for a part is halved across its longest side until it is not
 	limit = MAX_STUDS / studs
-	while True:
+	skinned = BONES in arrays and WEIGHTS in arrays
+	if skinned:
+		binds, parts = holders_of(arrays, len(positions))
+	while not skinned:
 		corners = table[triangles][:, :, :3]
 		long = np.ptp(corners, axis=1).max(axis=1) > limit / 2
 		if not long.any():
@@ -213,9 +295,14 @@ def convert(arrays: dict[int, np.ndarray], material: dict, studs: float) -> list
 		vertices["uv"] = held[:, 6:8]
 		vertices["color"] = np.clip(np.round(held[:, 8:]), 0, 255)
 		faces = local.reshape(-1, 3)[:, [0, 2, 1]].astype("<u4")
-		content = (b"version 2.00\n" + struct.pack("<HBBII", 12, VERTEX_TYPE.itemsize, 12, len(vertices), len(faces))
-			+ vertices.tobytes() + faces.tobytes())
-		out.append((content, middle, high - low, density_of(table[triangles[piece]][:, :, :3], table[triangles[piece]][:, :, 6:8])))
+		bones = []
+		if skinned:
+			content, rests = with_bones(vertices, faces, binds[used], parts[used])
+			bones = [(bind, rest / studs + middle) for bind, rest in rests]
+		else:
+			content = (b"version 2.00\n" + struct.pack("<HBBII", 12, VERTEX_TYPE.itemsize, 12, len(vertices), len(faces))
+				+ vertices.tobytes() + faces.tobytes())
+		out.append((content, middle, high - low, density_of(table[triangles[piece]][:, :, :3], table[triangles[piece]][:, :, 6:8]), bones))
 	return out
 
 
@@ -245,9 +332,11 @@ def run(args, assets) -> int:
 	folder = A.GEN / "_meshes"
 	copier = A.DevCopier(args, "meshes")
 	table: dict[str, list] = {}
+	bones: dict[str, list] = {} # file -> four numbers for each of its bones
 	written: dict[str, int] = {}
 	inverted = project._prefixes((port.config.get("meshes") or {}).get("mirrored"), "meshes.mirrored")
-	skipped = {"moving": 0, "lines": 0, "empty": 0}
+	data_colors = (port.config.get("meshes") or {}).get("data_colors") or []
+	skipped = {"shapes": 0, "lines": 0, "empty": 0}
 	errors = []
 
 	def read_resource(rel: str):
@@ -278,13 +367,18 @@ def run(args, assets) -> int:
 				if surface["primitive"] != TRIANGLES or VERTEX not in arrays:
 					skipped["lines"] += 1
 					continue
-				if shapes or BONES in arrays:
-					skipped["moving"] += 1
+				if shapes:
+					skipped["shapes"] += 1
 					continue
+				material = surface["material"]
+				if any(fnmatch.fnmatchcase(material["name"], pattern) for pattern in data_colors):
+					material = {**material, "colors": False}
 				files = []
-				for content, middle, size, density in convert(arrays, surface["material"], studs):
+				for content, middle, size, density, rests in convert(arrays, material, studs):
 					entry = [write(content), *(round(float(v), 6) for v in (*middle, *size, density))]
-					if any(project._matches(rel, inverted) for rel in (data, re.sub(r"\.mesh\d+$", "", data))):
+					if rests:
+						bones[entry[0]] = [v for bind, rest in rests for v in (bind, *(round(float(x), 6) for x in rest))]
+					elif any(project._matches(rel, inverted) for rel in (data, re.sub(r"\.mesh\d+$", "", data))):
 						entry.append(write(mirrored(content)))
 					files.append(entry)
 				if files:
@@ -295,7 +389,7 @@ def run(args, assets) -> int:
 	stale = [p for p in folder.glob("*.mesh") if p.stem not in written] if folder.is_dir() else []
 	for path in stale:
 		path.unlink()
-	A.write_if_changed(A.GEN / "meshes.json", A.dump_json({"studs_per_metre": studs, "meshes": table}))
+	A.write_if_changed(A.GEN / "meshes.json", A.dump_json({"studs_per_metre": studs, "meshes": table, "bones": bones}))
 	lines = [A.HEADER % "meshes",
 		"-- [model mesh#surface] = its files: {file, middle x, y, z, size x, y, z (metres),\n"
 		"-- texture coordinates per metre, mirrored file}\n",
@@ -303,12 +397,15 @@ def run(args, assets) -> int:
 	for key in sorted(table):
 		files = ", ".join('{"%s", %s}' % (f[0], ", ".join(number(v) if isinstance(v, float) else '"%s"' % v for v in f[1:])) for f in table[key])
 		lines.append(f"\t\t[{A.lua_str(key)}] = {{{files}}},\n")
+	lines.append("\t},\n\t-- [file] = for each of its bones the bind that moves it and where it rests, x, y, z (metres)\n\tbones = {\n")
+	for name in sorted(bones):
+		lines.append(f'\t\t["{name}"] = {{{", ".join(number(v) for v in bones[name])}}},\n')
 	lines.append("\t},\n}\n")
 	A.write_if_changed(A.GEN / "meshes.luau", "".join(lines))
 	if getattr(args, "prune", False):
 		print(f"  pruned {copier.prune('_meshes', ('.mesh',))} stale dev copies")
-	print(f"  {len(table)} surfaces in {len(written)} files, {sum(written.values()) / 1e6:.1f} MB; {len(stale)} stale files removed")
-	print(f"  left out: {skipped['moving']} on a skeleton or with blend shapes, {skipped['lines']} of lines or points, {skipped['empty']} empty")
+	print(f"  {len(table)} surfaces in {len(written)} files ({len(bones)} with bones), {sum(written.values()) / 1e6:.1f} MB; {len(stale)} stale files removed")
+	print(f"  left out: {skipped['shapes']} with blend shapes, {skipped['lines']} of lines or points, {skipped['empty']} empty")
 	for message in errors:
 		print("  ! " + message)
 	copier.report()

@@ -51,6 +51,12 @@ local function template(folder: string, class: string, name: string)
 	item.Parent = held
 end
 template("Meshes", "MeshPart", "crate")
+template("Meshes", "MeshPart", "arm")
+for _, bind in { "0", "3" } do
+	local bone = Instance.new("Bone")
+	bone.Name = bind
+	bone.Parent = place.Meshes.arm
+end
 template("Surfaces", "SurfaceAppearance", "bricks.png")
 template("Surfaces", "SurfaceAppearance", "_surfaces/half.png")
 template("Surfaces", "SurfaceAppearance", "_surfaces/quarter.png")
@@ -92,6 +98,37 @@ local services = {
 			function mesh:Destroy()
 				self.gone = true
 			end
+			return mesh
+		end,
+		-- two triangles: one held by bone 71 ("0"), one mostly by bone 72 ("3")
+		CreateEditableMeshAsync = function()
+			local mesh = { faces = { [1] = { 11, 12, 13 }, [2] = { 13, 14, 15 } } }
+			made.trimmed = mesh
+			function mesh:GetBones()
+				return { 71, 72 }
+			end
+			function mesh:GetBoneName(id)
+				return ({ [71] = "0", [72] = "3" })[id]
+			end
+			function mesh:GetVertices()
+				return { 11, 12, 13, 14, 15 }
+			end
+			function mesh:GetVertexBones(vertex)
+				return if vertex < 13 then { 71 } else { 71, 72 }
+			end
+			function mesh:GetVertexBoneWeights(vertex)
+				return if vertex < 13 then { 1 } else { 0.25, 0.75 }
+			end
+			function mesh:GetFaces()
+				return { 1, 2 }
+			end
+			function mesh:GetFaceVertices(face)
+				return self.faces[face]
+			end
+			function mesh:RemoveFace(face)
+				self.faces[face] = nil
+			end
+			function mesh:RemoveUnused() end
 			return mesh
 		end,
 		CreateMeshPartAsync = function(_self, _content, options)
@@ -145,6 +182,8 @@ local environment = {
 	end },
 	CFrame = { fromMatrix = function(p, x, y, z)
 		return CFrame.fromMatrix(asVector3(p), asVector3(x), asVector3(y), asVector3(z))
+	end, new = function(p)
+		return CFrame.new(asVector3(p))
 	end },
 	Vector3 = Vector3, Vector2 = roblox.Vector2, UDim2 = roblox.UDim2, Color3 = roblox.Color3, Enum = Enum,
 	Content = { fromObject = function(object)
@@ -311,6 +350,31 @@ do
 	T.eq(#parts(), 0)
 	T.ok(made.meshes[1].gone, "the mesh goes with the last that shows it")
 	clean()
+end
+
+T.section("bones")
+do
+	local arm = driver.part(driver.file("arm"), driver.stage({}, true))
+	local rests = { V(0, 1, 0), V(0, 3, 0) }
+	local turned = driver.frame(V(2, 3, 0), V(0, 1, 0), V(-1, 0, 0), V(0, 0, 1))
+	driver.pose(arm, rests, { driver.frame(V(0, 1, 0), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)), turned }, 2)
+	local still, moved = arm:FindFirstChild("0"), arm:FindFirstChild("3")
+	T.ok(near(still.CFrame.Position, V(0, 1, 0)) and near(still.Transform.Position, V(0, 0, 0)), "at rest")
+	T.ok(near(moved.CFrame.Position, V(0, 3, 0)), "its rest place")
+	local whole = moved.CFrame * moved.Transform
+	T.ok(near(whole.Position, V(2, 3, 0)) and near(whole.UpVector, V(-1, 0, 0)), "where it was put")
+	local ready = Stage.sourceReady
+	local told = nil
+	Stage.sourceReady = function(source)
+		told = source
+	end
+	local source = driver.without("arm", { [2] = true })
+	T.eq(source.ready, false)
+	task.wait(0.05)
+	Stage.sourceReady = ready
+	T.ok(told == source and source.ready == true, "made in the background")
+	T.ok(made.trimmed.faces[1] ~= nil and made.trimmed.faces[2] == nil, "the triangle that the bone holds is gone")
+	T.eq(#source.template:GetChildren(), 2, "it has the same bones")
 end
 
 T.section("lights and camera")

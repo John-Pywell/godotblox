@@ -67,8 +67,10 @@ Roblox's own mesh format, `_meshes/<hash>.mesh`, and `meshes.json` and `meshes.l
 files a surface has and where they go: `["<model>.mesh<N>#<surface>"] = {{file, middle x, y, z,
 size x, y, z, density, mirrored file}, ...}` in metres (density: texture coordinates per metre). The head of the tool lists what it changes on the way: units
 (`studs_per_metre` of `godotblox.json`, 4 unless set), winding, colours, the texture transform of
-the material, and the splitting of surfaces that are too big for one part. Surfaces on a
-skeleton are left out so far. Models that the game shows mirrored (a negative scale) have to be
+the material, and the splitting of surfaces that are too big for one part. A surface on
+a skeleton becomes a file with bones; `bones` of the manifest has, for each file, the binds that
+move them and where they rest. Materials whose vertex colours are numbers for a shader of the game
+are named in `{"meshes": {"data_colors": ["window_*"]}}`. Models that the game shows mirrored (a negative scale) have to be
 named in `{"meshes": {"mirrored": ["models/lamp.blend"]}}`; a mirrored file is added to the
 entries of their surfaces.
 
@@ -77,7 +79,7 @@ entries of their surfaces.
 `tools/assets_surfaces.py` finds the pictures that are on models and other things in the 3D world and
 writes each in several sizes, `_surfaces/<hash>.png`; `surfaces.json` and `surfaces.luau` list
 them. The place gets a SurfaceAppearance for each file. Name what only a script puts on
-something in `{"surfaces": {"also": ["art/posters/"]}}`; any other picture is loaded when it is
+something, or what the hook `draw_pictures` draws for one, in `{"surfaces": {"also": ["art/posters/"]}}`; any other picture is loaded when it is
 first seen, in its own size.
 
 ## Published builds

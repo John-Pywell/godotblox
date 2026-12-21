@@ -362,6 +362,11 @@ is one that keeps what it is told, for tests and for counting what a level needs
   and the place holds a MeshPart of each, which the driver copies. A shape that scripts or resources
   make (a BoxMesh, an ArrayMesh, the glyphs of a Label3D) becomes an EditableMesh, shared by the
   nodes with the same mesh.
+* **Skeletons.** A surface on a skeleton is a mesh file with bones, one for each bind of the skin.
+  After each update of a skeleton the stage works out where the binds take the bones, and the
+  driver poses the Bone instances of the part. A bone has no scale: what a scaled bone holds is
+  carried to its place in its own size, and what one holds that is scaled to nothing (how games
+  hide the head of a first-person body) is cut out of a copy of the mesh.
 * **Looks.** What a material looks like is put in the few terms such a platform has: a picture, a
   tint, a glow, how alpha is used (`render3d/Looks.luau`). A shader is a program that nothing can be
   read off, so the game says what it looks like (`Hooks.looks`). A look also has the size that a
@@ -481,7 +486,7 @@ vehicles  vehicle_set(body, vehicle?)  vehicle_update(body, dt)
 ## Known limits
 
 * The 3D world on Roblox has only been checked against Lune's instances, not in Studio. Not drawn:
-  skinned meshes (the nodes hold their poses), particles, decals, skies, reflections, and the
+  the size of scaled bones, particles, decals, skies, reflections, and the
   picture of a SubViewport on a model. 3D navigation is a stub. What the 3D classes tell a back end
   is listed at the top of `scene/Node3D.luau`, `scene/MeshInstance3D.luau`,
   `scene/Skeleton3D.luau`, `scene/graphics/Materials.luau` and `scene/Label3D.luau`.

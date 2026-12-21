@@ -10,6 +10,8 @@
                   library writes no JPEG)
     tower.gltf    three nodes that share two meshes: one mesh has two surfaces (one textured, one
                   with a colour for each vertex), one node is moved, turned and scaled
+    vine.gltf     a ribbon on a skeleton of 32 joints in a chain, each vertex held by one or three;
+                  its material's colours are numbers for a shader (data_colors)
 
 The files are the same on every run. After changing them, import and record again:
 `python tests/make_refs.py models`.
@@ -148,6 +150,43 @@ def tower() -> str:
     return json.dumps(document, indent="\t") + "\n"
 
 
+def vine(joints: int = 32, length: float = 0.25) -> str:
+    buffer = Buffer()
+    positions, normals, held, weights, indices = [], [], [], [], []
+    for i in range(joints + 1):
+        at = min(i, joints - 1)
+        for side in (-1, 1):
+            positions.append((side * 0.2, i * length, 0.05 * side * (i % 3)))
+            normals.append((0, 0, 1))
+            held.append((at, max(at - 1, 0), min(at + 1, joints - 1), 0))
+            weights.append((0.5, 0.25, 0.25, 0) if 0 < at < joints - 1 else (1, 0, 0, 0))
+        if i:
+            a = 2 * i - 2
+            indices += [a, a + 1, a + 3, a, a + 3, a + 2]
+    # (the inverse of where each joint rests, column by column)
+    inverse = [(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -i * length, 0, 1) for i in range(joints)]
+    primitive = {"attributes": {
+        "POSITION": buffer.add(positions, "VEC3", FLOAT, "f", ARRAY_BUFFER, True),
+        "NORMAL": buffer.add(normals, "VEC3", FLOAT, "f", ARRAY_BUFFER),
+        "JOINTS_0": buffer.add(held, "VEC4", USHORT, "H", ARRAY_BUFFER),
+        "WEIGHTS_0": buffer.add(weights, "VEC4", FLOAT, "f", ARRAY_BUFFER),
+        "COLOR_0": buffer.add([(0.25, 0.5, 0, 1)] * len(positions), "VEC4", FLOAT, "f", ARRAY_BUFFER)},
+        "indices": buffer.add(indices, "SCALAR", USHORT, "H", ELEMENT_BUFFER), "mode": 4, "material": 0}
+    matrices = buffer.add(inverse, "MAT4", FLOAT, "f")
+    nodes = [{"name": "Vine", "children": [1, 2]}, {"name": "Ribbon", "mesh": 0, "skin": 0}]
+    for i in range(joints):
+        nodes.append({"name": f"Joint{i}", "translation": [0, length if i else 0, 0], **({"children": [i + 3]} if i + 1 < joints else {})})
+    return json.dumps({
+        "asset": {"version": "2.0", "generator": "tests/models/make_models.py"}, "scene": 0,
+        "scenes": [{"name": "Scene", "nodes": [0]}], "nodes": nodes,
+        "meshes": [{"name": "Ribbon", "primitives": [primitive]}],
+        "materials": [{"name": "sway_leaf"}],
+        "skins": [{"joints": list(range(2, joints + 2)), "inverseBindMatrices": matrices}],
+        "buffers": [{"byteLength": len(buffer.data),
+                     "uri": "data:application/octet-stream;base64," + base64.b64encode(buffer.data).decode("ascii")}],
+        "bufferViews": buffer.views, "accessors": buffer.accessors}, indent="\t") + "\n"
+
+
 def hush(frames: int = 12, delay: int = 576, padding: int = 700) -> bytes:
     """A silent mono MP3 at 32 kbit/s and 44100 Hz: an ID3 tag, a frame with an encoder's tag that says how many
     samples it added at both ends, and `frames` of 1152 samples."""
@@ -168,7 +207,8 @@ def main() -> None:
     (PROJECT / "crate.obj").write_text(obj, encoding="utf-8", newline="\n")
     (PROJECT / "crate.mtl").write_text(mtl, encoding="utf-8", newline="\n")
     (PROJECT / "tower.gltf").write_text(tower(), encoding="utf-8", newline="\n")
-    print("wrote checker.png, crate.obj, crate.mtl, tower.gltf in", PROJECT)
+    (PROJECT / "vine.gltf").write_text(vine(), encoding="utf-8", newline="\n")
+    print("wrote checker.png, crate.obj, crate.mtl, tower.gltf, vine.gltf in", PROJECT)
 
 
 if __name__ == "__main__":

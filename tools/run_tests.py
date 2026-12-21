@@ -43,10 +43,12 @@ SCRIPTED = {
 	Path("tests") / "physics3d": BUILD,
 	Path("tests") / "models": BUILD,
 }
-# Steps that read what those above wrote.
-AFTERWARDS = {
+# Steps that read what those above wrote, one round after the other.
+AFTERWARDS = ({
 	Path("tests") / "models": (("assets.py", "images", "--no-copy"), ("assets.py", "meshes", "--no-copy"), ("assets.py", "audio", "--no-copy")),
-}
+}, {
+	Path("tests") / "models": (("assets.py", "surfaces", "--no-copy"),),
+})
 
 
 def run(lune: Path, root: Path, test: Path, timeout: int, jit: bool):
@@ -113,9 +115,8 @@ def main(argv=None) -> int:
 		# The build steps of the scripted folders share the pool with the tests that need none.
 		builds = [(f, step, pool.submit(build, root / f, step)) for f in folders for step in SCRIPTED[f]]
 		runs = {t: pool.submit(run, lune, root, t, args.timeout, args.jit) for t in tests if t not in scripted}
-		for steps in builds, None:
-			if steps is None:
-				steps = [(f, step, pool.submit(build, root / f, step)) for f in folders for step in AFTERWARDS.get(f, ())]
+		for made in None, *AFTERWARDS:
+			steps = builds if made is None else [(f, step, pool.submit(build, root / f, step)) for f in folders for step in made.get(f, ())]
 			for folder, step, future in steps:
 				error = future.result()
 				if error is not None:
