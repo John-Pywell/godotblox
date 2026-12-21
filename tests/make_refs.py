@@ -125,7 +125,7 @@ def suite_resources3d(exe: Path, only: str = "") -> None:
 	for script in files:
 		if script.suffix == ".gd" and script.stem not in helpers and not script.stem.startswith("part_") and only in script.stem:
 			write(TESTS / "resources3d" / "ref" / f"{script.stem}_ref.json",
-				record(exe, "resources3d", files, "record.gd", [script.stem], flags=["--fixed-fps", "60"]) + "\n")
+				record(exe, "resources3d", files, "record.gd", [script.stem], flags=["--fixed-fps", "60", "--quit-after", "2000"]) + "\n")
 
 
 def suite_math(exe: Path) -> None:

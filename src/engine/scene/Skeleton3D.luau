@@ -6,8 +6,8 @@
 --
 -- Bones are parallel 1-based lists; a transform is four vectors (three columns and an origin),
 -- so that posing and composing a skeleton makes no garbage:
---   _pp _pr _ps                     the pose: position, rotation (a Quaternion), scale
---   _lx _ly _lz, _lstale            the pose's basis, and whether it is older than _pr and _ps
+--   _pp _pr _pw _ps                 the pose: position, rotation (a vector and w), scale
+--   _lx _ly _lz, _lstale            the pose's basis, and whether it is older than the last three
 --   _gcx _gcy _gcz _gco, _gstale    the global pose, and whether it is stale (by place in `_order`)
 --   _order _place _span             bones with every parent right before its descendants; a
 --                                   bone's place in that order, and how many places its branch
@@ -120,7 +120,7 @@ Skeleton3D._updater = false -- the callable of the deferred update
 Skeleton3D._joined = false
 
 -- What an update puts back.
-local POSE_LISTS = { "_pp", "_pr", "_ps", "_lx", "_ly", "_lz", "_lstale", "_gcx", "_gcy", "_gcz", "_gco", "_gstale" }
+local POSE_LISTS = { "_pp", "_pr", "_pw", "_ps", "_lx", "_ly", "_lz", "_lstale", "_gcx", "_gcy", "_gcz", "_gco", "_gstale" }
 -- All lists with an entry for each bone.
 local LISTS = { "_names", "_up", "_enabled", "_rest", "_grest", "_order", "_place", "_span", table.unpack(POSE_LISTS) }
 
@@ -211,8 +211,8 @@ local function allStale(self)
 end
 
 local function updateLocal(self, b: number)
-	local q, s = self._pr[b], self._ps[b]
-	local qx, qy, qz, qw = q.x, q.y, q.z, q.w
+	local q, qw, s = self._pr[b], self._pw[b], self._ps[b]
+	local qx, qy, qz = q.x, q.y, q.z
 	local k = 2 / (qx * qx + qy * qy + qz * qz + qw * qw)
 	local xs, ys, zs = qx * k, qy * k, qz * k
 	local wx, wy, wz = qw * xs, qw * ys, qw * zs
@@ -395,13 +395,25 @@ local function restore(self)
 	end
 end
 
-local function setPose(self, b: number, position, rotation, scale)
+-- The rotation is x, y and z as a vector, and w.
+local function setPose(self, b: number, position, rotation, w: number, scale)
 	save(self)
-	self._pp[b], self._pr[b], self._ps[b] = position, rotation, scale
+	self._pp[b], self._pr[b], self._pw[b], self._ps[b] = position, rotation, w, scale
 	self._lstale[b] = true
 	if self._tree then
 		makeDirty(self)
 		branchStale(self, b)
+	end
+end
+
+-- Sets what is given of the pose of bone `b` (from 1): nil for what stays as it is.
+function Skeleton3D._pose_bone(self, b: number, position, rotation, w: number, scale)
+	local positions = self._pp
+	if positions[b] then
+		if not rotation then
+			rotation, w = self._pr[b], self._pw[b]
+		end
+		setPose(self, b, position or positions[b], rotation, w, scale or self._ps[b])
 	end
 end
 
@@ -413,7 +425,8 @@ local function poseOf(self, b: number)
 end
 
 local function setPoseTransform(self, b: number, t)
-	setPose(self, b, t.origin, Basis.get_rotation_quaternion(t.basis), Basis.get_scale(t.basis))
+	local q = Basis.get_rotation_quaternion(t.basis)
+	setPose(self, b, t.origin, vcreate(q.x, q.y, q.z), q.w, Basis.get_scale(t.basis))
 end
 
 -- A modifier with less than its full influence goes only that part of the way.
@@ -604,7 +617,7 @@ function Skeleton3D.add_bone(self, name: string): number
 	self._up[b] = 0
 	self._enabled[b] = true
 	self._rest[b], self._grest[b] = IDENTITY, IDENTITY
-	self._pp[b], self._pr[b], self._ps[b] = ZERO, NO_TURN, ONE
+	self._pp[b], self._pr[b], self._pw[b], self._ps[b] = ZERO, ZERO, 1, ONE
 	self._lx[b], self._ly[b], self._lz[b], self._lstale[b] = RIGHT, UP, BACK, false
 	self._gcx[b], self._gcy[b], self._gcz[b], self._gco[b] = RIGHT, UP, BACK, ZERO
 	self._order_dirty = true
@@ -901,7 +914,7 @@ end
 function Skeleton3D.set_bone_pose_position(self, bone: number, position)
 	if not badBone(self, bone) then
 		local b = bone + 1
-		setPose(self, b, position, self._pr[b], self._ps[b])
+		setPose(self, b, position, self._pr[b], self._pw[b], self._ps[b])
 	end
 end
 
@@ -909,13 +922,14 @@ function Skeleton3D.get_bone_pose_rotation(self, bone: number)
 	if badBone(self, bone) then
 		return NO_TURN
 	end
-	return self._pr[bone + 1]
+	local q = self._pr[bone + 1]
+	return Quaternion.new(q.x, q.y, q.z, self._pw[bone + 1])
 end
 
 function Skeleton3D.set_bone_pose_rotation(self, bone: number, rotation)
 	if not badBone(self, bone) then
 		local b = bone + 1
-		setPose(self, b, self._pp[b], rotation, self._ps[b])
+		setPose(self, b, self._pp[b], vcreate(rotation.x, rotation.y, rotation.z), rotation.w, self._ps[b])
 	end
 end
 
@@ -929,7 +943,7 @@ end
 function Skeleton3D.set_bone_pose_scale(self, bone: number, scale)
 	if not badBone(self, bone) then
 		local b = bone + 1
-		setPose(self, b, self._pp[b], self._pr[b], scale)
+		setPose(self, b, self._pp[b], self._pr[b], self._pw[b], scale)
 	end
 end
 
