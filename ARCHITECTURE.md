@@ -397,6 +397,9 @@ is one that keeps what it is told, for tests and for counting what a level needs
   files, as Godot's sky materials do (`tools/assets_skies.py`), and an environment finds its own by its
   settings (`render3d/Skies.luau`, `src/roblox/Sky.luau`). Their average colour is the light that
   comes from the sky. A game draws the pictures of a sky shader itself (`Hooks.surroundings`).
+* **Ranges.** `visibility_range_*` hides and fades nodes by their distance to the camera as Godot does
+  (`render3d/Ranges.luau`); `visibility_parent` has no effect. A world in which nothing happens costs
+  next to nothing: `tests/render3d/ranges_test.luau` measures 4000 still nodes.
 * **Views.** The world of the root viewport is behind the interface. A SubViewport with a world of
   its own is a ViewportFrame, shown where the interface draws its texture. The picture of a
   viewport whose camera looks into the main world is the main world: nothing is drawn for it.

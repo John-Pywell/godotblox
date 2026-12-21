@@ -10,7 +10,7 @@
 --
 -- A MeshInstance3D is a part for each surface, a MultiMeshInstance3D one for each surface of
 -- each visible instance, a Label3D its mesh of glyphs. Particles.luau has the emitters, Decals.luau the
--- decals and Panels.luau the pictures of SubViewports. A node that isn't seen (hidden, or on no layer that the
+-- decals, Panels.luau the pictures of SubViewports and Ranges.luau what is seen only from near or far. A node that isn't seen (hidden, or on no layer that the
 -- camera of its world draws) has no parts until it is seen for the first time.
 --
 -- A surface that hangs on a skeleton is a part with bones. A bone of a mesh file rests unturned at
@@ -91,6 +91,7 @@ local Looks = require("./Looks")
 local Particles = require("./Particles")
 local Decals = require("./Decals")
 local Panels = require("./Panels")
+local Ranges = require("./Ranges")
 
 local Node3D = Node3DModule.Node3D
 local Camera3D = Node3DModule.Camera3D
@@ -139,7 +140,9 @@ local states = {} -- node -> its state
 local queue, queued = {}, 0 -- states with work to do
 local facing = {} -- states of nodes that turn to the camera
 local withMaterial = setmetatable({}, { __mode = "k" }) -- material -> { [state] = true }
-local worlds = {} -- World3D -> { container, main, mask, camera }
+-- World3D -> { container, main, mask, camera, eye (where the camera is), turn (its basis), looked (whether one of
+-- them is another than in the last frame) }
+local worlds = {}
 local builtFor = setmetatable({}, { __mode = "k" }) -- surface or arrays -> { [variant] = source }
 local suns = {} -- states of DirectionalLight3Ds
 local waiting = {} -- source that is not ready -> { [state] = true }
@@ -711,7 +714,7 @@ local function paint(state)
 		return
 	end
 	local basis = Node3D.get_global_transform(node).basis
-	local solid = 1 - node.transparency
+	local solid = (1 - node.transparency) * state.fade
 	local shadow = node.cast_shadow ~= SHADOWS_OFF
 	local turns = false
 	local looks = {}
@@ -810,7 +813,7 @@ local function place(state)
 	local eye = nil
 	if facing[state] then
 		local camera = state.world.camera
-		eye = camera and Camera3D.get_camera_transform(camera).basis
+		eye = camera and state.world.turn
 	end
 	local transforms = nil
 	if state.kind == "multimesh" then
@@ -868,7 +871,7 @@ end
 
 local function seen(state): boolean
 	local node = state.node
-	return node:is_visible_in_tree() and band(node.layers, state.world.mask) ~= 0 and node.cast_shadow ~= SHADOWS_ONLY
+	return not state.outside and node:is_visible_in_tree() and band(node.layers, state.world.mask) ~= 0 and node.cast_shadow ~= SHADOWS_ONLY
 end
 
 local function hide(state)
@@ -968,8 +971,9 @@ local function entered(node)
 	if held == nil then
 		return
 	end
-	local state = { node = node, kind = kind, world = held, work = 0, late = ALL, pieces = {}, materials = {}, shown = false }
+	local state = { node = node, kind = kind, world = held, work = 0, late = ALL, pieces = {}, materials = {}, shown = false, fade = 1 }
 	states[node] = state
+	Ranges.heard(state)
 	if node._light == "sun" then
 		suns[state] = true
 	end
@@ -984,6 +988,7 @@ local function exited(node)
 	states[node] = nil
 	suns[state] = nil
 	facing[state] = nil
+	Ranges.gone(state)
 	if state.light then
 		driver.freeLight(state.light)
 		Stage.stats.lights -= 1
@@ -1016,6 +1021,9 @@ local function changed(node, what: string)
 		if state.kind == "light" then
 			ask(state, LOOK)
 			return
+		end
+		if what == "look" then
+			Ranges.heard(state)
 		end
 		local work = if state.kind == "particles" and Particles.heard(state, what) then PLACE else WORK[what]
 		if work then
@@ -1130,6 +1138,11 @@ local function watch(tree)
 	end
 	for _, held in worlds do
 		local camera = held.camera
+		local t = camera and Camera3D.get_camera_transform(camera)
+		local eye, turn = t and t.origin, t and t.basis
+		local last = held.turn
+		held.looked = eye ~= held.eye or (turn ~= last and not (turn and last and turn.x == last.x and turn.y == last.y and turn.z == last.z))
+		held.eye, held.turn = eye, turn
 		local mask = if camera then camera.cull_mask else held.mask
 		if mask ~= held.mask then
 			held.mask = mask
@@ -1142,6 +1155,15 @@ local function watch(tree)
 	end
 end
 
+-- A node came into its range or left it, or only fades.
+local function ranged(state, faded: boolean)
+	if not faded then
+		ask(state, SHOW)
+	elseif state.kind ~= "particles" then
+		ask(state, LOOK)
+	end
+end
+
 -- Viewports besides the root that have a camera (kept by the hook of `current`).
 Stage.viewports = setmetatable({}, { __mode = "k" })
 
@@ -1151,6 +1173,7 @@ function Stage.frame(tree, delta: number?)
 		return
 	end
 	watch(tree)
+	Ranges.frame(ranged)
 	moved = 0
 	-- (a source that is ready at once asks for more work while the queue runs)
 	local i = 1
@@ -1164,7 +1187,7 @@ function Stage.frame(tree, delta: number?)
 	Particles.frame(delta or tree._processDelta or 0)
 	Decals.frame()
 	for state in facing do
-		if state.shown then
+		if state.shown and state.world.looked then
 			place(state)
 		end
 	end
@@ -1217,6 +1240,7 @@ function Stage.install(use)
 	Particles.setup(given)
 	Decals.setup(given)
 	Panels.reset()
+	Ranges.reset()
 	world.entered, world.exited, world.moved = entered, exited, onMoved
 	world.changed = function(node, what)
 		if what == "camera" then
