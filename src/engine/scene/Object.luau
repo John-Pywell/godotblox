@@ -10,6 +10,7 @@ local Dictionary = require("../core/Dictionary")
 
 local Callable = Signal.Callable
 local setp, getp = Variant.setp, Variant.getp
+local safeCall = Signal.safeCall
 
 ---------------------------------------------------------------------------------------------
 -- Object
@@ -288,10 +289,18 @@ function Object.is_blocking_signals(self): boolean
 	return self._block_signals == true
 end
 
-function Object.notification(self, what: number, _reversed: boolean?)
-	local n = self._notification
-	if n then
-		n(self, what)
+-- The engine's part of a notification (`_on_note` of the classes that have one), then the
+-- script's; the other way round when reversed.
+function Object.notification(self, what: number, reversed: boolean?)
+	local native, n = self._on_note, self._notification
+	if reversed and n then
+		safeCall(n, self, what)
+	end
+	if native then
+		native(self, what)
+	end
+	if n and not reversed then
+		safeCall(n, self, what)
 	end
 end
 

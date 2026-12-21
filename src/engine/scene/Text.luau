@@ -6,6 +6,7 @@ local Types = require("../core/Types")
 local Color = Types.Color
 local Loader = require("./ResourceLoader")
 local Control = require("./Control").Control
+local Themes = require("./Theme")
 local Faces = require("./text/Faces")
 local Rich = Class.native("RichTextLabel",Control)
 local white = Color.new(1,1,1,1)
@@ -110,6 +111,14 @@ local function runs(self)
 	end
 	return table.concat(result),colors,alignment,images
 end
+Themes.bind(Rich,{
+	default_color="color",font_shadow_color="color",font_outline_color="color",outline_size="constant",
+	shadow_offset_x="constant",shadow_offset_y="constant",shadow_outline_size="constant",
+})
+function Rich._on_note(self,what)
+	Control._on_note(self,what)
+	if what==45 then self._layout = nil end -- THEME_CHANGED
+end
 function Rich.get_parsed_text(self)
 	local text = runs(self)
 	return text
@@ -145,7 +154,7 @@ local function shape(self,width)
 	local step = lineHeight + self:get_theme_constant("line_separation")
 	local index,x,y,first,brk,longest = 0,0,0,1,0,0
 	local list = {}
-	local default = self["theme_override_colors/default_color"] or white
+	local default = Themes.items(self).default_color
 	local color = default
 	local function finish(last,length)
 		local shift = alignment==1 and math.floor((width-length)/2) or alignment==2 and width-length or 0
@@ -419,18 +428,15 @@ function Rich._draw_item(self,R)
 	if self.text=="" or self.size.x<=0 or self.size.y<=0 then return end
 	local list = layout(self).list
 	if self._vscroll then self:get_v_scroll_bar() end
-	local shadow = self["theme_override_colors/font_shadow_color"]
-	if shadow and shadow.a>0 then
-		-- Godot draws the shadow's stroke (the default theme's shadow_outline_size is 1),
-		-- then its fill, both at the shadow offset.
-		local ox = self["theme_override_constants/shadow_offset_x"] or 1
-		local oy = self["theme_override_constants/shadow_offset_y"] or 1
-		local stroke = self["theme_override_constants/shadow_outline_size"] or 1
+	local items = Themes.items(self)
+	local shadow = items.font_shadow_color
+	if shadow.a>0 then
+		-- Godot draws the shadow's stroke, then its fill, both at the shadow offset.
+		local ox,oy,stroke = items.shadow_offset_x,items.shadow_offset_y,items.shadow_outline_size
 		if stroke>0 then drawRun(self,R,list,stroke,shadow,ox,oy) end
 		drawRun(self,R,list,0,shadow,ox,oy)
 	end
-	local outline = self:get_theme_constant("outline_size")
-	if outline>0 then drawRun(self,R,list,outline,self:get_theme_color("font_outline_color"),0,0) end
+	if items.outline_size>0 then drawRun(self,R,list,items.outline_size,items.font_outline_color,0,0) end
 	drawRun(self,R,list,0,nil,0,0)
 	drawBar(self,R)
 end

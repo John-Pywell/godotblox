@@ -152,14 +152,21 @@ def suite_resources3d(exe: Path) -> None:
 UI_CASES = {
 	"drawing": ["redraw_order"],
 	"text": ["text_metrics", "text_lines"],
+	"layout": ["layout", "containers"],
+	"theme": ["themes", "boxes"],
+	"ranges": ["ranges"],
 }
+
+
+ui_only: list[str] = []  # the references of UI_CASES to record; none named: all
 
 
 def suite_ui(exe: Path) -> None:
 	project = TESTS / "ui" / "project"
 	ref = TESTS / "ui" / "ref"
 	files = [ref / "record.gd", *(p for p in sorted(project.iterdir()) if p.suffix != ".godot")]
-	for name, cases in UI_CASES.items():
+	for name in ui_only or UI_CASES:
+		cases = UI_CASES[name]
 		write(ref / f"{name}_ref.json", record(exe, "ui_ref", files, "record.gd", cases,
 			flags=["--fixed-fps", "60"], project_file=project / "project.godot"))
 
@@ -184,7 +191,9 @@ def main() -> int:
 	ap = argparse.ArgumentParser(description="Record the reference data of the tests in Godot.")
 	ap.add_argument("suites", nargs="*", choices=[*SUITES, []], help="suites to record (default: all)")
 	ap.add_argument("--godot", help="Godot console executable (default: $GODOTBLOX_GODOT or a usual install folder)")
+	ap.add_argument("--only", nargs="+", default=[], choices=UI_CASES, help="of the ui suite: the references to record")
 	args = ap.parse_args()
+	ui_only.extend(args.only)
 	exe = godot_api.find_godot(args.godot)
 	if exe is None:
 		raise SystemExit(f"Godot {godot_api.GODOT_VERSION} not found. Set GODOTBLOX_GODOT to its console executable.")

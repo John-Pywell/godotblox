@@ -6,6 +6,9 @@ func _initialize() -> void:
 	record.call_deferred(args.slice(0, -1), args[-1])
 
 func record(names: PackedStringArray, out: String) -> void:
+	# (a window without a screen does not take its size from the project)
+	root.size = Vector2i(ProjectSettings.get_setting("display/window/size/viewport_width"),
+		ProjectSettings.get_setting("display/window/size/viewport_height"))
 	var result := {}
 	for case_name in names:
 		var case = load("res://%s.gd" % case_name).new()

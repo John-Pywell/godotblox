@@ -153,6 +153,12 @@ function Font.get_string_size(self, text, alignment: number?, width: number?, si
 	return vcreate(w, h, 0)
 end
 
+-- `text` as one line of `font`, for the engine's own controls: its glyphs, width and height.
+local function plainLine(text: string, font, size: number)
+	local s = fitLine(font, text, LEFT, -1, size, 0)
+	return s, Shaped.size(s)
+end
+
 -- Draws a shaped line in a box `width` wide with its top left corner at (x, y).
 -- (TextLine::draw)
 local function drawLine(s, x: number, y: number, width: number, alignment: number, color, outline: number)
@@ -697,5 +703,6 @@ return {
 	register = register,
 	breakLines = breakLines,
 	drawLine = drawLine,
+	plainLine = plainLine,
 	live = live,
 }

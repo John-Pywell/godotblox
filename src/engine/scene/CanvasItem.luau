@@ -910,6 +910,7 @@ Viewport._focusOwner = nil
 function Viewport.__init(self)
 	self._layers = {}
 	self._cameras = {}
+	self._guiRoots = {} -- the controls with no control above them
 	self._parallax = {}
 end
 
@@ -1046,7 +1047,17 @@ function Viewport.push_input(self, event, _local)
 	end
 end
 
+-- Gives the viewport another size: the controls in it lay themselves out again.
+function Viewport._resize(self, size)
+	self._size = size
+	emit(self, "size_changed")
+	if next(self._guiRoots) then
+		Class.byName.Control._viewport_resized(self)
+	end
+end
+
 local Window = Class.native("Window", Viewport)
+Window._is_window = true
 Window.MODE_WINDOWED = 0
 Window.MODE_MINIMIZED = 1
 Window.MODE_MAXIMIZED = 2
@@ -1162,8 +1173,7 @@ Class.prop(SubViewport, "render_target_update_mode", 2)
 Class.vprop(SubViewport, "size", function(self)
 	return self._size
 end, function(self, v)
-	self._size = v
-	emit(self, "size_changed")
+	Viewport._resize(self, v)
 end)
 
 ---------------------------------------------------------------------------------------------
