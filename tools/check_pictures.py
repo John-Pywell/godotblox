@@ -1,6 +1,6 @@
 """Read the text and the codes in every picture that an upload would send, and list what Roblox's
 moderation may take for a way off Roblox: web addresses, e-mail addresses, social networks,
-phone numbers, QR codes and barcodes.
+phone numbers, QR codes and barcodes; and words for alcohol, tobacco, medicine and drugs.
 
     python tools/check_pictures.py [--port DIR] [--jobs N] [--text]
 
@@ -10,6 +10,10 @@ that it flagged, unless the port's configuration lists it as seen and harmless:
 
     "uploads": {"reviewed": ["textures/signs/billboard.png"]}
 
+A picture that someone saw a problem in is held back by its name, or by a pattern of names:
+
+    "uploads": {"held": ["textures/signs/bar_*.png"]}
+
 The pictures are read from Studio's content folder, as an upload sends them; a picture cut into
 pages (_pages/) is put together again first, so that no text is cut in two. Smaller sizes of a
 picture (_surfaces/) and font pages are not read. What was read is kept in build/picture-check.json
@@ -17,6 +21,8 @@ by the SHA-256 of the picture's files, so only new and changed pictures are read
 
 Needs Pillow, rapidocr-onnxruntime (text) and zxing-cpp (codes):
     python -m pip install pillow rapidocr-onnxruntime zxing-cpp
+The reader misses small and fanciful lettering, and cannot tell what a picture shows: a glass of
+beer has no words. Before an upload, also look through the pictures by eye.
 --text also prints the text read in pictures that were not flagged, to look through by eye.
 """
 from __future__ import annotations
@@ -27,6 +33,7 @@ import json
 import re
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from fnmatch import fnmatch
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -46,6 +53,10 @@ CONFIDENCE = 0.6
 OFF_ROBLOX = re.compile(
     r"(www|https?|\.(com|net|org|co|ru|uk|io|tv|gg|de|info|me|ly|xyz)\b|@|facebook|instagram|twitter|youtu|discord|"
     r"tiktok|twitch|snapchat|whatsapp|telegram|guilded|reddit|\bfb\b|\binsta\b)", re.I)
+DRUGS = re.compile(
+    r"(\b(drugs?|druggists?|beers?|wines?|liquors?|spirits|alcohol|whisk(e)?y|vodka|rum|gin|tequila|cocktails?|"
+    r"ales?|lagers?|brewery|pubs?|bar|tavern|saloon|happy hour|cigar(ette)?s?|tobacco|smokes?|vapes?|vaping|"
+    r"weed|cannabis|marijuana|420|pills?|pharmacy|medicines?|medicinal|dispensary)\b|21\s*\+)", re.I)
 PHONE = re.compile(r"\d[\d \-().]{6,}\d")
 
 
@@ -76,6 +87,8 @@ def flags(text: list[str], codes: list[str]) -> list[str]:
     for line in text:
         if OFF_ROBLOX.search(line):
             out.append(f"address: {line}")
+        elif DRUGS.search(line):
+            out.append(f"alcohol or drugs: {line}")
         elif PHONE.search(line) and len(re.sub(r"\D", "", line)) >= 7:
             out.append(f"number: {line}")
     return out
@@ -119,18 +132,26 @@ def reviewed(port: project.Port) -> set[str]:
     return set(port.config.get("uploads", {}).get("reviewed", []))
 
 
+def holds(port: project.Port, name: str) -> bool:
+    return any(fnmatch(name, pattern) for pattern in port.config.get("uploads", {}).get("held", []))
+
+
 def load_report(port: project.Port) -> dict:
     path = port.build / "picture-check.json"
-    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    report = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    for entry in report.values(): # (judged by the rules of now, not of when it was read)
+        entry["flags"] = flags(entry["text"], entry["codes"])
+    return report
 
 
 def blocked(port: project.Port, folder: Path) -> dict[str, str]:
     """Content path of each file that may not be uploaded -> why: the files of a picture that
-    was not read or was flagged, and its smaller sizes. For tools/upload_assets.py."""
+    was not read, was flagged or is held, and its smaller sizes. For tools/upload_assets.py."""
     report, seen, out, held = load_report(port), reviewed(port), {}, {}
     for name, parts in groups(port).items():
         entry = report.get(digest(folder, parts))
-        why = ("not checked: run python tools/check_pictures.py" if entry is None
+        why = ("held (uploads.held)" if holds(port, name)
+               else "not checked: run python tools/check_pictures.py" if entry is None
                else None if name in seen or not entry["flags"] else "flagged: " + "; ".join(entry["flags"]))
         if why:
             held[name] = why
