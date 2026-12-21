@@ -301,10 +301,16 @@ same res path, takes the place of a generated one.
 * `ArrayMesh` surfaces stored in a scene or resource file (`_surfaces`) are not read. A hull
   made with `create_convex_shape(clean, true)` and the levels of `ImporterMesh.generate_lods`
   come from other algorithms than Godot's; the module headers say what differs.
+* The 3D value types are complete for Vector3(i), Basis, Transform3D, Quaternion, AABB and Plane;
+  Vector4 has only `abs`, `dot`, `is_equal_approx`, `length`, `length_squared`, `lerp` and
+  `normalized`, and Projection only its constructors, `*`, `==` and `str`. A missing method is an
+  error when it is called.
 * A Vector3 whose `z` is 0 is a Vector2 to anything that sees only the value (an untyped
   `str(v)` prints `(x, y)`); Vector2i, Vector3i and Vector4i are the float types with whole
   components, and `var_to_str` writes them as Vector2, Vector3 and Vector4. A float with no
   fraction is an int to `str` and `var_to_str` unless the transpiler knows it is a float.
+  Division of a Vector2i or Vector3i by a number does not truncate, and `str` prints them with
+  decimals (`(1.0, 2.0, 3.0)` for Godot's `(1, 2, 3)`).
 * One player per running game: the game runs in the client, and the server stores files.
   Godot's multiplayer API is not implemented.
 * Text is drawn for `RichTextLabel` only. `Label`, `Button` text, `LineEdit` and the other

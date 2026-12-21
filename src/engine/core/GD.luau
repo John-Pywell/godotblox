@@ -42,6 +42,7 @@ GD.Projection = Types.Projection
 GD.A = Array.wrap
 GD.D = Dictionary.fromPairs
 GD.add = Variant.add
+GD.less = Variant.less
 GD.mod = Variant.mod
 GD.contains = Variant.contains
 GD.iter = Variant.iter

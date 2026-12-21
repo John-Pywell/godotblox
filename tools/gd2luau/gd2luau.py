@@ -2094,6 +2094,13 @@ class Emitter:
         if op == "!=":
             return infix("~=", P_CMP)
         if op in ("<", ">", "<=", ">="):
+            if at in ("Vector2", "Vector3") or bt in ("Vector2", "Vector3"):
+                # Luau cannot order vectors: Godot compares them component by component
+                first, second = (a, b) if op in ("<", ">=") else (b, a)
+                code = f"GD.less({first.c}, {second.c})"
+                if op in ("<=", ">="):
+                    return Ex("not " + code, "bool", P_UNARY)
+                return Ex(code, "bool")
             return infix(op, P_CMP)
         if op == "in":
             if bt == "Array":
