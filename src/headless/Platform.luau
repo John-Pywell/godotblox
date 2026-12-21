@@ -166,14 +166,19 @@ function Headless.install(root: string)
 		return buffer.fromstring(fs.readFile(file))
 	end
 
-	-- pixels of a project image: the overlay's copy if it has one, else the Godot project's,
-	-- else a picture that the model export took out of a model
+	-- pixels of a project image: the PNG that the build made of a picture in another format,
+	-- else the overlay's copy if it has one, else the Godot project's, else a picture that the
+	-- model export took out of a model
 	local projectDir = join(root, config.project or "..")
 	local overlayDir = join(root, config.overlay or "overlay")
 	Headless.projectDir = projectDir
 	function Platform.loadPixels(resPath: string)
 		local file
-		if string.sub(resPath, 1, 6) == "res://" then
+		local images = Platform.loadAsset("images")
+		local converted = images and images[resPath] and images[resPath].file
+		if converted then
+			file = string.gsub(join(root, converted), "/$", "")
+		elseif string.sub(resPath, 1, 6) == "res://" then
 			file = overlayDir .. string.sub(resPath, 7)
 			if not fs.isFile(file) then
 				file = projectDir .. string.sub(resPath, 7)

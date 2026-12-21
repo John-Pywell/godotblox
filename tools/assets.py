@@ -333,6 +333,29 @@ def scan_texture_references(files: list[str]):
 	return non_png_used, missing_png
 
 
+def draw_svgs(files: list[str], godot: str | None) -> dict[str, bytes]:
+	"""The .svg files as PNG data, drawn by Godot at the scale of their import settings. A file
+	that Godot cannot draw is left out."""
+	import tempfile
+
+	import godot_api
+	exe = godot_api.find_godot(None if godot == "off" else godot) if files else None
+	if exe is None:
+		return {}
+	out = {}
+	with tempfile.TemporaryDirectory(prefix="godotblox_svg_") as tmp:
+		tmp = Path(tmp)
+		(tmp / "project.godot").write_text("config_version=5\n", encoding="utf-8")
+		jobs = [[PORT.source(rel).as_posix(), imp_num(parse_import(PORT.source(rel + ".import")), "svg/scale") or 1.0,
+			(tmp / f"{i}.png").as_posix()] for i, rel in enumerate(files)]
+		(tmp / "jobs.json").write_text(json.dumps(jobs), encoding="utf-8")
+		godot_api.run_godot(exe, tmp, ["-s", str(TOOLS / "svg_png.gd"), "--", str(tmp / "jobs.json")])
+		for rel, job in zip(files, jobs):
+			if Path(job[2]).is_file():
+				out[rel] = Path(job[2]).read_bytes()
+	return out
+
+
 def page_width(rel: str) -> int:
 	"""Width of the pages a large image is cut into: 1024, or what `page_width` of the "assets"
 	configuration gives for the image or its folder (a sheet whose frames must not straddle
@@ -343,14 +366,14 @@ def page_width(rel: str) -> int:
 	return PAGE
 
 
-def page_sheet(src: Path, rel: str, copier: DevCopier):
-	"""Lossless pages for ImageRectOffset. Studio downsamples oversized local textures."""
+def page_sheet(src: Path, rel: str, copier: DevCopier, pw: int):
+	"""Lossless pages, `pw` pixels wide, for ImageRectOffset. Studio downsamples oversized local
+	textures."""
 	from PIL import Image
 	import io
 	with Image.open(src) as sheet:
 		sheet = sheet.convert("RGBA")
 		w, h = sheet.size
-		pw = page_width(rel)
 		for y in range(0, h, PAGE):
 			for x in range(0, w, pw):
 				page = sheet.crop((x, y, min(x + pw, w), min(y + PAGE, h)))
@@ -421,7 +444,7 @@ def cmd_images(args) -> int:
 			big.append((rel, w, h))
 			if page_width(rel) != PAGE:
 				entry["page"] = page_width(rel)
-			page_sheet(src, rel, copier)
+			page_sheet(src, rel, copier, page_width(rel))
 		copier.copy(src, rel)
 
 	# non-PNG textures
@@ -429,18 +452,22 @@ def cmd_images(args) -> int:
 	non_png_used, missing_png = scan_texture_references(files)
 	converted: list[str] = []
 	unconvertible: list[str] = []
+	drawn = draw_svgs([rel for rel in sorted(non_png_used)
+		if rel.lower().endswith(".svg") and rel in files and PORT.source(rel).is_file()], args.godot)
 	for rel in sorted(non_png_used):
 		src = PORT.source(rel)
 		if rel not in files or not src.is_file():
 			unconvertible.append(f"{rel} (referenced by {non_png_used[rel][0]}) - file missing")
 			continue
-		if rel.lower().endswith(".svg"):
-			unconvertible.append(f"{rel} (referenced by {non_png_used[rel][0]}) - SVG needs a rasteriser")
+		svg = rel.lower().endswith(".svg")
+		if svg and rel not in drawn:
+			unconvertible.append(f"{rel} (referenced by {non_png_used[rel][0]}) - Godot is needed to draw an SVG"
+				" (--godot, GODOTBLOX_GODOT), or cannot draw this one")
 			continue
 		try:
 			from PIL import Image
 			import io
-			with Image.open(src) as im:
+			with Image.open(io.BytesIO(drawn[rel]) if svg else src) as im:
 				buf = io.BytesIO()
 				im.convert("RGBA").save(buf, "PNG", optimize=False)
 			out_rel = "images/" + rel + ".png"
@@ -452,6 +479,11 @@ def cmd_images(args) -> int:
 				entry["soft"] = True
 			if mask is not None:
 				entry["mask"] = base64.b64encode(mask).decode("ascii")
+			if w > PAGE or h > PAGE:
+				big.append((rel, w, h))
+				if page_width(rel) != PAGE:
+					entry["page"] = page_width(rel)
+				page_sheet(GEN / out_rel, rel + ".png", copier, page_width(rel))
 			table[res(rel)] = entry
 			copier.copy(GEN / out_rel, rel + ".png")
 			converted.append(rel)
@@ -962,7 +994,7 @@ def main(argv=None) -> int:
 	ap.add_argument("--no-copy", action="store_true", help="do not touch the Studio content folder")
 	ap.add_argument("--prune", action="store_true", help="delete stale dev copies of the processed kind from the Studio content folder")
 	ap.add_argument("--no-preview", action="store_true", help="fonts: skip rendering the _preview PNGs")
-	ap.add_argument("--godot", help="fonts: Godot 4.5 console executable for pixel-exact mono glyphs "
+	ap.add_argument("--godot", help="Godot 4.5 console executable: fonts: pixel-exact mono glyphs, images: drawing SVG files "
 		"(default: $GODOTBLOX_GODOT, else auto-detect; 'off' to use freetype-py only)")
 	args = ap.parse_args(argv)
 	configure(project.load(args.port))

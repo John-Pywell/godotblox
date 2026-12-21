@@ -298,6 +298,19 @@ do
 	T.eq(plate and plate:get_height(), 8, "its height")
 end
 
+T.section("pictures in other formats that a script names")
+do
+	local pages = "tests/models/port/generated/assets/_pages/strip.jpg.png."
+	T.ok(fs.isFile(pages .. "0.0.png") and fs.isFile(pages .. "1024.0.png"), "a wide one is cut into pages")
+	local flag = GD.G.load("res://flag.svg")
+	T.eq(flag and flag:get_width(), 12, "its width")
+	T.eq(flag and flag:get_height(), 6, "its height")
+	local image = Class.byName.Image.load_from_file("res://flag.svg")
+	local orange = image:get_pixel(2, 2)
+	T.eq(string.format("%.2f %.2f %.2f %.2f", orange.r, orange.g, orange.b, orange.a), "1.00 0.50 0.00 1.00", "a drawn pixel")
+	T.eq(image:get_pixel(9, 2).a, 0, "a pixel with nothing on it")
+end
+
 T.section("a binary scene with pictures and shapes of its own")
 local yard = GD.G.load("res://yard.scn")
 T.eq(yard and yard:get_class(), "PackedScene", "what load gives")

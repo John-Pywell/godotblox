@@ -149,9 +149,14 @@ local function warm(edit,w,h)
 	label.ImageContent = Content.fromObject(edit)
 	label.Parent = warmFolder
 end
+-- The file the build ships for a picture: a PNG as it is, any other as `<path>.png`
+function Gfx.shippedName(path)
+	local rel = string.sub(path,7)
+	return if string.lower(string.sub(rel,-4)) == ".png" then rel else rel..".png"
+end
 local function imageUri(path)
 	if string.sub(path,1,15) == "assets://fonts/" then return Platform.contentUri("_fonts/"..string.sub(path,16)) end
-	return Platform.contentUri(string.sub(path,7))
+	return Platform.contentUri(Gfx.shippedName(path))
 end
 function Gfx.texture(path)
 	local tex = textures[path]
@@ -186,7 +191,7 @@ function Gfx.readTexture(tex,x,y,w,h)
 	return Soft.read(Gfx.textureImage(tex),x,y,w,h)
 end
 local function pageUri(t,x,y)
-	return Platform.contentUri("_pages/"..t.path:sub(7).."."..x.."."..y..".png")
+	return Platform.contentUri("_pages/"..Gfx.shippedName(t.path).."."..x.."."..y..".png")
 end
 function Gfx.texturePage(src,px,py)
 	local tex = src and src.tex

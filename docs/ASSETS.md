@@ -29,8 +29,8 @@ anything and never starts Studio.
   modification time, then hashes files of equal size with differing times.
 - A file that the port's `overlay/` folder has at the same res path is used instead of the
   project's.
-- `--godot PATH`, or `GODOTBLOX_GODOT`, names the Godot 4.5 console executable that the font
-  build uses (below). `--no-preview` skips the example pictures of each font.
+- `--godot PATH`, or `GODOTBLOX_GODOT`, names the Godot 4.5 console executable that draws SVG
+  files and that the font build uses (below). `--no-preview` skips the example pictures of each font.
 
 ## Images
 
@@ -51,6 +51,9 @@ and optional `mask`; Luau uses `{w, h, opaque, mask}` with slot 4 absent for opa
   records a narrower page width where `assets.page_width` in `godotblox.json` asks for one
   (`{"art/title/": 700}`: a folder or a file, and the width), for pictures whose pages are
   shown one at a time.
+- A texture in another format (jpg, webp, svg, ...) that a scene, a script or an exported model
+  names is converted to PNG in `images/`, and `file` says where. Godot draws the SVG files, at
+  the scale of their import settings.
 - `light`: for the textures of 2D lights, named by folder or file in `assets.light_textures`,
   a 48 by 48 base64 grid of the texture's brightness, which the runtime samples to light a
   moving sprite at its centre.
