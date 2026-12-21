@@ -1,6 +1,7 @@
 --!nonstrict
 -- What the client and the server of a place share: where the engine finds the game that the
 -- build put into ReplicatedStorage (tools/place.py), and how it reports errors.
+local EncodingService = game:GetService("EncodingService")
 local RunService = game:GetService("RunService")
 local Platform = require("../engine/core/Platform")
 local Signal = require("../engine/core/Signal")
@@ -56,6 +57,21 @@ function Place.install(root: Instance, tag: string)
 	end
 	Platform.loadAsset = function(name)
 		return load("assets", name)
+	end
+	-- The long arrays of the models (tools/blobs.py)
+	local blobs = root:WaitForChild("Blobs")
+	Platform.loadBlob = function(path)
+		local name = index["blob/" .. string.sub(path, 7)]
+		if not name then
+			return nil
+		end
+		local held = blobs:WaitForChild(name)
+		local text = { held.Value }
+		for i = 1, #held:GetChildren() do
+			table.insert(text, held:WaitForChild(tostring(i)).Value)
+		end
+		return EncodingService:DecompressBuffer(
+			EncodingService:Base64Decode(buffer.fromstring(table.concat(text))), Enum.CompressionAlgorithm.Zstd)
 	end
 
 	local errors = { count = 0 }

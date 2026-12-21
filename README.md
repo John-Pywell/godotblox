@@ -151,6 +151,8 @@ uses; `docs/ENGINE_GUIDE.md` is the guide to adding it.
 | `assets.page_width` | `{}` | Page width for images larger than 1,024 pixels, by folder or file |
 | `meshes.mirrored` | `[]` | Models that the game shows mirrored (a negative scale), as files, folders or single meshes (`"models/car.blend.mesh1"`): a part cannot be, so they get mirrored files as well (`docs/ASSETS.md`) |
 | `meshes.data_colors` | `[]` | Wildcards for the names of materials whose vertex colours are numbers for a shader and not to be seen (`"window_*"`) |
+| `meshes.drawn` | `[]` | Models, as files or folders, whose meshes no script reads the arrays of: the place leaves those out (`docs/ASSETS.md`) |
+| `meshes.read` | `[]` | Wildcards for materials' names: meshes of `meshes.drawn` that are read after all (`"water_*"`) |
 | `fonts.use` | `[]` | Fonts, sizes, outlines and rendering settings that scripts set: `[{"font": "res://ui/body.ttf", "sizes": [15, 30], "outlines": [4], "antialiasing": 0}]` (`docs/ASSETS.md`, Fonts) |
 | `fonts.extra`, `fonts.single_phase`, `fonts.system_fallback` | none | Fonts that the scan of the scenes does not find (`docs/ASSETS.md`, Fonts) |
 | `parity.probe`, `parity.exclude`, `parity.ignore`, `parity.frames` | see `tools/dev/parity.py` | Comparison with Godot |
@@ -205,12 +207,14 @@ Godot.
 | `godot_api.py` | finds Godot; dumps and caches `extension_api.json`, class instances and the default font |
 | `assets.py` | images, audio, fonts (`docs/ASSETS.md`) |
 | `cloud_assets.py` | the list of files a published build needs as Roblox assets |
+| `blobs.py` | compresses the long arrays of the models for the place (`docs/ASSETS.md`) |
 | `place.py` | the place file |
 | `run_headless.py` | runs a port under Lune (`--scene`, `--render`, `--shot`, `--strict`, ...) |
 | `check_luau.py` | compiles every Luau file: of the toolkit, or with `--port` of a port too |
 | `run_tests.py` | runs the tests: of the toolkit, or with `--port` of a port |
 | `fetch_bin.py` | downloads the pinned Lune and Luau binaries |
 | `studio_bridge.py`, `studio_run.py`, `studio_sync.py` | talk to a running Roblox Studio: run Luau, start and stop Play, replace a module's source, run a test module in a play session |
+| `studio_install.py` | puts a built game into the place that is open in Studio, such as an experience of your own |
 | `dev/survey.py` | what a game's scenes and resources use |
 | `dev/stand_ins.py` | what a game's scripts and scenes use of Godot that the runtime has only as a stand-in |
 | `dev/render_ref.py` | draws test scenes in Godot and in the port and compares the pixels |

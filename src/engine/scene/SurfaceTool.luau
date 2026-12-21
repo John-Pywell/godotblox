@@ -19,6 +19,7 @@
 
 local Class = require("../core/Class")
 local Array = require("../core/Array")
+local ByteArray = require("../core/ByteArray")
 local Types = require("../core/Types")
 local Mikktspace = require("../core/Mikktspace")
 local ObjectModule = require("./Object")
@@ -437,10 +438,7 @@ local function customArray(colors, count: number, format: number)
 	end
 	out.n = count * size
 	Array.wrap(out)
-	if format < 4 then
-		rawset(out, "_bytes", true)
-	end
-	return out
+	return if format < 4 then ByteArray.from(out) else out
 end
 
 local function column(t, count: number)
@@ -739,7 +737,7 @@ local function read(arrays)
 	for channel = 0, 3 do
 		local custom = arrays[6 + channel]
 		if custom ~= nil then
-			if rawget(custom, "_bytes") then
+			if ByteArray.is(custom) then
 				fail("Extracting Byte/Half formats is not supported")
 			else
 				local size = custom.n // n

@@ -6,6 +6,7 @@
 local Class = require("./Class")
 local Types = require("./Types")
 local Array = require("./Array")
+local ByteArray = require("./ByteArray")
 local Dictionary = require("./Dictionary")
 local Signal = require("./Signal")
 local Co = require("./Co")
@@ -28,6 +29,7 @@ local GD = {}
 GD.M = Dispatch
 GD.M3 = Dispatch.__three
 GD.truthy = Variant.truthy
+GD.bytes = ByteArray.of
 GD.Str = Str
 GD.V2 = Types.V2
 GD.Color = Types.Color
@@ -90,7 +92,7 @@ function GD.len(x): number
 		return utf8.len(x) or #x
 	elseif t == "table" then
 		local mt = getmetatable(x)
-		if mt == Array then
+		if mt == Array or mt == ByteArray then
 			return x.n
 		elseif mt == Dictionary then
 			return #Dictionary.rawkeys(x)
@@ -136,7 +138,7 @@ local function arrayCtor(src)
 	if src == nil then
 		return Array.new()
 	end
-	return Array.duplicate(src, false)
+	return Array.duplicate(ByteArray.plain(src), false)
 end
 
 token("int", MathFns.int)
@@ -185,12 +187,18 @@ token("Transform2D", Types.Transform2D.new)
 token("Array", arrayCtor)
 for _, name in
 	{
-		"PackedByteArray", "PackedInt32Array", "PackedInt64Array", "PackedFloat32Array", "PackedFloat64Array",
+		"PackedInt32Array", "PackedInt64Array", "PackedFloat32Array", "PackedFloat64Array",
 		"PackedStringArray", "PackedVector2Array", "PackedVector3Array", "PackedColorArray", "PackedVector4Array",
 	}
 do
 	token(name, arrayCtor)
 end
+token("PackedByteArray", function(src)
+	if src == nil then
+		return ByteArray.new()
+	end
+	return ByteArray.from(src)
+end)
 token("Dictionary", function(src)
 	if src == nil then
 		return Dictionary.new()

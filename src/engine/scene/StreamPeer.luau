@@ -12,6 +12,7 @@
 
 local Class = require("../core/Class")
 local Array = require("../core/Array")
+local ByteArray = require("../core/ByteArray")
 local Bytes = require("../core/Bytes")
 local Marshal = require("../core/Marshal")
 local Signal = require("../core/Signal")
@@ -80,12 +81,9 @@ local function takeString(self, count: number): string
 end
 
 local function arrayOf(b: buffer, from: number, count: number)
-	local out = table.create(count)
-	for i = 0, count - 1 do
-		out[i] = readu8(b, from + i)
-	end
-	out.n = count
-	return setmetatable(out, Array)
+	local bytes = buffer.create(count)
+	buffer.copy(bytes, 0, b, from, count)
+	return ByteArray.wrap(bytes)
 end
 
 function StreamPeerBuffer.get_size(self): number
@@ -139,10 +137,9 @@ end, function(self, bytes)
 end)
 
 function StreamPeerBuffer.put_data(self, bytes): number
-	local at, b = advance(self, bytes.n), self._bytes
-	for i = 0, bytes.n - 1 do
-		writeu8(b, at + i, bytes[i])
-	end
+	local from = ByteArray.of(bytes)
+	local at = advance(self, from.n)
+	buffer.copy(self._bytes, at, from._b, 0, from.n)
 	return OK
 end
 
@@ -157,10 +154,7 @@ function StreamPeerBuffer.get_data(self, count: number)
 	local have = math.clamp(self._size - at, 0, count)
 	self._at = at + have
 	local bytes = arrayOf(self._bytes, at, have)
-	for i = have, count - 1 do
-		rawset(bytes, i, 0)
-	end
-	bytes.n = count
+	bytes:resize(count)
 	return Array.from({ if have == count then OK else ERR_INVALID_PARAMETER, bytes })
 end
 

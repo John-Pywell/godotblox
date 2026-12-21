@@ -214,7 +214,7 @@ to queue the node in a "moved" list and re-read the transform later; do not comp
   `C._loaded(self)` hook runs — the usual place to turn raw keyed fields into real structures.
 * Value encodings in scene data: see `ARCHITECTURE.md`; packed arrays arrive as `Array` (0-based,
   `.n`), `PackedVector2Array` as an `Array` of vectors, `PackedByteArray` as a lazy holder
-  (`ResourceLoader.Bytes.buffer(holder)` -> `buffer`), embedded `Object(...)` values via
+  (`ResourceLoader.Bytes.buffer(holder)` -> `buffer`; a script's own variable gets a `ByteArray`), embedded `Object(...)` values via
   `ResourceLoader.objectBuilders[className] = function(propsDictionary) return obj end`.
 * A project converted from Godot 3 may still hold `format=2` scenes, in which some property
   names are the old ones (`AnimationPlayer` `anims/<name>`, `RectangleShape2D.extents`,

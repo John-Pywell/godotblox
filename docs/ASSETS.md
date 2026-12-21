@@ -355,10 +355,14 @@ them.
   of a mesh the first time one of them is asked for (`ArrayMesh._imported` in
   `scene/Mesh.luau`). A scene that only places a model never reads them. Other long arrays are
   read when their resource is loaded. Both come from `ResourceLoader.loadBlob`: a headless run
-  reads the `.bin` files where they are (`Platform.loadBlob`); elsewhere a blob is a data module
-  of the same path that returns `GD.bin("<base64>")`, and a resource whose blob the build has
-  not got keeps an empty array and its metadata.
-- The place builder does not put any of these arrays into a place yet.
+  reads the `.bin` files where they are (`Platform.loadBlob`); a resource
+  whose blob the build has not got keeps an empty array and its metadata.
+- **In a place.** `tools/blobs.py` compresses each file (zstd) into `generated/blobs/`, and
+  `tools/place.py` puts them into the folder `Blobs`: StringValues of base64, a long one going on
+  in the value's children. Every player downloads them all, so leave out what no script reads:
+  `meshes.drawn` names the models whose meshes are only drawn, and `meshes.read` the materials of
+  those among them that a script reads after all. Reading the arrays of a mesh that was left out
+  is an error, in a headless run too.
 - Levels of detail and shadow meshes of an imported mesh are left out.
 
 ## Limits

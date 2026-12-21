@@ -1,12 +1,13 @@
 --!nonstrict
--- The PackedByteArray methods of Array (src/engine/core/Bytes.luau) against Godot 4.5
+-- The methods of a PackedByteArray (src/engine/core/Bytes.luau) against Godot 4.5
 -- (tests/bytes/ref/bytes_ref.json, recorded by tests/make_refs.py bytes), and compression
 -- against itself. Run: lune run tests/bytes/bytes_test.luau
 local fs = require("@lune/fs")
 local serde = require("@lune/serde")
 local T = require("../core/testkit")
-local Variant = require("../../src/engine/core/Variant") -- wires Variant and the byte methods into Array
+local Variant = require("../../src/engine/core/Variant") -- wires Variant and the byte methods into the arrays
 local Array = require("../../src/engine/core/Array")
+local ByteArray = require("../../src/engine/core/ByteArray")
 local Types = require("../../src/engine/core/Types")
 local Platform = require("../../src/engine/core/Platform")
 
@@ -18,6 +19,11 @@ local FLOAT32_TOLERANCE = 1e-6
 local warnings = 0
 Platform.warn = function()
 	warnings += 1
+end
+
+-- A PackedByteArray of a Luau list of numbers.
+local function bytesFrom(values)
+	return ByteArray.from(Array.from(values))
 end
 
 local function list(arr)
@@ -46,11 +52,11 @@ end
 ---------------------------------------------------------------------------------------------
 T.section("numbers written into the bytes and read back")
 for _, case in ref.encoded do
-	local bytes = Array.from(table.create(#case.bytes, 0))
+	local bytes = bytesFrom(table.create(#case.bytes, 0))
 	local label = string.format("%s %s", case.kind, tostring(case.value))
 	bytes["encode_" .. case.kind](bytes, 1, case.value)
 	sameList(list(bytes), case.bytes, "encode_" .. label)
-	local back = Array.from(case.bytes)["decode_" .. case.kind](Array.from(case.bytes), 1)
+	local back = bytesFrom(case.bytes)["decode_" .. case.kind](bytesFrom(case.bytes), 1)
 	if back ~= case.back then
 		T.eq(back, case.back, "decode_" .. label)
 	else
@@ -60,7 +66,7 @@ end
 
 T.section("a number that does not fit before the end")
 for _, case in ref.outside do
-	local bytes = Array.from(table.create(#case.bytes, 7))
+	local bytes = bytesFrom(table.create(#case.bytes, 7))
 	local before = warnings
 	bytes["encode_" .. case.kind](bytes, case.at, 1)
 	sameList(list(bytes), case.bytes, "encode_" .. case.kind .. " past the end")
@@ -70,7 +76,7 @@ end
 
 T.section("hex_encode")
 for _, case in ref.hex do
-	T.eq(Array.from(case.bytes):hex_encode(), case.text)
+	T.eq(bytesFrom(case.bytes):hex_encode(), case.text)
 end
 
 ---------------------------------------------------------------------------------------------
@@ -111,7 +117,7 @@ end
 
 T.section("bytes read as other arrays")
 local from = ref.from_bytes
-local source = Array.from(from.source)
+local source = bytesFrom(from.source)
 local function flat(arr, fields)
 	local out = {}
 	for i = 0, arr.n - 1 do
@@ -122,7 +128,7 @@ local function flat(arr, fields)
 	return out
 end
 local function bytesOf(kind: string)
-	return Array.from(ref.to_bytes[kind].bytes)
+	return bytesFrom(ref.to_bytes[kind].bytes)
 end
 sameList(list(bytesOf("PackedInt32Array"):to_int32_array()), ref.to_bytes.PackedInt32Array.values, "to_int32_array")
 sameList(list(bytesOf("PackedInt64Array"):to_int64_array()), from.to_int64_array, "to_int64_array")
@@ -149,33 +155,33 @@ local function roundTrip(bytes, label: string)
 	sameList(list(packed:decompress_dynamic(-1)), list(bytes), label .. " (size not given)")
 	return packed
 end
-roundTrip(Array.from({}), "nothing")
-roundTrip(Array.from({ 9 }), "one byte")
-roundTrip(Array.from({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 }), "thirteen different bytes")
+roundTrip(bytesFrom({}), "nothing")
+roundTrip(bytesFrom({ 9 }), "one byte")
+roundTrip(bytesFrom({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 }), "thirteen different bytes")
 local ZEROS = 20000
-local zeros = roundTrip(Array.from(table.create(ZEROS, 0)), "zeros")
+local zeros = roundTrip(bytesFrom(table.create(ZEROS, 0)), "zeros")
 T.ok(zeros.n < ZEROS / 100, "zeros shrink to under a hundredth (" .. zeros.n .. " bytes)")
 local sparse = table.create(ZEROS, 0)
 for i = 1, ZEROS, 997 do
 	sparse[i] = i % 251 + 1
 end
-local sparsePacked = roundTrip(Array.from(sparse), "mostly zeros")
+local sparsePacked = roundTrip(bytesFrom(sparse), "mostly zeros")
 T.ok(sparsePacked.n < ZEROS / 20, "mostly zeros shrink to under a twentieth (" .. sparsePacked.n .. " bytes)")
 local pattern = {}
 for i = 1, 5000 do
 	pattern[i] = (i * 7 + (i // 13) * 31) % 256
 end
-roundTrip(Array.from(pattern), "a repeating pattern")
+roundTrip(bytesFrom(pattern), "a repeating pattern")
 local noise = {}
 local state = 12345
 for i = 1, 3000 do
 	state = (state * 1103515245 + 12345) % 2147483648
 	noise[i] = (state // 65536) % 256
 end
-local noisePacked = roundTrip(Array.from(noise), "noise")
+local noisePacked = roundTrip(bytesFrom(noise), "noise")
 T.ok(noisePacked.n <= #noise + #noise // 255 + 16, "noise grows by no more than its length bytes")
 local before = warnings
-T.eq(Array.from({ 0x1F, 1, 2 }):decompress(100).n, 0, "bytes compress() did not make give nothing")
+T.eq(bytesFrom({ 0x1F, 1, 2 }):decompress(100).n, 0, "bytes compress() did not make give nothing")
 T.eq(warnings - before, 1, "and a warning")
 
 local _ = Variant

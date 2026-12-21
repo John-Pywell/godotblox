@@ -357,7 +357,7 @@ end
 local function keep(value)
 	if type(value) == "table" then
 		local mt = getmetatable(value)
-		if mt == Array or (mt and mt.__type == "Dictionary") then
+		if mt == Array or mt == Variant.ByteArray or (mt and mt.__type == "Dictionary") then
 			return Variant.duplicate(value, true)
 		end
 	end

@@ -26,6 +26,7 @@
 
 local Class = require("../core/Class")
 local Array = require("../core/Array")
+local ByteArray = require("../core/ByteArray")
 local Dictionary = require("../core/Dictionary")
 local Variant = require("../core/Variant")
 local Signal = require("../core/Signal")
@@ -310,7 +311,7 @@ local ENC_MAGIC = "GDEC"
 local function toByteString(v): string
 	if type(v) == "string" then
 		return v
-	elseif type(v) == "table" and getmetatable(v) == Array then
+	elseif type(v) == "table" and (getmetatable(v) == ByteArray or getmetatable(v) == Array) then
 		return Marshal.bytesToString(v)
 	end
 	return ""
@@ -491,7 +492,7 @@ end
 function FileAccess.get_file_as_bytes(path: string)
 	local f = openRaw(path, 1)
 	if f == nil then
-		return Array.new()
+		return ByteArray.new()
 	end
 	return Marshal.stringToBytes(buffer.readstring(f._buf, 0, f._len))
 end

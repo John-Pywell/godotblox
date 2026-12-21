@@ -10,6 +10,7 @@ local Natives = require("../../src/engine/scene/Natives")
 Classes.load()
 Natives.install()
 local Array = require("../../src/engine/core/Array")
+local ByteArray = require("../../src/engine/core/ByteArray")
 local Signal = require("../../src/engine/core/Signal")
 local Class = require("../../src/engine/core/Class")
 local StreamPeerBuffer = Class.byName.StreamPeerBuffer
@@ -23,12 +24,15 @@ end
 
 local function given(value)
 	if type(value) == "table" and value.bytes then
-		return Array.from(value.bytes)
+		return ByteArray.from(Array.from(value.bytes))
 	end
 	return value
 end
 
 local function plain(value)
+	if type(value) == "table" then
+		value = ByteArray.plain(value)
+	end
 	if type(value) == "table" and getmetatable(value) == Array then
 		local out = {}
 		for i = 0, value.n - 1 do

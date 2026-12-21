@@ -1,8 +1,8 @@
 --!nonstrict
 --!native
--- Godot's PackedByteArray methods on Array (a byte array is an Array of numbers 0..255):
--- hex text, numbers written into and read from the bytes, conversions to and from the other
--- packed arrays, and compression. `Bytes.install()` adds them as Array methods.
+-- The methods that only Godot's PackedByteArray has: hex text, numbers written into and read
+-- from the bytes, conversions to and from the other packed arrays, and compression.
+-- `Bytes.install()` adds them to ByteArray, and `to_byte_array` to Array.
 --
 -- Numbers are little-endian, as in Godot. A Vector2, Vector3, Vector4 and Color take 32-bit
 -- floats (Godot's default build).
@@ -11,6 +11,7 @@
 -- (LZ4's block format): what the runtime compresses it can decompress, on any platform it runs
 -- on, but bytes compressed by Godot cannot be read, nor the other way round.
 local Array = require("./Array")
+local ByteArray = require("./ByteArray")
 local Types = require("./Types")
 local Platform = require("./Platform")
 
@@ -41,23 +42,6 @@ local function newArray(t, n: number)
 	return setmetatable(t, Array)
 end
 
-local function toBuffer(t): buffer
-	local n = t.n
-	local b = buffer.create(n)
-	for i = 0, n - 1 do
-		writeu8(b, i, rawget(t, i) or 0)
-	end
-	return b
-end
-
-local function fromBuffer(b: buffer, n: number)
-	local t = table.create(n)
-	for i = 0, n - 1 do
-		t[i] = readu8(b, i)
-	end
-	return newArray(t, n)
-end
-
 -- Whether `size` bytes at `offset` lie inside the array; warns when they do not (Godot
 -- reports an error and leaves the array alone).
 local function inside(t, offset: number, size: number, what: string): boolean
@@ -74,7 +58,7 @@ end
 function Bytes.hex_encode(t): string
 	local parts = table.create(t.n)
 	for i = 0, t.n - 1 do
-		parts[i + 1] = string.format("%02x", rawget(t, i))
+		parts[i + 1] = string.format("%02x", readu8(t._b, i))
 	end
 	return table.concat(parts)
 end
@@ -82,20 +66,6 @@ end
 ---------------------------------------------------------------------------------------------
 -- numbers in the bytes
 ---------------------------------------------------------------------------------------------
--- Writes the first `size` bytes of the scratch buffer at `offset`.
-local function store(t, offset: number, size: number)
-	for k = 0, size - 1 do
-		rawset(t, offset + k, readu8(scratch, k))
-	end
-end
-
--- Reads `size` bytes at `offset` into the scratch buffer.
-local function fetch(t, offset: number, size: number)
-	for k = 0, size - 1 do
-		writeu8(scratch, k, rawget(t, offset + k))
-	end
-end
-
 -- The bits of a 32-bit float between which a 16-bit float has a normal value: from 2^16 up
 -- it is infinity, and up to 2^-15 Godot stores zero (it writes no subnormal values).
 local HALF_OVERFLOW_BITS = 0x47800000
@@ -178,7 +148,7 @@ for kind, writer in WRITERS do
 	Bytes[name] = function(t, offset: number, value: number)
 		if inside(t, offset, size, name) then
 			write(value)
-			store(t, offset, size)
+			buffer.copy(t._b, offset, scratch, 0, size)
 		end
 	end
 end
@@ -190,7 +160,7 @@ for kind, reader in READERS do
 		if not inside(t, offset, size, name) then
 			return 0
 		end
-		fetch(t, offset, size)
+		buffer.copy(scratch, 0, t._b, offset, size)
 		return read()
 	end
 end
@@ -207,7 +177,7 @@ local function numbers(t, size: number, read)
 	end
 	local count = t.n // size
 	local out = table.create(count)
-	local b = toBuffer(t)
+	local b = t._b
 	for i = 0, count - 1 do
 		out[i] = read(b, i * size)
 	end
@@ -316,7 +286,7 @@ function Bytes.to_byte_array(t, kind: string?)
 			parts[i + 1] = rawget(t, i) .. "\0"
 		end
 		local s = table.concat(parts)
-		return fromBuffer(buffer.fromstring(s), #s)
+		return ByteArray.fromString(s)
 	end
 	local entry = KINDS[kind or guessKind(t)] or KINDS.PackedFloat32Array
 	local size, write = entry[1], entry[2]
@@ -324,7 +294,7 @@ function Bytes.to_byte_array(t, kind: string?)
 	for i = 0, t.n - 1 do
 		write(b, i * size, rawget(t, i))
 	end
-	return fromBuffer(b, t.n * size)
+	return ByteArray.wrap(b, t.n * size)
 end
 
 ---------------------------------------------------------------------------------------------
@@ -447,40 +417,40 @@ end
 -- compress(compression_mode = 0): the bytes compressed (see the note at the top of the file).
 function Bytes.compress(t, _mode: number?)
 	if t.n == 0 then
-		return newArray({}, 0)
+		return ByteArray.new()
 	end
-	local dst, size = lz4Compress(toBuffer(t), t.n)
-	return fromBuffer(dst, size)
+	local dst, size = lz4Compress(t._b, t.n)
+	return ByteArray.wrap(dst, size)
 end
 
 -- decompress(buffer_size, compression_mode = 0): the bytes compress() was given. An array
 -- compress() did not make gives an empty array and a warning.
 function Bytes.decompress(t, bufferSize: number?, _mode: number?)
 	if t.n == 0 then
-		return newArray({}, 0)
+		return ByteArray.new()
 	end
-	local ok, dst, size = pcall(lz4Decompress, toBuffer(t), t.n, bufferSize or 0)
+	local ok, dst, size = pcall(lz4Decompress, t._b, t.n, bufferSize or 0)
 	if not ok then
 		Platform.warn("PackedByteArray.decompress: the bytes are not ones compress() made")
-		return newArray({}, 0)
+		return ByteArray.new()
 	end
-	return fromBuffer(dst, size)
+	return ByteArray.wrap(dst, size)
 end
 
 function Bytes.decompress_dynamic(t, _maxOutputSize: number?, mode: number?)
 	return Bytes.decompress(t, 0, mode)
 end
 
--- What of the module is not a method of the arrays.
-local OWN = { codec = true, install = true }
+-- What of the module is not a method of a byte array.
+local OWN = { codec = true, install = true, to_byte_array = true }
 
--- Adds the functions above to Array as methods.
 function Bytes.install()
 	for name, fn in Bytes do
 		if not OWN[name] then
-			Array[name] = fn
+			ByteArray[name] = fn
 		end
 	end
+	Array.to_byte_array = Bytes.to_byte_array
 end
 
 return Bytes

@@ -26,7 +26,7 @@ import gdparser as P  # noqa: E402
 import godot_api  # noqa: E402
 import project  # noqa: E402
 from fsutil import write_text, write_if_changed  # noqa: E402
-from api import Api, norm_type, BUILTIN_TYPES, DYNAMIC_PROPS, GDSCRIPT_FUNCS, PACKED_ELEMENTS  # noqa: E402
+from api import Api, norm_type, BUILTIN_TYPES, DYNAMIC_PROPS, GDSCRIPT_FUNCS, PACKED_ELEMENTS, BYTE, value_type  # noqa: E402
 
 # ------------------------------------------------------------------------------------------
 # constants
@@ -48,6 +48,7 @@ HELPERS = [
     ("sig", "sig"), ("setf", "setf"), ("getf", "getf"), ("seti", "seti"), ("idx", "idx"), ("toint", "toint"),
     ("idiv", "idiv"), ("str", "str"), ("strf", "strf"), ("fmt", "fmt"), ("co", "co"), ("await", "await"),
     ("callable", "callable"), ("isa", "is"), ("as_", "as"), ("len", "len"), ("call", "call"), ("mcall", "mcall"),
+    ("bytes", "bytes"),
 ]
 RESERVED_LOCALS = LUA_KEYWORDS | {h[0] for h in HELPERS} | {
     "GD", "C", "C0", "self", "vector", "math", "string", "table", "bit32", "type", "typeof", "error", "select", "tostring",
@@ -109,7 +110,7 @@ INT_FUNCS = {"floori", "ceili", "roundi", "absi", "mini", "maxi", "signi", "clam
              "randi_range", "len", "ord", "hash", "typeof", "int", "nearest_po2", "snappedi"}
 
 
-# Godot's packed array types (one Array at run time), the one each PackedByteArray conversion
+# Godot's packed array types (a ByteArray at run time for bytes, one Array for all others), the one each PackedByteArray conversion
 # returns, and how many `var a := b` initialisers are followed to find an array's declared type.
 PACKED_TYPES = (
     "PackedByteArray", "PackedInt32Array", "PackedInt64Array", "PackedFloat32Array", "PackedFloat64Array",
@@ -989,7 +990,7 @@ class Emitter:
                     if m.type is None:
                         prog.note(d, ex.noted())
                     if not isinstance(d.value, P.Null):
-                        L(f"{field('C', d.name)} = {self.coerce(ex, m.type)}")
+                        L(f"{field('C', d.name)} = {self.coerce(ex, m.type, m.el)}")
                 else:
                     init_items.append(d)
         self.pop_scope()
@@ -1025,7 +1026,7 @@ class Emitter:
                 ex = self.e(d.value)
                 if m.type is None:
                     prog.note(d, ex.noted())
-                L(f"{field('self', d.name)} = {self.coerce(ex, m.type)}")
+                L(f"{field('self', d.name)} = {self.coerce(ex, m.type, m.el)}")
             self.func_stack.pop()
             self.pop_scope()
             self.ind -= 1
@@ -1107,7 +1108,7 @@ class Emitter:
             ex = self.e(d.value)
             if m.type is None:
                 self.prog.note(d, ex.noted())
-            self.line(f"{field('C', d.name)} = {self.coerce(ex, m.type)}")
+            self.line(f"{field('C', d.name)} = {self.coerce(ex, m.type, m.el)}")
         self.pop_scope()
         self.in_class_level = False
 
@@ -1146,6 +1147,8 @@ class Emitter:
             return "G.Callable()", False
         if n == "RID":
             return "G.RID()", False
+        if n == "PackedByteArray":
+            return "G.PackedByteArray()", True
         if n == "Array" or (n.startswith("Packed") and n.endswith("Array")):
             return "A({n = 0})", True
         if n == "Dictionary":
@@ -1245,8 +1248,11 @@ class Emitter:
                 return True
         return False
 
-    def coerce(self, ex: Ex, hard_type) -> str:
-        """Value conversion on assignment to a statically typed target."""
+    def coerce(self, ex: Ex, hard_type, el=None) -> str:
+        """Value conversion on assignment to a statically typed target. `el`: the elements' type
+        of a target that is an array."""
+        if el == BYTE and ex.el != BYTE:
+            return f"bytes({ex.c})"
         if hard_type == "int" and ex.t != "int":
             if isinstance(ex.lit, (int, float)) and not isinstance(ex.lit, bool):
                 return str(int(ex.lit))
@@ -1314,6 +1320,8 @@ class Emitter:
                 self.line(f"if {loc.lua} == nil then {loc.lua} = {self.coerce(ex, loc.type if loc.hard else None)} end")
             if loc.hard and loc.type == "int":
                 self.line(f"{loc.lua} = toint({loc.lua})")
+            if loc.el == BYTE:
+                self.line(f"{loc.lua} = bytes({loc.lua})")
         _ = prog
 
     # ---------------------------------------------------------------------- statements
@@ -1349,7 +1357,7 @@ class Emitter:
                 ex = self.e(s.value)
                 if hard_t is None and s.infer:
                     hard_t = ex.t
-                code = self.coerce(ex, hard_t)
+                code = self.coerce(ex, hard_t, prog.elements_of(s.type, self.cls))
                 loc = self.declare(s.name, hard_t, s, hard=hard_t is not None)
                 if s.type is not None:
                     loc.el = prog.elements_of(s.type, self.cls)
@@ -1401,14 +1409,14 @@ class Emitter:
             code = "return"
             if s.value is not None:
                 ex = self.e(s.value)
-                rett = None
+                rett = el = None
                 if isinstance(f, P.FuncDecl):
                     m = self.cls.members.get(f.name)
                     if m is not None and m.decl is f:
-                        rett = m.ret
+                        rett, el = m.ret, m.el
                         if m.ret is None and f.rettype is None and not f.is_coroutine:
                             self.note_return(f, ex.noted())
-                code = "return " + self.coerce(ex, rett)
+                code = "return " + self.coerce(ex, rett, el)
             else:
                 if isinstance(f, P.FuncDecl) and f.rettype is None and not f.is_coroutine:
                     self.note_return(f, "nil")
@@ -1481,7 +1489,7 @@ class Emitter:
                 header = f"for {loc.lua} = 0, {self.minus1(ex)} do"
             else:
                 if var_t is None and ex.t == "Array" and ex.el is not None:
-                    var_t = ex.el  # the elements of a typed array are the loop variable's type
+                    var_t = value_type(ex.el)  # the elements of a typed array are the loop variable's type
                 loc = self.declare(s.var, var_t, s, hard=var_t is not None)
                 if ex.t in ("Array", "Dictionary"):
                     header = f"for _, {loc.lua} in {ex.c} do"
@@ -1601,7 +1609,7 @@ class Emitter:
             loc = self.lookup_local(name)
             if loc is not None:
                 return {"kind": "local", "code": loc.lua, "loc": loc, "type": self.local_type(loc),
-                        "hard": loc.type if loc.hard else None}
+                        "hard": loc.type if loc.hard else None, "el": loc.el}
             return self.self_member_lv(name, node)
         if isinstance(node, P.Attr):
             if isinstance(node.obj, P.SelfExpr):
@@ -1724,12 +1732,13 @@ class Emitter:
 
     def lv_read(self, lv) -> Ex:
         k = lv["kind"]
+        el = lv.get("el") or (lv["member"].el if lv.get("member") is not None else None)
         if k in ("local", "raw"):
-            return Ex(lv["code"], lv["type"])
+            return Ex(lv["code"], lv["type"], el=el)
         if k == "sprop":
             if lv["member"].decl.getter is not None:
-                return Ex(f"getp({lv['obj'].c}, {lua_str(lv['name'])})", lv["type"])
-            return Ex(lv["code"], lv["type"])
+                return Ex(f"getp({lv['obj'].c}, {lua_str(lv['name'])})", lv["type"], el=el)
+            return Ex(lv["code"], lv["type"], el=el)
         if k == "nprop":
             return self.attr_read(lv["obj"], lv["name"], None, self_access=True)
         if k == "attr":
@@ -1758,14 +1767,15 @@ class Emitter:
         prog = self.prog
         k = lv["kind"]
         L = self.line
+        el = lv.get("el") or (lv["member"].el if lv.get("member") is not None else None)
         if k in ("local", "raw"):
             self.note_lv(lv, value.noted())
             self.wrote_lv(lv)
-            L(f"{lv['code']} = {self.coerce(value, lv.get('hard'))}")
+            L(f"{lv['code']} = {self.coerce(value, lv.get('hard'), el)}")
             return
         if k == "sprop":
             self.note_lv(lv, value.noted())
-            v = self.coerce(value, lv.get("hard"))
+            v = self.coerce(value, lv.get("hard"), el)
             if lv["member"].decl.setter is not None:
                 L(f"setp({lv['obj'].c}, {lua_str(lv['name'])}, {v})")
             else:
@@ -1824,11 +1834,11 @@ class Emitter:
                     if m.type is None:
                         prog.note(m.decl, value.noted())
                     if m.decl.static:
-                        L(f"{field(self.class_ref(m.owner), name)} = {self.coerce(value, m.type)}")
+                        L(f"{field(self.class_ref(m.owner), name)} = {self.coerce(value, m.type, m.el)}")
                     elif m.decl.setter is not None:
-                        L(f"setp({obj.c}, {lua_str(name)}, {self.coerce(value, m.type)})")
+                        L(f"setp({obj.c}, {lua_str(name)}, {self.coerce(value, m.type, m.el)})")
                     else:
-                        L(f"{field(pre(obj), name)} = {self.coerce(value, m.type)}")
+                        L(f"{field(pre(obj), name)} = {self.coerce(value, m.type, m.el)}")
                     return
             native = prog.native_of(ot)
             if native is not None:
@@ -1859,6 +1869,9 @@ class Emitter:
             if (self.prog.is_object_type(obj.t) or obj.t in (None, "Variant")) and ix.t not in NUM and \
                     not self.is_plain_key(ix, self.prog.setp_names):
                 L(f"seti({obj.c}, {ix.c}, {value.c})")
+                return
+            if self.in_buffer(obj, ix):
+                L(f"buffer.writeu8({pre(obj)}._b, {ix.c}, {value.c})")
                 return
             L(f"{pre(obj)}[{ix.c}] = {value.c}")
             return
@@ -2293,7 +2306,16 @@ class Emitter:
         # string indexing with [0] silently returns nil and can stall a loop.
         if obj.t in (None, "Variant", "StringName") and not self.is_plain_key(ix, self.prog.getp_names):
             return Ex(f"idx({obj.c}, {ix.c})", None)
-        return Ex(f"{pre(obj)}[{ix.c}]", obj.el if obj.t == "Array" else None)
+        if self.in_buffer(obj, ix):
+            return Ex(f"buffer.readu8({pre(obj)}._b, {ix.c})", "int")
+        return Ex(f"{pre(obj)}[{ix.c}]", value_type(obj.el) if obj.t == "Array" else None)
+
+    @staticmethod
+    def in_buffer(obj: Ex, ix: Ex) -> bool:
+        """Whether `obj[ix]` is a byte of an array's buffer. A negative index counts from the end,
+        which only the array itself does."""
+        return obj.t == "Array" and obj.el == BYTE and ix.t in NUM and \
+            not (isinstance(ix.lit, (int, float)) and ix.lit < 0)
 
     # ---- literals / containers
     def e_ArrayLit(self, n: P.ArrayLit) -> Ex:
@@ -2819,7 +2841,7 @@ class Emitter:
         if name == "Array" or (name.startswith("Packed") and name.endswith("Array")):
             args = self.args(A)
             el = PACKED_ELEMENTS.get(name)
-            if not args:
+            if not args and el != BYTE:
                 return Ex("A({n = 0})", "Array", el=el)
             return Ex(field("G", name) + f"({', '.join(a.c for a in args)})", "Array", el=el)
         if name == "Dictionary":
@@ -2906,13 +2928,15 @@ class Emitter:
         if obj.ns is not None:
             return self.call_ns(obj, name, args, al, n)
         if name == "to_byte_array" and not args and obj.t in ("Array", None):
-            # every packed array is one Array at run time: say which kind this one is declared
+            # every packed array but one of bytes is one Array at run time: say which kind this one is declared
             kind = self.packed_kind(f.obj, 0)
             if kind is not None:
-                return Ex(mcall(pre(obj), name, lua_str(kind)), "Array")
+                return Ex(mcall(pre(obj), name, lua_str(kind)), "Array", el=BYTE)
             self.rep("packed_kind_unknown", self.where(n))
         if name == "resize" and len(args) == 1 and obj.t in ("Array", None):
             zero = self.zero_element(f.obj, obj)
+            if zero is None and (obj.el == BYTE or self.packed_kind(f.obj, 0) == "PackedByteArray"):
+                return self.method_call(obj, name, args, n)
             if zero is not None:
                 return Ex(mcall(pre(obj), name, f"{al}, {zero}"), "int")
             self.rep("resize_unfilled", self.where(n))
@@ -2923,7 +2947,7 @@ class Emitter:
         array's elements, or None when it leaves null, or the source does not say."""
         kind = self.packed_kind(node, 0)
         el = PACKED_ELEMENTS[kind] if kind is not None else obj.el
-        if el is None:
+        if el is None or el == BYTE:  # (a PackedByteArray fills itself)
             return None
         zero, mutable = self.type_default(P.TypeRef(name=el))
         return None if mutable else zero
@@ -3016,7 +3040,7 @@ class Emitter:
         r = self.method_call_plain(obj, name, args, n)
         if obj.t == "Array":
             if obj.el is not None and name in ELEMENT_METHODS and r.t is None:
-                r.t = obj.el
+                r.t = value_type(obj.el)
             elif name in SAME_ELEMENTS_METHODS and r.t == "Array":
                 r.el = obj.el
         elif r.el is None and r.t in ("Array", None):

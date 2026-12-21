@@ -9,6 +9,7 @@
 -- Checked against real Godot output by tests/files/json_test.luau (ref/json_ref.json).
 
 local Array = require("./Array")
+local ByteArray = require("./ByteArray")
 local Dictionary = require("./Dictionary")
 local Variant = require("./Variant")
 local Types = require("./Types")
@@ -213,7 +214,9 @@ function stringifyValue(out, n: number, v, indent: string, cur: number, sortKeys
 	end
 	local nl = indent == "" and "" or "\n"
 	local mt = t == "table" and getmetatable(v) or nil
-	if mt == Array then
+	if mt == ByteArray then
+		return stringifyValue(out, n, ByteArray.plain(v), indent, cur, sortKeys, markers, full)
+	elseif mt == Array then
 		if markers[v] then
 			n += 1
 			out[n] = '"[...]"'

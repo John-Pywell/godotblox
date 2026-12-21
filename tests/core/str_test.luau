@@ -8,6 +8,7 @@ local T = require("./testkit")
 local _Variant = require("../../src/engine/core/Variant") -- wires Variant into Array / Dictionary
 local Str = require("../../src/engine/core/Str")
 local Array = require("../../src/engine/core/Array")
+local ByteArray = require("../../src/engine/core/ByteArray")
 local Dictionary = require("../../src/engine/core/Dictionary")
 
 local eq, ok, no, near, arr = T.eq, T.ok, T.no, T.near, T.arr
@@ -1329,8 +1330,8 @@ eq(Str.to_ascii_buffer("abc"), arr(97, 98, 99))
 eq(Str.to_ascii_buffer("aé日b"), arr(97, 0x20, 0x20, 98), "non-ASCII characters become a space")
 eq(Str.to_utf16_buffer("a日😀"), arr(0x61, 0x00, 0xE5, 0x65, 0x3D, 0xD8, 0x00, 0xDE))
 eq(Str.to_utf32_buffer("a日"), arr(0x61, 0, 0, 0, 0xE5, 0x65, 0, 0))
-eq(Array.get_string_from_utf8(Str.to_utf8_buffer(JA)), JA, "round trip through Array.get_string_from_utf8")
-ok(Array.is(Str.to_utf8_buffer("x")))
+eq(Str.to_utf8_buffer(JA):get_string_from_utf8(), JA, "round trip through get_string_from_utf8")
+ok(ByteArray.is(Str.to_utf8_buffer("x")))
 
 ---------------------------------------------------------------------------------------------
 T.section("static: num")

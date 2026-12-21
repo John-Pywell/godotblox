@@ -3,8 +3,8 @@
     python tools/studio_sync.py [--port DIR] FILE.luau ...
 
 Each file is a module of the runtime (src/engine, src/roblox of the toolkit) or of the port's
-src/ folder, and goes to the instance that tools/place.py builds for it. Only a local place file
-(PlaceId 0) in Edit mode whose ReplicatedStorage holds the port's folder is changed.
+src/ folder, and goes to the instance that tools/place.py builds for it. The place must be in Edit
+mode, and either the local place file (PlaceId 0) or one that tools/studio_install.py filled.
 """
 import json
 import sys
@@ -44,7 +44,8 @@ def sync(port, files) -> None:
         path = Path(filename).resolve()
         source = "--!optimize 2\n" + rewrite(path.read_text(encoding="utf-8"), port.name)
         assert "]====]" not in source
-        code = (f'assert(game.PlaceId==0 and game.ReplicatedStorage:FindFirstChild({json.dumps(port.name)}) and '
+        code = (f'local root=game.ReplicatedStorage:FindFirstChild({json.dumps(port.name)})\n'
+                'assert(root and (game.PlaceId==0 or root:GetAttribute("godotblox")) and '
                 'game:GetService("RunService"):IsEdit())\n'
                 f'local m={target(port, path)}\nm.Source=[====[{source}]====]\nreturn m:GetFullName().." "..#m.Source')
         res = bridge.call("execute_luau", {"code": code, "datamodel_type": "Edit"})

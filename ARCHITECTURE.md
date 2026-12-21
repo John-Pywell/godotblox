@@ -163,7 +163,8 @@ over an empty world, a 3D game's world is behind them.
 | `AABB` | `Types.AABB` table `{position, size, ["end"]}` |
 | `Plane` | `Types.Plane` table `{normal, d}`, with `x`, `y`, `z` readable |
 | `Projection` | `Types.Projection` table `{x, y, z, w}` of `Vector4` columns |
-| `Array`, all `Packed*Array` | `Array`, **0-based inside the Lua table**: elements at `t[0]..t[n-1]`, length in `t.n`. Never use `#`. Build with `Array.new()`, `Array.from(luaList)`, iterate `for i = 0, a.n - 1` or `for _, v in a do`. |
+| `Array`, all `Packed*Array` but the next | `Array`, **0-based inside the Lua table**: elements at `t[0]..t[n-1]`, length in `t.n`. Never use `#`. Build with `Array.new()`, `Array.from(luaList)`, iterate `for i = 0, a.n - 1` or `for _, v in a do`. |
+| `PackedByteArray` | `ByteArray`, which reads like an `Array` (`t[i]`, `t.n`, its methods) and keeps the bytes in a buffer, `t._b`, at one byte each. The transpiler reads and writes the buffer itself where a script declares the type. |
 | `Dictionary` | `Dictionary` proxy (insertion ordered). `d[k]`, `d[k] = v`, `for _, key in d do`, methods `d:has(k)`, `d:get(k, default)`, `d:keys()`... Engine code can use `Dictionary.rawget(d, k)` / `Dictionary.rawkeys(d)` (1-based Lua list of keys). |
 | `Callable` | raw Luau function (lambdas) **or** `Signal.Callable` table. Always invoke with `Callable.invoke(c, ...)` (= `Variant.call`). |
 | `Signal` | `Signal` object: `:connect(callable, flags)`, `:disconnect`, `:is_connected`, `:emit(...)` |

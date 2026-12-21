@@ -6,6 +6,7 @@
 local Class = require("./Class")
 local Types = require("./Types")
 local Array = require("./Array")
+local ByteArray = require("./ByteArray")
 local Dictionary = require("./Dictionary")
 local Signal = require("./Signal")
 local Random = require("./Random")
@@ -25,12 +26,14 @@ Dictionary.valueTypes[Color] = true
 Dictionary.valueTypes[Rect2] = true
 Dictionary.valueTypes[Transform2D] = true
 Dictionary.valueTypes[Array] = true
+Dictionary.valueTypes[ByteArray] = true
 Dictionary.valueTypes[Dictionary] = true
 local INDEXED, COMPONENT -- below, with Variant.seti
 local numstr = Types.numstr
 
 local Variant = {}
 Variant.Array = Array
+Variant.ByteArray = ByteArray
 Variant.Dictionary = Dictionary
 
 local floor = math.floor
@@ -54,7 +57,7 @@ local function truthy(x): boolean
 		return x ~= ""
 	elseif t == "table" then
 		local mt = getmetatable(x)
-		if mt == Array then
+		if mt == Array or mt == ByteArray then
 			return rawget(x, "n") > 0
 		elseif mt == Dictionary then
 			return #x > 0
@@ -110,6 +113,10 @@ local function less(a, b): boolean
 		return (not a) and b
 	elseif ta == "table" then
 		local mt = getmetatable(a)
+		if mt == ByteArray or getmetatable(b) == ByteArray then
+			a, b = ByteArray.plain(a), ByteArray.plain(b)
+			mt = getmetatable(a)
+		end
 		if mt == Array and getmetatable(b) == Array then
 			local n = math.min(a.n, b.n)
 			for i = 0, n - 1 do
@@ -284,6 +291,8 @@ function writeValue(x): string
 				parts[i + 1] = writeValue(x[i])
 			end
 			return "[" .. table.concat(parts, ", ") .. "]"
+		elseif mt == ByteArray then
+			return writeValue(ByteArray.plain(x))
 		elseif mt == Dictionary then
 			local keys = Dictionary.rawkeys(x)
 			if #keys == 0 then
@@ -516,6 +525,8 @@ function Variant.contains(needle, haystack): boolean
 		local mt = getmetatable(haystack)
 		if mt == Array then
 			return Array.has(haystack, needle)
+		elseif mt == ByteArray then
+			return ByteArray.has(haystack, needle)
 		elseif mt == Dictionary then
 			return Dictionary.methods.has(haystack, needle)
 		end
@@ -720,7 +731,7 @@ function Variant.idx(base, index)
 		return base.x
 	elseif t == "table" then
 		local mt = getmetatable(base)
-		if mt == Dictionary or mt == Array then
+		if mt == Dictionary or mt == Array or mt == ByteArray then
 			return base[index]
 		elseif INDEXED[mt] then
 			return base[COMPONENT[index]]
@@ -865,6 +876,8 @@ function Variant.typeof(x): number
 		local mt = getmetatable(x)
 		if mt == Array then
 			return 28
+		elseif mt == ByteArray then
+			return 29
 		elseif mt == Dictionary then
 			return 27
 		elseif mt == Color then
@@ -919,6 +932,8 @@ function Variant.is(x, T): boolean
 			return getmetatable(x) == Types[b]
 		elseif b == "Vector4" or b == "Vector4i" then
 			return getmetatable(x) == Vector4
+		elseif b == "PackedByteArray" then
+			return getmetatable(x) == ByteArray
 		elseif b == "Array" or string.sub(b, 1, 6) == "Packed" then
 			return getmetatable(x) == Array
 		elseif b == "Dictionary" then
@@ -1002,6 +1017,8 @@ function Variant.hash(x): number
 		local mt = getmetatable(x)
 		if mt == Array then
 			return Array.hash(x)
+		elseif mt == ByteArray then
+			return x:hash()
 		elseif mt == Dictionary then
 			return Dictionary.methods.hash(x)
 		end
@@ -1015,6 +1032,8 @@ function Variant.duplicate(x, deep: boolean?)
 		local mt = getmetatable(x)
 		if mt == Array then
 			return Array.duplicate(x, deep)
+		elseif mt == ByteArray then
+			return ByteArray.duplicate(x)
 		elseif mt == Dictionary then
 			return Dictionary.methods.duplicate(x, deep)
 		end
@@ -1064,7 +1083,7 @@ function Variant.rand_from_seed(value: number)
 end
 
 Array._inject(Variant)
-require("./Bytes").install() -- the PackedByteArray methods of Array
+require("./Bytes").install() -- the methods of a PackedByteArray, and to_byte_array of an Array
 Dictionary._inject(Variant)
 Signal._inject(Variant)
 

@@ -17,6 +17,7 @@
 
 local Types = require("./Types")
 local Array = require("./Array")
+local ByteArray = require("./ByteArray")
 local Dictionary = require("./Dictionary")
 local Str = require("./Str")
 local Variant = require("./Variant")
@@ -411,6 +412,10 @@ function M.mini(a: number, b: number): number
 	return if a < b then a else b
 end
 
+local function isArray(x): boolean
+	return Array.is(x) or ByteArray.is(x)
+end
+
 -- clamp(value, min, max): `if value < min: value = min`, then `if value > max: value = max`.
 -- On vectors this compares WHOLE vectors (x first, then y) and returns `min` or `max`
 -- unchanged; it is not component-wise (use Vector2.clamp() for that), exactly like Godot.
@@ -439,7 +444,7 @@ function M.clamp(x, lo, hi)
 	end
 	local t = type(x)
 	if ((t == "string" or t == "boolean") and type(lo) == t and type(hi) == t)
-		or (Array.is(x) and Array.is(lo) and Array.is(hi)) then
+		or (isArray(x) and isArray(lo) and isArray(hi)) then
 		if Variant.less(x, lo) then
 			x = lo
 		end

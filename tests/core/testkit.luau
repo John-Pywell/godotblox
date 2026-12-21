@@ -9,6 +9,7 @@
 local process = require("@lune/process")
 
 local Array = require("../../src/engine/core/Array")
+local ByteArray = require("../../src/engine/core/ByteArray")
 local Dictionary = require("../../src/engine/core/Dictionary")
 
 local T = {}
@@ -33,6 +34,7 @@ local function show(v, depth: number?): string
 		end
 		return string.format("%.17g", v)
 	elseif t == "table" and d < 4 then
+		v = ByteArray.plain(v)
 		local mt = getmetatable(v)
 		if mt == Array then
 			local parts = {}
@@ -58,7 +60,7 @@ local function show(v, depth: number?): string
 end
 T.show = show
 
--- Structural equality: Arrays element by element, plain lists likewise, NaN == NaN,
+-- Structural equality: Arrays (a ByteArray as one) element by element, plain lists likewise, NaN == NaN,
 -- 0 and -0 are different.
 local function same(a, b): boolean
 	local ta, tb = type(a), type(b)
@@ -74,6 +76,7 @@ local function same(a, b): boolean
 		end
 		return a == b
 	elseif ta == "table" then
+		a, b = ByteArray.plain(a), ByteArray.plain(b)
 		local ma, mb = getmetatable(a), getmetatable(b)
 		if ma ~= mb then
 			return false

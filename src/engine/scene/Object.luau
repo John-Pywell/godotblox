@@ -502,7 +502,9 @@ local function copyValue(v, made)
 		return v
 	end
 	local mt = getmetatable(v)
-	if mt == Array then
+	if mt == Variant.ByteArray then
+		return Variant.duplicate(v)
+	elseif mt == Array then
 		local out = Variant.duplicate(v, false)
 		if made then
 			for i = 0, out.n - 1 do

@@ -165,8 +165,14 @@ function Headless.install(root: string)
 	-- what the build exported of the game's models (tools/models.py): the arrays of a mesh or
 	-- of another resource, by the res path the model's text names them with
 	local modelDir = generated .. "models/"
+	local leftOut = {} -- the meshes whose arrays a place doesn't get (tools/blobs.py)
+	if fs.isFile(generated .. "blobs/left_out.json") then
+		for _, path in serde.decode("json", fs.readFile(generated .. "blobs/left_out.json")) do
+			leftOut[path] = true
+		end
+	end
 	function Platform.loadBlob(resPath: string): buffer?
-		if string.sub(resPath, 1, 6) ~= "res://" then
+		if string.sub(resPath, 1, 6) ~= "res://" or leftOut[resPath] then
 			return nil
 		end
 		local file = modelDir .. string.sub(resPath, 7) .. ".bin"

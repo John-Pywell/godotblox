@@ -1486,7 +1486,7 @@ function Node.duplicate(self, flags: number?)
 			if type(k) == "string" and (exports[k] ~= nil or (nprops and nprops[k])) and getmetatable(v) ~= Signal_ then
 				if type(v) == "table" then
 					local mt = getmetatable(v)
-					if mt == Array or mt == Variant.Dictionary then
+					if mt == Array or mt == Variant.ByteArray or mt == Variant.Dictionary then
 						v = Variant.duplicate(v, true)
 					end
 				end

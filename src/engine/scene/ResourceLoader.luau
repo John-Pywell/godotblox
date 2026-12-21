@@ -516,11 +516,7 @@ local applyMoved
 
 local function arrayOf(bytes)
 	local b = Bytes.buffer(bytes)
-	local out = { n = buffer.len(b) }
-	for i = 0, out.n - 1 do
-		out[i] = buffer.readu8(b, i)
-	end
-	return Array.wrap(out)
+	return Variant.ByteArray.duplicate(Variant.ByteArray.wrap(b))
 end
 
 -- A property that no setter and no `_setprop` took.
@@ -625,7 +621,7 @@ local function isContainer(v): boolean
 		return false
 	end
 	local mt = getmetatable(v)
-	return (mt == Array or mt == Dictionary) and not shared[v]
+	return (mt == Array or mt == Variant.ByteArray or mt == Dictionary) and not shared[v]
 end
 
 -- The node that a scene holds in the place of an instance it loads later (a node saved with

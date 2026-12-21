@@ -8,12 +8,13 @@
 --   An array: u8 kind (0: none, and nothing follows), u32 elements, the elements.
 -- One long array of another resource (`put_data`): "GBD1", then one array as above.
 --
--- MeshData.read(buf) -> 1-based list of { arrays = {[0..12] = Array?}, shapes = {arrays...}? }
--- MeshData.array(buf) -> Array
+-- MeshData.read(buf) -> 1-based list of { arrays = {[0..12] = Array | ByteArray | nil}, shapes = {arrays...}? }
+-- MeshData.array(buf) -> Array | ByteArray
 --
 -- Colours that are equal are one Color, as in a surface made from arrays.
 
 local Array = require("./Array")
+local ByteArray = require("./ByteArray")
 local Types = require("./Types")
 
 local Color = Types.Color
@@ -26,13 +27,17 @@ local MeshData = {}
 local MAGIC = "GBM1"
 local DATA_MAGIC = "GBD1"
 local ARRAY_MAX = 13
-local ARRAY_CUSTOM0, ARRAY_CUSTOM3 = 6, 9
 local VECTOR3, VECTOR2, COLOR, FLOAT32, INT32, BYTE, FLOAT64, VECTOR4 = 1, 2, 3, 4, 5, 6, 7, 8
 -- bytes of one element of each kind
 local SIZE = { [VECTOR3] = 12, [VECTOR2] = 8, [COLOR] = 16, [FLOAT32] = 4, [INT32] = 4, [BYTE] = 1, [FLOAT64] = 8, [VECTOR4] = 16 }
 
 -- The array of `count` elements of `kind` that starts at `at`.
 local function readArray(buf: buffer, at: number, kind: number, count: number)
+	if kind == BYTE then
+		local bytes = buffer.create(count)
+		buffer.copy(bytes, 0, buf, at, count)
+		return ByteArray.wrap(bytes)
+	end
 	local out = table.create(count)
 	out.n = count
 	if kind == VECTOR3 then
@@ -66,10 +71,6 @@ local function readArray(buf: buffer, at: number, kind: number, count: number)
 		for i = 0, count - 1 do
 			out[i] = readi32(buf, at + i * 4)
 		end
-	elseif kind == BYTE then
-		for i = 0, count - 1 do
-			out[i] = readu8(buf, at + i)
-		end
 	elseif kind == FLOAT64 then
 		for i = 0, count - 1 do
 			out[i] = readf64(buf, at + i * 8)
@@ -96,11 +97,7 @@ local function readArrays(buf: buffer, at: number)
 				error("MeshData: unknown kind of array " .. kind)
 			end
 			local count = readu32(buf, at)
-			local array = readArray(buf, at + 4, kind, count)
-			if kind == BYTE and slot >= ARRAY_CUSTOM0 and slot <= ARRAY_CUSTOM3 then
-				rawset(array, "_bytes", true)
-			end
-			arrays[slot] = array
+			arrays[slot] = readArray(buf, at + 4, kind, count)
 			at += 4 + count * size
 		end
 	end

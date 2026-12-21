@@ -1,7 +1,7 @@
 --!nonstrict
 -- Crypto (random bytes) and HashingContext (MD5, SHA-1 and SHA-256 of bytes given in pieces).
 local Class = require("../core/Class")
-local Array = require("../core/Array")
+local ByteArray = require("../core/ByteArray")
 local Marshal = require("../core/Marshal")
 local Random = require("../core/Random")
 local Str = require("../core/Str")
@@ -29,12 +29,11 @@ function Crypto.generate_random_bytes(_self, size: number)
 		source = Random.new()
 		Random.randomize(source)
 	end
-	local out = table.create(size)
+	local out = ByteArray.new(math.max(size, 0))
 	for i = 0, size - 1 do
 		out[i] = Random.rand(source) % BYTE_VALUES
 	end
-	out.n = math.max(size, 0)
-	return Array.wrap(out)
+	return out
 end
 
 ---------------------------------------------------------------------------------------------
@@ -74,7 +73,7 @@ end
 function HashingContext.finish(self)
 	local chunks = self._chunks
 	if chunks == nil then
-		return Array.new()
+		return ByteArray.new()
 	end
 	self._chunks = nil
 	return HASHES[self._kind](table.concat(chunks))

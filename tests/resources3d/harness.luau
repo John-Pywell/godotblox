@@ -17,6 +17,7 @@ Headless.prime() -- scripts load from inside metamethods, where file reads canno
 Headless.setQuiet(true)
 local Main = require("../../src/engine/Main")
 local Array = require("../../src/engine/core/Array")
+local ByteArray = require("../../src/engine/core/ByteArray")
 local Dictionary = require("../../src/engine/core/Dictionary")
 local GD = require("../../src/engine/core/GD")
 local Signal = require("../../src/engine/core/Signal")
@@ -78,6 +79,7 @@ local function differ(got, want, path: string, tolerance: number): string?
 			return nil
 		end
 	elseif type(got) == "table" and type(want) == "table" then
+		got = ByteArray.plain(got)
 		local mt = getmetatable(got)
 		local kind = kinds[mt]
 		local list

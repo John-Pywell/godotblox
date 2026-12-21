@@ -37,13 +37,22 @@ def norm_type(t: Optional[str]) -> Optional[str]:
     return t
 
 
+# The elements of an array known to be a PackedByteArray: ints, which are kept in a Luau buffer that
+# transpiled code reads and writes itself (src/engine/core/ByteArray.luau).
+BYTE = "byte"
+
 # What one element of each packed array type is.
 PACKED_ELEMENTS = {
-    "PackedByteArray": "int", "PackedInt32Array": "int", "PackedInt64Array": "int",
+    "PackedByteArray": BYTE, "PackedInt32Array": "int", "PackedInt64Array": "int",
     "PackedFloat32Array": "float", "PackedFloat64Array": "float", "PackedStringArray": "String",
     "PackedVector2Array": "Vector2", "PackedVector3Array": "Vector3", "PackedVector4Array": "Vector4",
     "PackedColorArray": "Color",
 }
+
+
+def value_type(el: Optional[str]) -> Optional[str]:
+    """The static type of an element that is read out of an array whose elements are `el`."""
+    return "int" if el == BYTE else el
 
 
 def element_type(t: Optional[str]) -> Optional[str]:

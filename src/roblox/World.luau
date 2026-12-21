@@ -9,6 +9,8 @@
 --                    give a MeshPart another mesh, so the parts are clones of these.
 --   root.Surfaces    a SurfaceAppearance for each picture that is on a model, named as in
 --                    assets/surfaces ([res:// path] = its sizes). Its maps cannot be set by a script.
+--                    A place whose assets are not uploaded has none of them (an appearance takes no
+--                    file of Studio's content folder): they are made here of the pictures.
 --
 -- Shapes that no file has become EditableMeshes, and pictures that scripts paint become
 -- EditableImages. Both need "Allow Mesh / Image APIs" in the settings of a published game.
@@ -411,9 +413,18 @@ function World.driver(root)
 				held.template = surfaces[name]
 			else
 				task.spawn(function()
-					local map = if name and surfaces[name] then surfaces[name].ColorMapContent else content(texture)
-					local ok, made = pcall(AssetService.CreateSurfaceAppearanceAsync, AssetService,
-						{ ColorMap = map, EmissiveMask = if glowing then whiteContent() else nil })
+					local ok, made = pcall(function()
+						local map
+						if name and surfaces[name] then
+							map = surfaces[name].ColorMapContent
+						elseif name then
+							map = Content.fromObject(AssetService:CreateEditableImageAsync(Content.fromUri(Platform.contentUri(name))))
+						else
+							map = content(texture)
+						end
+						return AssetService:CreateSurfaceAppearanceAsync(
+							{ ColorMap = map, EmissiveMask = if glowing then whiteContent() else nil })
+					end)
 					if not ok then
 						warnOnce(key, "World: a picture cannot be shown: " .. tostring(made))
 						return

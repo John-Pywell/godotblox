@@ -68,6 +68,8 @@ local function valueText(x): string
 				parts[i + 1] = valueText(x[i])
 			end
 			return "[" .. table.concat(parts, ",") .. "]"
+		elseif meta == Variant.ByteArray then
+			return "b" .. string.format("%q", x:get_string_from_ascii())
 		elseif meta == Dictionary then
 			local vals = rawget(x, VALS)
 			local parts = {}
@@ -109,7 +111,7 @@ local function canon(k)
 	local text = valueText(k)
 	local c = interned[text]
 	if c == nil then
-		if meta == Dictionary or meta == Variant.Array then
+		if meta == Dictionary or meta == Variant.Array or meta == Variant.ByteArray then
 			if texts[k] then
 				-- it was another key before it was changed, and still is that one
 				k = k:duplicate()

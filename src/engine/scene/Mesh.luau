@@ -30,6 +30,7 @@
 
 local Class = require("../core/Class")
 local Array = require("../core/Array")
+local ByteArray = require("../core/ByteArray")
 local Dictionary = require("../core/Dictionary")
 local Signal = require("../core/Signal")
 local Types = require("../core/Types")
@@ -606,7 +607,7 @@ local function makeSurface(primitive: number, arrays, flags: number, shapes, lod
 			if custom.n ~= len * CUSTOM_SIZE[kind] then
 				wrong = true
 			elseif kind < 4 then
-				rawset(custom, "_bytes", true)
+				arrays[ARRAY_CUSTOM0 + i] = ByteArray.of(custom)
 			end
 		end
 	end

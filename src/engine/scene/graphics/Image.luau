@@ -12,6 +12,7 @@
 local Class = require("../../core/Class")
 local Types = require("../../core/Types")
 local Array = require("../../core/Array")
+local ByteArray = require("../../core/ByteArray")
 local Dictionary = require("../../core/Dictionary")
 local Platform = require("../../core/Platform")
 local ObjectModule = require("../Object")
@@ -202,6 +203,9 @@ local function toBuffer(data)
 		local b = ResourceLoader.Bytes and ResourceLoader.Bytes.buffer(data) or data:buffer()
 		return b, buffer.len(b)
 	end
+	if mt == ByteArray then
+		return data._b, data.n
+	end
 	-- Array of byte values (0-based)
 	local n = data.n or 0
 	local b = buffer.create(n)
@@ -319,7 +323,9 @@ local function initialize(self, w: number, h: number, mip, fmt: number, data)
 		end
 		self._buf = buf
 		if fmt == FMT.RGBAF then
-			self._floats, self._floatsVer = src, self._ver
+			local floats = buffer.create(len)
+			buffer.copy(floats, 0, src, 0, len)
+			self._floats, self._floatsVer = floats, self._ver
 		end
 	else
 		self._buf = buffer.create(w * h * 4)
@@ -467,12 +473,11 @@ function Image.get_data_size(self): number
 	return self._w * self._h * (PIXEL_SIZE[self._fmt] or 4)
 end
 
--- PackedByteArray (Array of bytes) in the image's own format
+-- PackedByteArray in the image's own format
 function Image.get_data(self)
-	local out = { n = 0 }
 	local buf = self._buf
 	if buf == nil then
-		return Array.wrap(out)
+		return ByteArray.new()
 	end
 	local f = self._fmt
 	local ps = PIXEL_SIZE[f] or 4
@@ -539,13 +544,7 @@ function Image.get_data(self)
 			writeu32(raw, o, floor(rf / scale + 0.5) + floor(gf / scale + 0.5) * 512 + floor(bf / scale + 0.5) * 262144 + e * 134217728)
 		end
 	end
-	local len = n * ps
-	out = table.create(len)
-	out.n = len
-	for i = 0, len - 1 do
-		out[i] = readu8(raw, i)
-	end
-	return Array.wrap(out)
+	return ByteArray.wrap(raw)
 end
 
 -- (pixels, w, h) as RGBA8, for textures

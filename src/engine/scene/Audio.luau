@@ -59,6 +59,7 @@
 local Class = require("../core/Class")
 local Types = require("../core/Types")
 local Array = require("../core/Array")
+local ByteArray = require("../core/ByteArray")
 local Platform = require("../core/Platform")
 local Hooks = require("../core/Hooks")
 local GD = require("../core/GD")
@@ -1015,7 +1016,7 @@ end
 function AudioStreamWAV.get_data(self)
 	local d = self.data
 	if d == nil then
-		d = Array.new()
+		d = ByteArray.new()
 	end
 	return d
 end

@@ -22,6 +22,7 @@
 
 local Variant = require("./Variant")
 local Array = require("./Array")
+local ByteArray = require("./ByteArray")
 local Dictionary = require("./Dictionary")
 
 local Str = {}
@@ -42,6 +43,12 @@ local INT64_MAX = 2 ^ 63 -- closest double to 9223372036854775807
 local function newArray(t, n: number)
 	t.n = n
 	return Array.wrap(t)
+end
+
+-- A PackedByteArray of the first `n` numbers of the 0-based table `t`.
+local function newBytes(t, n: number)
+	t.n = n
+	return ByteArray.from(t)
 end
 
 ---------------------------------------------------------------------------------------------
@@ -1778,12 +1785,12 @@ function Str.hex_decode(s: string)
 	local len = #s
 	local out = {}
 	if len % 2 ~= 0 or sfind(s, "%X") then
-		return newArray(out, 0)
+		return newBytes(out, 0)
 	end
 	for i = 1, len, 2 do
 		out[(i - 1) / 2] = tonumber(ssub(s, i, i + 1), 16)
 	end
-	return newArray(out, len / 2)
+	return newBytes(out, len / 2)
 end
 
 ---------------------------------------------------------------------------------------------
@@ -2178,7 +2185,7 @@ local function wordsToBytes(words)
 		out[n + 3] = band(word, 0xFF)
 		n += 4
 	end
-	return newArray(out, n)
+	return newBytes(out, n)
 end
 
 -- Hashes of the UTF-8 encoding of the string, as lower-case hexadecimal text ...
@@ -2562,15 +2569,10 @@ function Str.is_valid_ip_address(s: string): boolean
 end
 
 ---------------------------------------------------------------------------------------------
--- Buffers (PackedByteArray = Array of byte values)
+-- Buffers (PackedByteArray)
 ---------------------------------------------------------------------------------------------
 function Str.to_utf8_buffer(s: string)
-	local n = #s
-	local out = table.create(n)
-	for i = 1, n do
-		out[i - 1] = sbyte(s, i)
-	end
-	return newArray(out, n)
+	return ByteArray.fromString(s)
 end
 
 -- One byte per character; characters above U+007F become a space (0x20), like Godot.
@@ -2586,7 +2588,7 @@ function Str.to_ascii_buffer(s: string)
 		out[i] = cp <= 0x7F and cp or 0x20
 		i += 1
 	end
-	return newArray(out, cn)
+	return newBytes(out, cn)
 end
 
 -- UTF-16 (little-endian, no BOM)
@@ -2609,7 +2611,7 @@ function Str.to_utf16_buffer(s: string)
 			k += 2
 		end
 	end
-	return newArray(out, k)
+	return newBytes(out, k)
 end
 
 -- UTF-32 (little-endian, no BOM)
@@ -2624,7 +2626,7 @@ function Str.to_utf32_buffer(s: string)
 		out[k + 3] = rshift(c, 24)
 		k += 4
 	end
-	return newArray(out, k)
+	return newBytes(out, k)
 end
 
 ---------------------------------------------------------------------------------------------

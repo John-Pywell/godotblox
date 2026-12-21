@@ -33,6 +33,7 @@ The port's hooks module (godotblox.json "hooks") can take part:
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import re
@@ -53,6 +54,7 @@ INTERPRETED = os.environ.get("GODOTBLOX_INTERPRETED") == "1"
 
 RUNTIME = project.TOOLKIT / "src"
 REQUIRED = ("res/_index", "res/_files", "res/project.godot", "assets/images", "assets/fonts/index", "assets/audio")
+VALUE_LENGTH = 199_000  # characters; a StringValue holds fewer than 200,000
 ENTRY = (".server", ".client", ".headless")
 
 
@@ -169,7 +171,11 @@ def rewrite(source: str, name: str) -> str:
             return f'require({index(f"game:GetService(\"ServerStorage\"):WaitForChild({json.dumps(name)})", parts[1:])})'
         return f"require({index(shared, [m[1], *parts])})"
 
-    source = re.sub(r'require\("([.][^"\n]+)"\)', relative, source)
+    source, count = re.subn(r'require\("([.][^"\n]+)"\)', relative, source)
+    if count and re.search(r"function[^(\n]*\([^)]*\bscript\b|\blocal\b[^=\n]*\bscript\b", source):
+        # a variable called `script` somewhere: the requires go by another name
+        top = re.match(r"(?:--!.*\n)*", source).end()
+        source = source[:top] + "local _module = script " + source[top:].replace("require(script.Parent", "require(_module.Parent")
     return re.sub(r'require\("@(engine|roblox|game|place)(?:/([^"\n]+))?"\)', alias, source)
 
 
@@ -216,9 +222,27 @@ def add_models(root: Node, port: project.Port, assets: Path | None) -> bool:
                         part.add(Node("Bone", str(bind), props=position("CFrame",
                             *((v - m) * studs for v, m in zip(rest, middle)))))
     folder = root.add(Node("Folder", "Surfaces"))
+    if ids is None:
+        return True  # (a SurfaceAppearance takes uploaded pictures only: src/roblox/World.luau makes them)
     for path in sorted({file for entry in surfaces.values() for file in entry["files"]}):
         folder.add(Node("SurfaceAppearance", path, props=content("ColorMap", path)))
     return True
+
+
+def add_blobs(root: Node, port: project.Port, index: dict[str, str]) -> None:
+    """The folder Blobs: the models' long arrays (tools/blobs.py), each a StringValue in base64
+    whose children hold what is over the length that one may have."""
+    folder = root.add(Node("Folder", "Blobs"))
+    packed = port.generated / "blobs"
+    for i, file in enumerate(sorted(packed.rglob("*.zst")) if packed.is_dir() else ()):
+        text = base64.b64encode(file.read_bytes()).decode("ascii")
+        node = folder
+        for n, at in enumerate(range(0, len(text), VALUE_LENGTH)):
+            held = node.add(Node("StringValue", str(n), props=f'<string name="Value">{text[at:at + VALUE_LENGTH]}</string>'))
+            if n == 0:
+                node = held
+        node.name = "b" + str(i)
+        index["blob/" + file.relative_to(packed).as_posix()[:-4]] = node.name
 
 
 def build(port: project.Port, output: Path | None = None, assets: Path | None = None) -> Path:
@@ -284,6 +308,8 @@ def build(port: project.Port, output: Path | None = None, assets: Path | None = 
                     source = "--!native\n" + source
             place.index[group + "/" + rel] = "m" + str(i)
             node.module("m" + str(i), source)
+
+    add_blobs(root, port, place.index)
 
     place.config = {"name": name, "content": port.content, "skipAutoloads": port.skip_autoloads}
     place.service("ServerScriptService").add(Node(

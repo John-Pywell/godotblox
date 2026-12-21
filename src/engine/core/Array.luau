@@ -1,6 +1,6 @@
 --!nonstrict
 --!native
--- Godot Array (also used for every Packed*Array).
+-- Godot Array (also used for every Packed*Array but PackedByteArray, which ByteArray.luau is).
 --
 -- Storage is 0-based inside the Lua table itself: elements live at t[0] .. t[n-1] and the
 -- length is the field `n`. That lets transpiled code use plain `arr[i]` for element access
@@ -84,6 +84,14 @@ Array.__eq = function(a, b)
 	if n ~= rawget(b, "n") then
 		return false
 	end
+	if getmetatable(a) ~= Array or getmetatable(b) ~= Array then -- (a ByteArray)
+		for i = 0, n - 1 do
+			if a[i] ~= b[i] then
+				return false
+			end
+		end
+		return true
+	end
 	for i = 0, n - 1 do
 		if not Variant.equals(rawget(a, i), rawget(b, i)) then
 			return false
@@ -96,13 +104,17 @@ Array.__add = function(a, b)
 	local an, bn = rawget(a, "n"), rawget(b, "n")
 	local t = table.create(an + bn)
 	for i = 0, an - 1 do
-		t[i] = rawget(a, i)
+		t[i] = a[i]
 	end
 	for i = 0, bn - 1 do
-		t[an + i] = rawget(b, i)
+		t[an + i] = b[i]
 	end
 	t.n = an + bn
-	return setmetatable(t, Array)
+	setmetatable(t, Array)
+	if getmetatable(a) ~= Array then -- (a ByteArray, whose sum is one)
+		return a.from(t)
+	end
+	return t
 end
 
 Array.__len = function(t)
@@ -135,7 +147,7 @@ Array.push_back = Array.append
 function Array.append_array(t, other)
 	local n = t.n
 	for i = 0, other.n - 1 do
-		rawset(t, n + i, rawget(other, i))
+		rawset(t, n + i, other[i])
 	end
 	t.n = n + other.n
 end
@@ -595,16 +607,6 @@ function Array.join(t, sep: string): string
 	end
 	return table.concat(parts, sep or "")
 end
-
--- PackedByteArray helpers
-function Array.get_string_from_utf8(t): string
-	local parts = table.create(t.n)
-	for i = 0, t.n - 1 do
-		parts[i + 1] = string.char(rawget(t, i))
-	end
-	return table.concat(parts)
-end
-Array.get_string_from_ascii = Array.get_string_from_utf8
 
 function Array._inject(v)
 	Variant = v

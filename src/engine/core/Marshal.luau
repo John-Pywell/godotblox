@@ -13,6 +13,7 @@
 -- Layout: one tag byte per value, little endian payloads.
 
 local Array = require("./Array")
+local ByteArray = require("./ByteArray")
 local Dictionary = require("./Dictionary")
 local Types = require("./Types")
 
@@ -30,7 +31,8 @@ local Color, Rect2, Transform2D = Types.Color, Types.Rect2, Types.Transform2D
 
 local T_NIL, T_FALSE, T_TRUE, T_INT8, T_INT32, T_INTD, T_FLOAT = 0, 1, 2, 3, 4, 5, 6
 local T_STR8, T_STR32, T_VECTOR, T_COLOR, T_RECT2, T_XFORM, T_ARRAY, T_DICT = 7, 8, 9, 10, 11, 12, 13, 14
-local T_FIRST_3D = 15
+local T_BYTES = 15
+local T_FIRST_3D = 16
 local MAX_DEPTH = 512
 
 -- The 3D types, as float32 numbers, which is what they are made of.
@@ -213,6 +215,13 @@ local function encodeValue(v, depth: number)
 				encodeValue(k, depth + 1)
 				encodeValue(dget(v, k), depth + 1)
 			end
+		elseif mt == ByteArray then
+			local n = v.n
+			local b = grow(len + 5 + n)
+			writeu8(b, len, T_BYTES)
+			writeu32(b, len + 1, n)
+			bcopy(b, len + 5, v._b, 0, n)
+			W.len = len + 5 + n
 		elseif mt == Array then
 			local n = v.n
 			local b = grow(len + 5)
@@ -385,6 +394,16 @@ function decodeValue(depth: number)
 		local s = readstring(b, p + 4, n)
 		RP = p + 4 + n
 		return s
+	elseif tag == T_BYTES then
+		RP = p
+		need(4)
+		local n = readu32(b, p)
+		RP = p + 4
+		need(n)
+		local bytes = bcreate(n)
+		bcopy(bytes, 0, b, p + 4, n)
+		RP = p + 4 + n
+		return ByteArray.wrap(bytes)
 	elseif tag == T_VECTOR then
 		RP = p
 		need(12)
@@ -444,25 +463,9 @@ function Marshal.decode(s: string)
 end
 
 ---------------------------------------------------------------------------------------------
--- PackedByteArray (Array of byte numbers) <-> string
+-- PackedByteArray <-> string
 ---------------------------------------------------------------------------------------------
-function Marshal.bytesToString(arr): string
-	local n = arr.n
-	local b = bcreate(n)
-	for i = 0, n - 1 do
-		writeu8(b, i, rawget(arr, i) or 0)
-	end
-	return buffer.tostring(b)
-end
-
-function Marshal.stringToBytes(s: string)
-	local n = #s
-	local t = table.create(n)
-	for i = 1, n do
-		t[i - 1] = string.byte(s, i)
-	end
-	t.n = n
-	return setmetatable(t, Array)
-end
+Marshal.bytesToString = ByteArray.toString
+Marshal.stringToBytes = ByteArray.fromString
 
 return Marshal
