@@ -10,9 +10,9 @@
 --
 -- Scope: value, method, audio, position, rotation, scale and blend shape tracks, all
 -- interpolation, update and loop modes, key triggering windows, seek, queue, root motion,
--- re-entrancy. Cross-fading between animations (blend times > 0) and capture tracks are not
--- implemented: a blend time > 0 behaves like 0 (warned once). Bezier and animation-playback
--- tracks are ignored (warned once). Compressed tracks are not read.
+-- cross-fading, re-entrancy. Capture tracks are played as continuous ones (warned once). Bezier
+-- and animation-playback tracks are ignored (warned once). Compressed tracks are not read, and
+-- sounds are not made quieter while their animation fades.
 --
 -- Data layout: an Animation keeps `_tracks` (1-based list of plain track tables, built from the
 -- raw `tracks/N/...` scene properties in `_setprop`). Keys are parallel 1-based Lua arrays
@@ -3084,7 +3084,7 @@ local function blendProcess(self, it, pDelta, updateOnly)
 	local gen = self._cacheGen
 	local anim = it.ad.animation
 	local time, delta, seeked, external, loopedFlag = it.time, it.delta, it.seeked, it.external, it.looped
-	local weight = 1
+	local weight = it.weight
 	local tracks = anim._tracks
 	local caches = it.b.caches
 	local ok = true
@@ -3489,6 +3489,8 @@ function AnimationPlayer.__init(self)
 		internal_seeked = false,
 		started = false,
 	}
+	-- Animations being faded out: playback data with the time the fade takes and the weight left.
+	self._blends = {}
 	self._queue = {}
 	self._next = {}
 	self._blendTimes = {}
@@ -3512,8 +3514,18 @@ local function pbEnd(pb): number
 	return et
 end
 
--- AnimationPlayer::_process_playback_data (p_is_current = true, weight 1)
-local function processPlaybackData(self, cd, pDelta, seeked, internalSeeked, started)
+-- The weight that the animations being faded out leave for the current one.
+local function currentBlendAmount(self): number
+	local blend = 1
+	for _, b in self._blends do
+		blend -= b.left
+	end
+	return math.max(0, blend)
+end
+
+-- AnimationPlayer::_process_playback_data: moves an animation on, and adds it as an instance to
+-- the ones to blend, in the record `it`
+local function processPlaybackData(self, it, cd, pDelta, weight, seeked, internalSeeked, started, isCurrent)
 	local speed = self.speed_scale * cd.speed_scale
 	local backwards = signbit(speed)
 	local delta = started and 0 or pDelta * speed
@@ -3549,14 +3561,16 @@ local function processPlaybackData(self, cd, pDelta, seeked, internalSeeked, sta
 		nextPos = pingpong(nextPos - start, end_ - start) + start
 	end
 	local prevPos = cd.pos
-	if lm == LOOP_NONE then
+	if isCurrent and lm == LOOP_NONE then
 		if not backwards and isLessOrEqualApprox(prevPos, end_) and isEqualApprox(nextPos, end_) then
 			nextPos = end_
+			weight = 1
 			self._endReached = true
 			self._endNotify = isLessApprox(prevPos, end_)
 		end
 		if backwards and isGreaterOrEqualApprox(prevPos, start) and isEqualApprox(nextPos, start) then
 			nextPos = start
+			weight = 1
 			self._endReached = true
 			self._endNotify = isGreaterApprox(prevPos, start)
 		end
@@ -3571,7 +3585,10 @@ local function processPlaybackData(self, cd, pDelta, seeked, internalSeeked, sta
 	if isZeroApprox(idelta) and backwards then
 		idelta = NEG_ZERO
 	end
-	return time, idelta, start, end_, iseeked, not internalSeeked and not started, looped
+	it.ad, it.time, it.delta, it.seeked, it.external, it.looped =
+		cd.from, time, idelta, iseeked, not internalSeeked and not started, looped
+	it.start, it.finish, it.weight, it.b = start, end_, weight, nil
+	table.insert(self._instances, it)
 end
 
 local blendPostProcess
@@ -3648,7 +3665,7 @@ local function processAnimation(self, delta: number, updateOnly: boolean?)
 	local anim = fromData.animation
 	-- A loop that only changes how its node looks need not evaluate tracks until near view.
 	if not Platform.headless and not updateOnly and not pb.started and not pb.seeked and self._pdepth == 0
-		and pb.start_time < 0 and pb.end_time < 0 then
+		and pb.start_time < 0 and pb.end_time < 0 and #self._blends == 0 then
 		local cm = cullMode(anim)
 		if cm > 0 then
 			local p = self._parent
@@ -3703,7 +3720,7 @@ local function processAnimation(self, delta: number, updateOnly: boolean?)
 	-- Between its keys there is no value to blend. Keep playback time and
 	-- mixer signals in sync, falling through for boundaries, seeks and loops.
 	if not pb.started and not pb.seeked and self._pdepth == 0 and self._cacheValid
-		and pb.start_time < 0 and pb.end_time < 0 and anim.loop_mode == LOOP_LINEAR
+		and pb.start_time < 0 and pb.end_time < 0 and #self._blends == 0 and anim.loop_mode == LOOP_LINEAR
 		and not rawget(self, "deterministic") and rawget(self, "callback_mode_discrete") ~= DISCRETE_FORCE_CONTINUOUS
 		and #anim._tracks == 1 then
 		local tr = anim._tracks[1]
@@ -3740,24 +3757,40 @@ local function processAnimation(self, delta: number, updateOnly: boolean?)
 		pb.seeked = false
 		pb.internal_seeked = false
 	end
-	local time, idelta, start, finish, iseeked, external, looped = processPlaybackData(self, pb, delta, seeked, internalSeeked, started)
 	-- make_animation_instance: the instance list is shared with processes nested in this one
 	-- (a seek / stop / play from a method key, a setter or a signal handler), which blend
 	-- every listed instance and clear the list when done, exactly like Godot.
 	local depth = self._pdepth + 1
 	self._pdepth = depth
-	local recs = self._recs
-	local it = recs[depth]
-	if it == nil then
-		it = {}
-		recs[depth] = it
+	local recs = self._recs[depth]
+	if recs == nil then
+		recs = { {} }
+		self._recs[depth] = recs
 	end
-	it.ad, it.time, it.delta, it.seeked, it.external, it.looped = fromData, time, idelta, iseeked, external, looped
-	it.start, it.finish = start, finish
-	it.b = nil
 	local insts = self._instances
-	local n = #insts + 1
-	insts[n] = it
+	processPlaybackData(self, recs[1], pb, delta, currentBlendAmount(self), seeked, internalSeeked, started, true)
+	local blends = self._blends
+	local fading = #blends
+	if fading > 0 then
+		if self._endReached then
+			self._blends = {}
+			fading = 0
+		else
+			local kept = {}
+			for k, b in blends do
+				b.left = math.max(0, b.left - abs(self.speed_scale * delta) / b.time)
+				if isLessOrEqualApprox(b.left, 0) then
+					b.left = CMP_EPSILON -- (its last frame may still count)
+				else
+					table.insert(kept, b)
+				end
+				recs[k + 1] = recs[k + 1] or {}
+				processPlaybackData(self, recs[k + 1], b, delta, b.left, false, false, false, false)
+			end
+			self._blends = kept
+		end
+	end
+	local n = #insts
 	local list = self._lists[depth]
 	if list == nil then
 		list = {}
@@ -3789,7 +3822,7 @@ local function processAnimation(self, delta: number, updateOnly: boolean?)
 		for i = 1, n do
 			local b = list[i].b
 			if b then
-				blendTotals(b, 1)
+				blendTotals(b, list[i].weight)
 			end
 		end
 		local ok = true
@@ -3809,7 +3842,10 @@ local function processAnimation(self, delta: number, updateOnly: boolean?)
 	blendPostProcess(self)
 	emit(self, "mixer_applied")
 	table.clear(insts)
-	it.ad, it.b = nil, nil
+	for k = 1, fading + 1 do
+		local it = recs[k]
+		it.ad, it.b = nil, nil
+	end
 	self._pdepth = depth - 1
 end
 AnimationPlayer._process_animation = processAnimation
@@ -3883,6 +3919,7 @@ local function stopInternal(self, reset: boolean, keepState: boolean)
 	local pb = self._pb
 	local start = pb.from and pbStart(pb) or 0
 	if reset then
+		table.clear(self._blends)
 		if keepState then
 			pb.pos = start
 		else
@@ -3938,7 +3975,12 @@ function AnimationPlayer.play_section(self, name, startTime, endTime, customBlen
 			blendTime = self.playback_default_blend_time
 		end
 		if isGreaterApprox(blendTime, 0) then
-			warnOnce("blendtime", "AnimationPlayer: blend times > 0 are not supported by this runtime (played without cross-fade).")
+			table.insert(self._blends, {
+				from = pb.from, pos = pb.pos, speed_scale = pb.speed_scale, start_time = pb.start_time, end_time = pb.end_time,
+				time = blendTime, left = currentBlendAmount(self),
+			})
+		else
+			table.clear(self._blends)
 		end
 	end
 	-- (_clear_playing_caches: animation-playback tracks are not supported)
