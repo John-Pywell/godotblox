@@ -870,7 +870,7 @@ function PackedScene.instantiate(self, _editState: number?)
 			for j = 1, #props, 3 do
 				local key, v = props[j], props[j + 1]
 				if key == "script" then
-					Object.set_script(node, v)
+					Object._change_script(node, v)
 					setters, sp = node.__setters, node._setprop
 					continue
 				end

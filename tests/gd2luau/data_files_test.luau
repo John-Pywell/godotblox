@@ -29,4 +29,11 @@ T.eq(FileAccess.get_file_as_string("res://facts/kept/out.json"), "", "read again
 T.eq(#warnings, 1, "one warning for a file")
 T.ok(string.find(warnings[1] or "", "res://facts/kept/out.json", 1, true) ~= nil, "which names it")
 
+T.section("which files a folder has")
+local listed = {}
+for _, name in H.GD.G.DirAccess.get_files_at("res://facts/shapes") do
+	table.insert(listed, name)
+end
+T.eq(table.concat(listed, " "), "ship.blend", "a .blend that Godot imports, and not one it keeps or doesn't know")
+
 T.finish("data_files_test")

@@ -773,10 +773,14 @@ end
 ---------------------------------------------------------------------------------------------
 -- Bound method reference (`obj.method` used as a value). The transpiler also writes this for a
 -- receiver of unknown type when some class has a method of the name: of a Dictionary it is the
--- entry of that name, as in Godot (which never gives a Dictionary's own methods this way).
+-- entry of that name, as in Godot (which never gives a Dictionary's own methods this way), and
+-- of an AABB or another value its member (`box.end`).
 function Variant.callable(obj, method)
-	if getmetatable(obj) == Dictionary then
+	local meta = getmetatable(obj)
+	if meta == Dictionary then
 		return obj[method]
+	elseif Dictionary.valueTypes[meta] and meta ~= Array then
+		return Variant.getp(obj, method)
 	end
 	return Callable.new(obj, method)
 end

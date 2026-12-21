@@ -12,4 +12,7 @@ T.eq(got[2], 9, "an entry named like a method of Dictionary")
 T.eq(got[3], nil, "an entry that holds null")
 T.eq(got.n, 4, "count")
 
+T.section("the member of a box whose name is a method of a class")
+T.eq(H.script("entries").new():run_ends()[0], vector.create(5, 7, 9), "end")
+
 T.finish("entries_test")

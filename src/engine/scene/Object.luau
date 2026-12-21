@@ -60,9 +60,9 @@ function Object.get_script_constant_map(script)
 	return map
 end
 
--- Replace the script of an existing object (scene files may override the script of an
--- instanced node). The instance keeps its identity: its metatable is swapped, fields of the
--- old script are dropped and the new script's initialisers and `_init` run.
+-- Replace the script of an existing object. The instance keeps its identity: its metatable is
+-- swapped, fields of the old script are dropped, and the initialisers of the new script and of
+-- every script it extends run, then `_init`: a script that both extend starts anew too.
 function Object.set_script(self, script)
 	local old = Class.classOf(self)
 	if script == nil or script == old then
@@ -80,7 +80,7 @@ function Object.set_script(self, script)
 	setmetatable(self, script.__mt)
 	local had = {}
 	for _, c in old.__chain do
-		had[c] = true
+		had[c] = not rawget(c, "__script")
 	end
 	for _, c in script.__chain do
 		if not had[c] then
@@ -91,8 +91,26 @@ function Object.set_script(self, script)
 		end
 	end
 	local init = script._init
-	if init and init ~= old._init then
+	if init then
 		init(self)
+	end
+end
+
+-- The same for a scene that gives a node of the scene it instances or inherits another script:
+-- what the exported variables of the old script held goes to those of the new one, through their
+-- setters.
+function Object._change_script(self, script)
+	local names, values = {}, {}
+	for name in Class.classOf(self).__exports do
+		table.insert(names, name)
+		values[name] = getp(self, name)
+	end
+	table.sort(names)
+	Object.set_script(self, script)
+	for _, name in names do
+		if self.__exports[name] then
+			setp(self, name, values[name])
+		end
 	end
 end
 
