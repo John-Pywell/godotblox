@@ -104,8 +104,10 @@ The upload tools fill in an asset map of the same form:
 1. `python tools/check_pictures.py --port <port>` reads the text and the codes in every picture.
    Roblox moderates the account that uploads, not only the file: one picture with a web address
    on a sign, a QR code or a phone number can suspend it. The check lists what it finds; a flagged
-   picture is changed in the game, or, once seen to be harmless, listed in the port's
-   `godotblox.json` as `"uploads": {"reviewed": [...]}`.
+   picture is changed in the game, replaced on Roblox only by a copy of the port's
+   (`"images": {"replace": {"<the project's picture>": "<the port's file>"}}`: every picture of
+   the game with the same pixels, a model's included, is the copy in the build), or, once seen
+   to be harmless, listed in the port's `godotblox.json` as `"uploads": {"reviewed": [...]}`.
 2. `python tools/upload_assets.py --port <port> --map map.json` uploads the pictures and sounds
    through Open Cloud, with an API key that may write assets (`ROBLOX_API_KEY`, or the file
    `~/.roblox-api-key`). It sends only pictures the check passed, one at a time with a pause, and

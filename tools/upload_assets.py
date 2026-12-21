@@ -9,7 +9,8 @@ them there). The API key is read from the environment variable ROBLOX_API_KEY, o
 file ~/.roblox-api-key; it needs the permission to read and write assets. The uploads belong to
 the key's user, or to the group of --group.
 
-A path already in the map is skipped, so the upload can be stopped and run again. Files with the
+A path already in the map is skipped, so the upload can be stopped and run again, unless the
+map's id is an upload of other bytes than the file's now. Files with the
 same bytes are uploaded once (build/uploads.json remembers each upload by the SHA-256 of its
 file, with its moderation state). A picture with no visible pixel is mapped to
 {"transparent": true}. The map is read again before each save, so another upload may fill it at
@@ -154,10 +155,22 @@ def main(argv=None) -> int:
     record_path = port.build / "uploads.json"
     record = json.loads(record_path.read_text(encoding="utf-8")) if record_path.is_file() else {}
 
+    # (an id that this tool recorded for other bytes than the file's now is out of date: the file changed)
+    uploaded_ids = {r["id"] for r in record.values()}
+
+    def current(path: str) -> bool:
+        held = ids.get(path)
+        if not held:
+            return False
+        if not isinstance(held, str) or held not in uploaded_ids or not (folder / path).is_file():
+            return True
+        done = record.get(hashlib.sha256((folder / path).read_bytes()).hexdigest())
+        return done is not None and done["id"] == held
+
     wanted = []
     for path in required_paths(port):
         suffix = Path(path).suffix.lower()
-        if path.startswith("_meshes/") or ids.get(path) or suffix not in KINDS:
+        if path.startswith("_meshes/") or suffix not in KINDS or current(path):
             continue
         kind = KINDS[suffix][0]
         if args.only and (kind == "Image") != (args.only == "images"):

@@ -9,7 +9,8 @@ EditableMesh, bones and all, and AssetService:CreatePlatformContentAsync uploads
 for the user signed in to Studio. Studio has to be open in Edit mode with the Studio bridge
 running (tools/studio_bridge.py).
 
-A mesh already in the map is skipped, so the upload can be stopped and run again. Files with the
+A mesh already in the map is skipped, so the upload can be stopped and run again, unless the
+map's id is an upload of other bytes than the file's now. Files with the
 same bytes are uploaded once (build/uploads-meshes.json remembers each upload by the SHA-256 of
 its file). The map is read again before each save, so another upload may fill it at the same time.
 The upload stops at the first mesh Roblox refuses for permission (see upload_assets.py).
@@ -99,11 +100,14 @@ def main(argv=None) -> int:
     record_path = port.build / "uploads-meshes.json"
     record = json.loads(record_path.read_text(encoding="utf-8")) if record_path.is_file() else {}
 
-    wanted = [p for p in required_paths(port) if p.startswith("_meshes/") and not ids.get(p)]
-    missing = [p for p in wanted if not (folder / p).is_file()]
+    meshes = [p for p in required_paths(port) if p.startswith("_meshes/")]
+    missing = [p for p in meshes if not (folder / p).is_file()]
     if missing:
         raise SystemExit(f"{len(missing)} meshes are not in {folder}, including {missing[0]}: run tools/assets.py")
-    digests = {p: hashlib.sha256((folder / p).read_bytes()).hexdigest() for p in wanted}
+    digests = {p: hashlib.sha256((folder / p).read_bytes()).hexdigest() for p in meshes}
+    # (an id that this tool recorded for other bytes than the file's now is out of date: the file changed)
+    recorded = set(record.values())
+    wanted = [p for p in meshes if not ids.get(p) or (ids[p] in recorded and record.get(digests[p]) != ids[p])]
     mine = {p: record[digests[p]] for p in wanted if digests[p] in record}
     if mine:
         save_map(args.map, mine)

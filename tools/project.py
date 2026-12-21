@@ -95,6 +95,7 @@ class Port:
         self._hooks = None
         self._files = None
         self._mesh_resources = None
+        self._replaced = None
         # The port directory itself, when it lies inside the project.
         try:
             self._own = self.dir.relative_to(self.project).as_posix() + "/"
@@ -231,12 +232,56 @@ class Port:
             out += [path.relative_to(self.drawn).as_posix() for path in self.drawn.rglob("*.png")]
         return sorted(out)
 
+    def replaced(self) -> dict[str, Path]:
+        """The pictures that the port's own files stand in for, wherever the game shows them:
+        res-relative picture -> the port's file. The configuration names a picture of the project
+        and its stand-in ("images": {"replace": {"textures/sign.png": "replace/sign.png"}}); every
+        picture of the game with the same pixels is replaced, the files and those that models
+        hold (whose numbers change from one export to the next). A stand-in has the size of what
+        it replaces."""
+        if self._replaced is None:
+            wanted = self.config.get("images", {}).get("replace", {})
+            self._replaced = {}
+            if wanted:
+                from PIL import Image
+                key_of = {}
+                for picture, stand_in in wanted.items():
+                    with Image.open(self.project / picture) as image:
+                        size, pixels = image.size, image.convert("RGBA").tobytes()
+                    path = self.dir / stand_in
+                    with Image.open(path) as image:
+                        if image.size != size:
+                            raise SystemExit(f"{CONFIG_NAME}: {stand_in} is {image.size[0]}x{image.size[1]}, "
+                                             f"{picture} {size[0]}x{size[1]}")
+                    key_of.setdefault(size, []).append((pixels, path, picture))
+                found = set()
+                for rel in [f for f in self.files() if f.lower().endswith(".png")] + self.pictures():
+                    file = self.models / rel if PICTURE.search(rel) and not (self.project / rel).is_file() else \
+                        self.drawn / rel if (self.drawn / rel).is_file() else self.project / rel
+                    try:
+                        with Image.open(file) as image:
+                            candidates = key_of.get(image.size)
+                            pixels = image.convert("RGBA").tobytes() if candidates else None
+                    except OSError:
+                        continue
+                    for held, path, picture in candidates or ():
+                        if pixels == held:
+                            self._replaced[rel] = path
+                            found.add(picture)
+                lost = sorted(set(wanted) - found)
+                if lost and self.models.is_dir(): # (before the first model export, models show nothing yet)
+                    raise SystemExit(f"{CONFIG_NAME}: the game shows no picture like {lost[0]} (images.replace)")
+        return self._replaced
+
     def source(self, rel: str) -> Path:
-        """The file to read for a res-relative path: the overlay's copy if it has one, and for
-        a picture that a model holds or the build drew the file that was written."""
+        """The file to read for a res-relative path: the overlay's copy if it has one, the port's
+        stand-in for a replaced picture, and for a picture that a model holds or the build drew
+        the file that was written."""
         over = self.overlay / rel
         if over.is_file():
             return over
+        if rel.lower().endswith(".png") and rel in self.replaced():
+            return self._replaced[rel]
         if PICTURE.search(rel) and not (self.project / rel).is_file():
             return self.models / rel
         drawn = self.drawn / rel

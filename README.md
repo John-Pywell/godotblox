@@ -154,6 +154,7 @@ uses; `docs/ENGINE_GUIDE.md` is the guide to adding it.
 | `meshes.drawn` | `[]` | Models, as files or folders, whose meshes no script reads the arrays of: the place leaves those out (`docs/ASSETS.md`) |
 | `meshes.read` | `[]` | Wildcards for materials' names: meshes of `meshes.drawn` that are read after all (`"water_*"`) |
 | `images.read` | `[]` | Pictures, as files or folders, whose pixels scripts read (`Texture2D.get_image`, `Image.load`): the place holds them (`docs/ASSETS.md`) |
+| `images.replace` | `{}` | A picture of the project -> a file of the port that stands in for it on Roblox, wherever the game shows those pixels, a model's pictures included (e.g. a sign whose text Roblox would refuse, `docs/ASSETS.md`) |
 | `roblox.text_chat`, `roblox.voice_chat` | `false` | Roblox's own text chat (its window, and bubbles over the players) and voice chat, coming from where the game says its players are (the `Roblox` singleton's `speaker_at`, `src/roblox/Chat.luau`). Voice also needs voice chat turned on in the experience's settings |
 | `fonts.use` | `[]` | Fonts, sizes, outlines and rendering settings that scripts set: `[{"font": "res://ui/body.ttf", "sizes": [15, 30], "outlines": [4], "antialiasing": 0}]` (`docs/ASSETS.md`, Fonts) |
 | `fonts.extra`, `fonts.single_phase`, `fonts.system_fallback` | none | Fonts that the scan of the scenes does not find (`docs/ASSETS.md`, Fonts) |
