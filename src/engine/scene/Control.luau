@@ -42,6 +42,12 @@ local MOUSE_ENTER, MOUSE_EXIT = 41, 42
 
 local Control = Class.native("Control", CanvasItem)
 Control._ctl = true
+-- What a script or a class may define. A miss would go the long way through the class.
+Control._has_point = false
+Control._gui_input = false
+Control._gui_native = false
+Control._is_container = false
+Control._scrolls = false
 Control.NOTIFICATION_RESIZED = RESIZED
 Control._themeFields = {}
 

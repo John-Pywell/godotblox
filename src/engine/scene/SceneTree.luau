@@ -665,7 +665,7 @@ end
 local INPUT_STAGES = {
 	{ "_inp", "_input" },
 	{ "_sinp", "_shortcut_input", "_shortcut_native" },
-	{ "_ukinp", "_unhandled_key_input" },
+	{ "_ukinp", "_unhandled_key_input", "_unhandled_key_native" },
 	{ "_uinp", "_unhandled_input" },
 }
 

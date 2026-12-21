@@ -12,7 +12,7 @@ local SCENES = PORT .. "/tests/render"
 -- How many pixels may differ by more than TOLERANCE in a channel. What is left are single pixels:
 -- edges at an angle, and glyphs whose pen falls on the border between two quarters of a pixel.
 local TOLERANCE = 1
-local LIMITS = { labels = 70, controls = 8, text = 240, pixel_text = 140 }
+local LIMITS = { line_edits = 0, labels = 70, controls = 8, text = 240, pixel_text = 140 }
 local FRAMES = 3
 
 Headless.install(PORT)
@@ -31,11 +31,8 @@ Signal.setErrorHandler(function(message)
 end)
 local tree = Main.boot({ autoloads = false, mainScene = "" })
 
-local names = {}
-for name in LIMITS do
-	table.insert(names, name)
-end
-table.sort(names)
+-- (line_edits comes first: its stretched lines are shaped before the default font is loaded)
+local names = { "line_edits", "controls", "labels", "pixel_text", "text" }
 for _, name in names do
 	local scene = ResourceLoader.load(`res://rt/{name}.tscn`):instantiate()
 	tree.root:add_child(scene)

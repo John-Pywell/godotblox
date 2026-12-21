@@ -44,6 +44,17 @@ end
 
 -- A number for the script of a character, 0 for characters shared by all scripts. Text is
 -- shaped in runs of one script.
+-- Whether two neighbouring characters are one to the reader: a letter and a mark upon it, or the
+-- parts of an emoji.
+function Unicode.joins(before: number, c: number): boolean
+	if c < 0x300 then
+		return before == 13 and c == 10
+	end
+	return c <= 0x36F or c >= 0x1AB0 and c <= 0x1AFF or c >= 0x1DC0 and c <= 0x1DFF or c == 0x200D or c >= 0x20D0 and c <= 0x20FF
+		or c >= 0xFE00 and c <= 0xFE0F or c >= 0xFE20 and c <= 0xFE2F or c >= 0x1F3FB and c <= 0x1F3FF
+		or before == 0x200D and c >= 0x2190
+end
+
 function Unicode.script(c: number): number
 	if c < 0x41 or (c > 0x5A and c < 0x61) or (c > 0x7A and c < 0xC0 and c ~= 0xAA and c ~= 0xBA) then
 		return 0

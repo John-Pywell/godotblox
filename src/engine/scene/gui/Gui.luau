@@ -32,7 +32,6 @@ local band, bor, bnot, lshift = bit32.band, bit32.bor, bit32.bnot, bit32.lshift
 local Transform2D = Types.Transform2D
 local safeCall, defer = Signal.safeCall, Signal.defer
 local emit, note = Object._emit, Object.notification
-local toLocal = CanvasItem._to_local_xy
 local updateGlobal = CanvasItem._update_global
 local filterOf = Focus.filterOf
 
@@ -76,17 +75,23 @@ end
 
 -- (_gui_find_control_at_pos) x, y: in the canvas the item is on.
 local function findIn(item, x: number, y: number)
-	if not item.visible then
+	if rawget(item, "visible") == false then
 		return nil
 	end
 	if item._xd then
 		updateGlobal(item)
 	end
-	if item._ga * item._gd - item._gb * item._gc == 0 then
+	local a, b, c, d = item._ga, item._gb, item._gc, item._gd
+	local det = a * d - b * c
+	if det == 0 then
 		return nil
 	end
-	local control = item._ctl
-	local inside = control and hasPoint(item, toLocal(item, x, y))
+	local control = rawget(item, "_ctl")
+	local inside = false
+	if control then
+		local dx, dy = x - item._gx, y - item._gy
+		inside = hasPoint(item, (d * dx - c * dy) / det, (a * dy - b * dx) / det)
+	end
 	if inside or not control or not item.clip_contents then
 		local children = item._children
 		for i = #children, 1, -1 do

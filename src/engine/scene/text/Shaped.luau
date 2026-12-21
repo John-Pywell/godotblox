@@ -20,8 +20,8 @@ local Faces = require("./Faces")
 local Unicode = require("./Unicode")
 
 local floor, ceil, round, max = math.floor, math.ceil, math.round, math.max
-local isLinebreak, isWhitespace, isBlank, isControl, isPunct, scriptOf =
-	Unicode.isLinebreak, Unicode.isWhitespace, Unicode.isBlank, Unicode.isControl, Unicode.isPunct, Unicode.script
+local isLinebreak, isWhitespace, isBlank, isControl, isPunct, scriptOf, joins =
+	Unicode.isLinebreak, Unicode.isWhitespace, Unicode.isBlank, Unicode.isControl, Unicode.isPunct, Unicode.script, Unicode.joins
 
 local Shaped = {}
 
@@ -768,9 +768,9 @@ function Shaped.hit(s, x: number): number
 	return -1
 end
 
--- Where the caret stands before a character position, and the width of the character behind it.
--- (shaped_text_get_carets)
-function Shaped.caret(s, position: number): (number, number)
+-- Where the caret stands before a character position, the width of the character behind it, and
+-- whether that is between characters of one glyph. (shaped_text_get_carets)
+function Shaped.caret(s, position: number): (number, number, boolean)
 	ready(s)
 	local off = 0
 	local x, w = 0, 0
@@ -780,12 +780,45 @@ function Shaped.caret(s, position: number): (number, number)
 			local each = advance / (g.stop - g.start)
 			x, w = off + each * (position - g.start), each
 			if position < g.stop then
-				return x, w
+				return x, w, position > g.start
 			end
 		end
 		off += advance
 	end
-	return x, w
+	return x, w, false
+end
+
+-- The place behind the character that starts at or reaches over `position`, the one before the
+-- character that ends there, and the one nearest to it: a letter and the marks upon it count as
+-- one character. (shaped_text_next_character_pos and its neighbours)
+function Shaped.nextCharacter(s, position: number): number
+	local text, last = s.text, s.stop
+	if position >= last then
+		return position
+	end
+	position += 1
+	while position < last and joins(text[position], text[position + 1]) do
+		position += 1
+	end
+	return position
+end
+
+function Shaped.previousCharacter(s, position: number): number
+	local text = s.text
+	position = max(position - 1, 0)
+	while position > 0 and joins(text[position], text[position + 1]) do
+		position -= 1
+	end
+	return position
+end
+
+function Shaped.closestCharacter(s, position: number): number
+	local text = s.text
+	if position <= 0 or position >= s.stop or not joins(text[position], text[position + 1]) then
+		return position
+	end
+	local before, behind = Shaped.previousCharacter(s, position + 1), Shaped.nextCharacter(s, position)
+	return if behind - position < position - before then behind else before
 end
 
 -- Whether the text has characters with a glyph, which a space also has. (shaped_text_has_visible_chars)

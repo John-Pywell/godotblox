@@ -337,9 +337,7 @@ local function handle(e,pressed,processed)
 		local shift = input:IsKeyDown(Enum.KeyCode.LeftShift) or input:IsKeyDown(Enum.KeyCode.RightShift)
 		local ctrl = input:IsKeyDown(Enum.KeyCode.LeftControl) or input:IsKeyDown(Enum.KeyCode.RightControl)
 		local alt = input:IsKeyDown(Enum.KeyCode.LeftAlt) or input:IsKeyDown(Enum.KeyCode.RightAlt)
-		local unicode = if pressed and code<127 then code else 0
-		if not shift and unicode>=65 and unicode<=90 then unicode+=32 end
-		if shift and unicode==45 then unicode=95 end -- underscore in console commands
+		local unicode = if pressed then Keys.typed(code,shift) else 0
 		Input.feed_key(code,code,pressed,pressed and echo,unicode,shift,ctrl,alt,false)
 	elseif mouse[kind.Name] then
 		if Touch.active then return end
