@@ -304,6 +304,35 @@ frame. To prove a drawable class is right, write a small scene that uses it into
 software renderer draw it, and the tool reports the pixels that differ
 (`examples/minimal/roblox/tests/render/coins.tscn` is such a scene).
 
+## Controls, windows and texts (scene/gui, scene/text)
+
+A control is a native class with these on top (`scene/gui/OptionButton.luau` is a short example):
+
+| member | what it is |
+|---|---|
+| `Themes.bind(C, { font = "font", normal = "stylebox", ... })` | the theme items of the class; `Themes.items(self)` returns them, looked up again only after a change |
+| `C.get_minimum_size(self)` | the class's own minimum size; call `update_minimum_size` when it changes |
+| `C._draw_native(self)` | records the picture (see above) |
+| `C._gui_native(self, event)` | an event for the control, in its coordinates, after its `gui_input` signal and the script's `_gui_input` unless they accepted it |
+| `C._on_note(self, what)` | each notification, before the script's `_notification` |
+
+* **Text.** `Shaped.new()`, then `Shaped.add(s, text, font, size)`: glyphs with widths in
+  `s.glyphs`. `lineBreaks` gives the places to break at and `substr` the row between two, whose
+  characters keep the numbers they have in the whole text. `caret`, `hit`, `nextCharacter`,
+  `previousCharacter`, `closestCharacter` and `wordBreaks` are for a control that edits text.
+  `s.separators` replaces the characters that end a word. Shape when the text changes, not
+  while drawing.
+* **Windows.** A class derived from `Window` defines `_input_from_window(self, event)`,
+  `_contents_minimum(self)`, `_pre_popup(self)` and `_adjusted_rect(self)` where it needs them;
+  the header of `scene/gui/Windows.luau` says when each is called. The main window has
+  `_isMain`; `node:get_window()` finds the window a node is in.
+* **Label3D for a back end.** `Node3D.world.changed(label, "text")` says that the glyphs or how
+  they are drawn changed, `"text_colors"` that only their colours did. The back end draws
+  either `label:get_base()`, a mesh with materials, or the rectangles in `label._sheets`; the
+  header of `scene/Label3D.luau` lists their fields.
+* **RIDs** are numbers, 0 is the empty one. `rid.is_valid()` and `rid.get_id()` work on any
+  number of unknown type.
+
 ## Reference data from real Godot
 
 The preferred way to prove fidelity for anything numeric (physics, animation sampling, path
