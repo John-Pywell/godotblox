@@ -208,6 +208,7 @@ Godot.
 | `fetch_bin.py` | downloads the pinned Lune and Luau binaries |
 | `studio_bridge.py`, `studio_run.py`, `studio_sync.py` | talk to a running Roblox Studio: run Luau, start and stop Play, replace a module's source, run a test module in a play session |
 | `dev/survey.py` | what a game's scenes and resources use |
+| `dev/stand_ins.py` | what a game's scripts and scenes use of Godot that the runtime has only as a stand-in |
 | `dev/render_ref.py` | draws test scenes in Godot and in the port and compares the pixels |
 | `dev/parity.py` | runs a probe script in Godot and in the port and compares what it reports |
 

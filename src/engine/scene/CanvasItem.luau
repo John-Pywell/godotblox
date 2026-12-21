@@ -911,6 +911,11 @@ Class.prop(Viewport, "gui_disable_input", false)
 Class.prop(Viewport, "world_2d", nil)
 Class.prop(Viewport, "world_3d", nil)
 Class.prop(Viewport, "own_world_3d", false)
+-- How many lights each quarter of the shadow atlas holds (PositionalShadowAtlasQuadrantSubdiv).
+Class.prop(Viewport, "positional_shadow_atlas_quad_0", 2)
+Class.prop(Viewport, "positional_shadow_atlas_quad_1", 2)
+Class.prop(Viewport, "positional_shadow_atlas_quad_2", 3)
+Class.prop(Viewport, "positional_shadow_atlas_quad_3", 4)
 Class.prop(Viewport, "audio_listener_enable_2d", false)
 -- The viewports whose cameras hear 3D sounds, in the order they began to.
 local listeners3d = {}
@@ -1079,6 +1084,16 @@ function Viewport._resize(self, size)
 	emit(self, "size_changed")
 	if next(self._guiRoots) then
 		Class.byName.Control._viewport_resized(self)
+	end
+end
+
+function Viewport.get_positional_shadow_atlas_quadrant_subdiv(self, quadrant: number): number
+	return self["positional_shadow_atlas_quad_" .. quadrant] or 0
+end
+
+function Viewport.set_positional_shadow_atlas_quadrant_subdiv(self, quadrant: number, subdiv: number)
+	if quadrant >= 0 and quadrant < 4 then
+		self["positional_shadow_atlas_quad_" .. quadrant] = subdiv
 	end
 end
 

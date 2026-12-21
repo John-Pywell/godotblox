@@ -461,7 +461,7 @@ vehicles  vehicle_set(body, vehicle?)  vehicle_update(body, dt)
   listed at the top of `scene/Node3D.luau`, `scene/MeshInstance3D.luau`, `scene/Skeleton3D.luau`
   and `scene/graphics/Materials.luau`, and for texts at the top of `scene/Label3D.luau`. Lights, cameras that draw and 3D navigation are stubs.
 * 3D physics runs on the headless back end only, which is pure Luau. There are no soft bodies, no
-  custom shapes and no wind (an area's wind is data), `Shape3D.get_debug_mesh` is missing, and
+  custom shapes and no wind (an area's wind is data), `Shape3D.get_debug_mesh` has the lines without the sides, and
   `PhysicsServer3D.get_process_info` is always 0. `physics/3d/physics_engine` is not read. A
   query that meets a body made through `PhysicsServer3D` gives the `collider_id` that was attached
   to it, but `collider` is null.
@@ -500,6 +500,16 @@ vehicles  vehicle_set(body, vehicle?)  vehicle_update(body, dt)
 * A class of Godot's that the runtime does not implement still exists, with its constants,
   property defaults and signals (`scene/Natives.luau`): its properties can be set and read, and
   a method of it that nothing implements warns once and returns the default of its return type.
+* `CPUParticles3D` and `GPUParticles3D` keep their properties and their time (`emitting`,
+  `finished`), but have no particles to draw or to ask for.
+* `FastNoiseLite` ignores domain warp, and there is no `get_seamless_image_3d` or
+  `NoiseTexture3D`.
+* `RegEx` knows what most patterns need of PCRE2; the header of `core/Regex.luau` lists what it
+  refuses. A group that repeats many thousand times over in one match runs out of stack, which is an
+  error and no match.
+* `StreamPeerBuffer.put_var` writes the runtime's own format, as `var_to_bytes` does. Of the other
+  stream peers there are stubs. `ResourceSaver.save` writes nothing and gives an error.
+* A control's `tooltip_text` is never shown.
 * Text runs from left to right; a character is one glyph, apart from the font's standard
   ligatures, so a letter and a combining mark take the room of two. A character no font of the
   game has is drawn as `?`.
