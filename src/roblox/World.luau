@@ -25,6 +25,7 @@ local Emitters = require("./Emitters")
 local Panels = require("./Panels")
 local Sky = require("./Sky")
 local Skies = require("../engine/render3d/Skies")
+local Fog = require("../engine/render3d/Fog")
 
 local World = {
 	-- Roblox's Brightness for a Godot light_energy of 1.
@@ -686,11 +687,11 @@ function World.driver(root)
 			local ambient = say and say.ambient or Skies.light(environment, drawn)
 			set(Lighting, "Ambient", rgb(ambient))
 			set(Lighting, "OutdoorAmbient", rgb(ambient))
-			if environment.fog_enabled then
-				local fog = environment.fog_light_color
-				set(Lighting, "FogColor", Color3.new(fog.r, fog.g, fog.b))
-				set(Lighting, "FogStart", environment.fog_depth_begin * Stage.scale)
-				set(Lighting, "FogEnd", environment.fog_depth_end * Stage.scale)
+			local near, far, colour = Fog.of(environment)
+			if near then
+				set(Lighting, "FogColor", rgb(colour))
+				set(Lighting, "FogStart", near * Stage.scale)
+				set(Lighting, "FogEnd", far * Stage.scale)
 			else
 				set(Lighting, "FogEnd", 1e5)
 			end

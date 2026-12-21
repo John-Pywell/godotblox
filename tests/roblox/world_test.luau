@@ -505,6 +505,30 @@ do
 	clean()
 end
 
+T.section("fog")
+do
+	local lighting = services.Lighting
+	local environment3d = make("Environment", { fog_enabled = true, fog_density = 0.02 })
+	add("WorldEnvironment", { environment = environment3d })
+	add("Camera3D", { position = V(0, 2, 0) })
+	frame()
+	-- (an exponential fog of 0.02 a metre hides half of what is 35 m away)
+	local half = math.log(2) / 0.02 * Stage.scale
+	local there = (half - lighting.FogStart) / (lighting.FogEnd - lighting.FogStart)
+	T.ok(there > 0.35 and there < 0.6, `half of the fog: {there}`)
+	environment3d:set_fog_mode(1)
+	environment3d:set_fog_density(0.5)
+	environment3d:set_fog_depth_begin(10)
+	environment3d:set_fog_depth_end(30)
+	frame()
+	T.eq(lighting.FogStart, 10 * Stage.scale)
+	T.eq(lighting.FogEnd, 50 * Stage.scale, "half as thick, complete twice as far on")
+	environment3d:set_fog_enabled(false)
+	frame()
+	T.ok(lighting.FogEnd > 1e4, "none")
+	clean()
+end
+
 T.section("lights and camera")
 do
 	add("OmniLight3D", { omni_range = 100, light_energy = 3 })

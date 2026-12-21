@@ -56,6 +56,22 @@ end
 ---------------------------------------------------------------------------------------------
 local parts = { Part = true, WedgePart = true, MeshPart = true }
 local instance = {}
+-- Instances are gone over in the order in which they were made, so that every run is the same.
+local serial = 0
+local function nextSerial(): number
+	serial += 1
+	return serial
+end
+local function inOrder(set)
+	local list = {}
+	for one in set do
+		table.insert(list, one)
+	end
+	table.sort(list, function(a, b)
+		return rawget(a, "serial") < rawget(b, "serial")
+	end)
+	return list
+end
 instance.__index = function(self, key)
 	if key == "Position" then
 		return rawget(self, "values").CFrame.Position
@@ -91,7 +107,7 @@ function instance.Destroy(self)
 end
 function instance.SetNetworkOwner() end
 function instance.FindFirstChild(self, name)
-	for child in rawget(self, "children") do
+	for _, child in inOrder(rawget(self, "children")) do
 		if child.Name == name then
 			return child
 		end
@@ -110,7 +126,7 @@ end
 
 Acted.Instance = {
 	new = function(class: string)
-		local self = setmetatable({ values = { ClassName = class }, children = {} }, instance)
+		local self = setmetatable({ values = { ClassName = class }, children = {}, serial = nextSerial() }, instance)
 		if parts[class] then
 			self.CFrame, self.Size, self.Anchored, self.CanCollide = CFrame.identity, V(4, 1, 2), false, true
 			self.AssemblyLinearVelocity, self.AssemblyAngularVelocity = vector.zero, vector.zero
@@ -244,7 +260,7 @@ local function alive(part)
 end
 
 local function descendants(root, out)
-	for child in rawget(root, "children") do
+	for _, child in inOrder(rawget(root, "children")) do
 		if parts[child.ClassName] then table.insert(out, child) end
 		descendants(child, out)
 	end
@@ -262,7 +278,7 @@ local function rebuild()
 	local all = descendants(workspace, {})
 	local welded, off, joints = {}, {}, {}
 	local function scan(root)
-		for child in rawget(root, "children") do
+		for _, child in inOrder(rawget(root, "children")) do
 			if child.ClassName == "Weld" then
 				welded[child.Part1] = child.Part0
 			elseif child.ClassName == "NoCollisionConstraint" then
@@ -297,7 +313,7 @@ local function rebuild()
 			body._customCom, body._canSleep, body._maxContacts = vector.zero, false, 16
 			local surface = body.colliders[1] and body.colliders[1].CustomPhysicalProperties
 			if surface then body._friction, body._bounce = surface.friction, surface.bounce end
-			for child in rawget(part, "children") do
+			for _, child in inOrder(rawget(part, "children")) do
 				if child.ClassName == "AlignOrientation" then body.held = true end
 			end
 			Bodies.setTransform(body, part.CFrame.t)
@@ -328,7 +344,7 @@ function Acted.step(dt: number)
 	if Acted.changed then
 		rebuild()
 	else
-		for part in Acted.pushed do
+		for _, part in inOrder(Acted.pushed) do
 			local body = bodies[part]
 			if body then
 				if part.CFrame.t ~= body._t then
@@ -341,7 +357,8 @@ function Acted.step(dt: number)
 	end
 	space._params.gravity, space._params.gravity_vector = workspace.Gravity, V(0, -1, 0)
 	Dynamics.step(space, dt)
-	for part, body in table.clone(bodies) do
+	for _, part in inOrder(bodies) do
+		local body = bodies[part]
 		if not part.Anchored then
 			if body.held then body._angular = vector.zero end
 			part.AssemblyLinearVelocity, part.AssemblyAngularVelocity = body._linear, body._angular

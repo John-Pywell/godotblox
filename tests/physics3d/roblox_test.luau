@@ -25,7 +25,7 @@ local T = H.T
 H.scenario("bodies", { tolerance = 0.002, jolt = 13 })
 H.scenario("vehicles", { tolerance = 0.03, jolt = 35, differing = 70 })
 -- (Its engine forgets a step's contacts, and meets no body along the way of a fast one.)
-H.scenario("contacts", { tolerance = 0.03, jolt = 95, differing = 215 })
+H.scenario("contacts", { tolerance = 0.03, jolt = 95, differing = 225 })
 H.scenario("ragdolls", { tolerance = 0.03, jolt = 12, differing = 110 })
 
 T.section("collision groups")

@@ -564,6 +564,8 @@ To be verified in Studio, since tests only have stand-ins for Roblox's instances
   the size of scaled bones, and reflections. 3D navigation is a stub. What the 3D classes tell a back end
   is listed at the top of `scene/Node3D.luau`, `scene/MeshInstance3D.luau`,
   `scene/Skeleton3D.luau`, `scene/graphics/Materials.luau` and `scene/Label3D.luau`.
+* Fog on Roblox grows evenly with the distance, close to Godot's exponential one and to its depth
+  mode (`render3d/Fog.luau`); height fog, `fog_sky_affect` and `fog_sun_scatter` do nothing.
 * Rigid bodies on Roblox's engine have been tested against stand-ins for its instances, not in
   Studio. All of a game's worlds are one there: bodies of a SubViewport with a world of its own
   would meet those of the main one. Gravity points straight down. Roblox has room for about 30
