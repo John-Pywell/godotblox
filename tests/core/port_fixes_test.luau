@@ -354,5 +354,14 @@ do
 	area:free()
 end
 
+-- Bytes of a resource file, as scripts see them: an array
+do
+	local ResourceLoader = require("../../src/engine/scene/ResourceLoader")
+	local resource = Class.instantiate(Class.byName.Resource)
+	ResourceLoader.applyProp(resource, "metadata/levels", ResourceLoader.Enc.pbytes_b(3, "AQL/"))
+	local levels = resource:get_meta("levels")
+	check(levels:size() == 3 and levels[0] == 1 and levels[2] == 255, "bytes in metadata")
+end
+
 print(string.format("port_fixes_test: %d passed, %d failed", passed, failed))
 process.exit(failed > 0 and 1 or 0)

@@ -124,4 +124,18 @@ T.ok(seen:intersect_ray(query):get("collider") == walker, "and rays find it ther
 walk(60, V(0, 0, 0))
 T.ok(math.abs(walker.position.y) < 0.05, `driven again it falls from there: {walker.position}`)
 
+T.section("a jump to somewhere else isn't speed")
+for x = -10, 10 do
+	body("StaticBody3D", new("BoxShape3D", { size = V(0.5, 0.5, 0.5) }), V(x, 1, -10))
+end
+walk(10, V(0, 0, 0))
+local idle = driver.solids
+for _ = 1, 10 do
+	Main.frame(STEP)
+end
+walker:set_position(V(0, 0, -25))
+Main.frame(STEP)
+Walker.drive(walker, V(0, 0, 0), function() end)
+T.ok(driver.solids <= idle + 1, `{driver.solids - idle} more solids, for boxes 15 m off`)
+
 T.finish("walker_test")

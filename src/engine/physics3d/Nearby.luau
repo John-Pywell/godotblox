@@ -19,9 +19,11 @@ local vmin, vmax = vector.min, vector.max
 local magnitude = vector.magnitude
 local band = bit32.band
 
--- What is looked for round a body: this far, and as far as it gets in this many seconds.
+-- What is looked for round a body: this far, and as far as it gets in this many seconds, but no further than
+-- MOST (a body that was put somewhere else has the speed of the jump for a moment).
 local REACH = 0.5
 local AHEAD = 0.3
+local MOST = 20
 -- Ticks between two looks round a body.
 local EVERY = 8
 -- Ticks that a solid is kept when nothing is near it, and between two times they are gone over.
@@ -109,7 +111,7 @@ function Nearby.around(self, body)
 		return
 	end
 	body._lookedAt = self.tick
-	local reach = REACH + magnitude(body._linear) * AHEAD
+	local reach = math.min(REACH + magnitude(body._linear) * AHEAD, MOST)
 	reach = vcreate(reach, reach, reach)
 	lo -= reach
 	hi += reach

@@ -532,10 +532,10 @@ function Delegated.new(driver)
 		if body._sim == nil then
 			enter(body)
 		end
-		nearby:around(body)
 		driven[body] = 0
 		body._onArrived = onArrived
 		body._linear, body._sentLinear, body._sentAngular = velocity, velocity, ZERO
+		nearby:around(body)
 		driver.push(body._sim, velocity - (gravity or ZERO) * lastStep, ZERO)
 	end
 

@@ -237,7 +237,8 @@ function Enc.pv2_b(n, b64)
 	return packed(n, b64, 8, nil, 2)
 end
 
--- PackedByteArray: kept as a lazily decoded holder (`Bytes.buffer(holder)`)
+-- PackedByteArray: kept as a lazily decoded holder (`Bytes.buffer(holder)`), which the classes that take one
+-- know. What scripts see of one, in metadata or a variable of their own, is an array (`store`).
 local Bytes = { __type = "PackedBytes" }
 Bytes.__index = Bytes
 
@@ -513,9 +514,22 @@ ResourceLoader._resolve = resolve
 local MOVED = "godotblox_data"
 local applyMoved
 
+local function arrayOf(bytes)
+	local b = Bytes.buffer(bytes)
+	local out = { n = buffer.len(b) }
+	for i = 0, out.n - 1 do
+		out[i] = buffer.readu8(b, i)
+	end
+	return Array.wrap(out)
+end
+
 -- A property that no setter and no `_setprop` took.
 local function store(obj, key: string, value)
-	if string.byte(key, 9) == 47 and string.sub(key, 1, 9) == "metadata/" then
+	local metadata = string.byte(key, 9) == 47 and string.sub(key, 1, 9) == "metadata/"
+	if type(value) == "table" and getmetatable(value) == Bytes and (metadata or obj.__script) then
+		value = arrayOf(value)
+	end
+	if metadata then
 		local name = string.sub(key, 10)
 		Object.set_meta(obj, name, value)
 		if name == MOVED then
