@@ -549,7 +549,8 @@ end
 ---------------------------------------------------------------------------------------------
 local near = {}
 
--- Entries of the bodies the body can bump into in the box; how many.
+-- Entries of the bodies the body can bump into in the box, the oldest first: which contacts are
+-- kept depends on the order, and must not on the shape of the tree. How many.
 local function cullForBody(space, body, exclude, lo, hi): number
 	local count = 0
 	local mask, exceptions = body._mask, body._exceptions
@@ -564,8 +565,13 @@ local function cullForBody(space, body, exclude, lo, hi): number
 			and not (other._exceptions and other._exceptions[body])
 			and not (exclude and exclude[other])
 		then
+			local at = count
+			while at > 0 and near[at].id > entry.id do
+				near[at + 1] = near[at]
+				at -= 1
+			end
+			near[at + 1] = entry
 			count += 1
-			near[count] = entry
 		end
 	end
 	return count

@@ -55,6 +55,7 @@
 --   area_create(): area                 body that does not turn)
 --   object_free(object)
 --   object_set_space(object, space?)    nil takes it out: it is in no query and no step
+--   object_get_space(object): space?
 --   object_set_transform(object, t)
 --       A static body, an area and a rigid body are there at once. A KINEMATIC body goes there
 --       in the next step, and has during it the velocity that takes it there: queries made

@@ -206,6 +206,13 @@ function CollisionObject3D.get_collision_mask_value(self, n: number): boolean
 	return bit ~= nil and band(self.collision_mask, bit) ~= 0
 end
 
+-- The collision layers of a body or area by its handle; `_layers` is what PhysicsServer3D keeps
+-- on one that has no node.
+function Physics3D.layerOf(handle): number
+	local owner = handle.owner
+	return if owner then owner.collision_layer else handle._layers or 1
+end
+
 -- shape owners -----------------------------------------------------------------------------
 local function ownerOf(self, id: number)
 	for _, record in self._owners do
@@ -652,9 +659,12 @@ local function withoutLocked(self, v)
 	)
 end
 
--- PhysicsBody3D::move_and_collide with parameters: moves the body from its place by as much of
--- `motion` as is free. options: see body_test_motion in Backend.luau.
-function PhysicsBody3D._move(self, from, motion, options, testOnly: boolean, cancelSliding: boolean)
+PhysicsBody3D._without_locked = withoutLocked
+
+-- PhysicsBody3D::move_and_collide with parameters: how the body moves from `from` when it goes
+-- as far along `motion` as is free, and whether it hits anything; it stays where it is.
+-- options: see body_test_motion in Backend.luau.
+function PhysicsBody3D._attempt(self, from, motion, options, cancelSliding: boolean)
 	local result = server.body_test_motion(self._handle, from, motion, options)
 	local collided = result.collided == true
 	-- Being pushed out of something on the way does not turn the motion aside, as long as the
@@ -677,15 +687,16 @@ function PhysicsBody3D._move(self, from, motion, options, testOnly: boolean, can
 		end
 	end
 	result.travel = withoutLocked(self, result.travel)
-	if not testOnly then
-		setGlobal(self, newTransform(from.basis, from.origin + result.travel))
-	end
 	return result, collided
 end
 
 function PhysicsBody3D.move_and_collide(self, motion, testOnly: boolean?, margin: number?, recovery: boolean?, most: number?)
 	local options = { margin = margin or 0.001, recovery = recovery or false, max_collisions = most or 1 }
-	local result, collided = PhysicsBody3D._move(self, globalTransform(self), motion, options, testOnly or false, true)
+	local from = globalTransform(self)
+	local result, collided = PhysicsBody3D._attempt(self, from, motion, options, true)
+	if not testOnly then
+		setGlobal(self, newTransform(from.basis, from.origin + result.travel))
+	end
 	if collided then
 		return newCollision(self, result)
 	end
@@ -700,7 +711,8 @@ function PhysicsBody3D.test_move(self, from, motion, collision, margin: number?,
 	local options = { margin = margin or 0.001, recovery = recovery or false, max_collisions = most or 1 }
 	local result = server.body_test_motion(self._handle, from, motion, options)
 	if collision then
-		collision._r, collision._body = result, self
+		-- (Without the body, as in Godot: get_local_shape of such a collision is null.)
+		collision._r = result
 	end
 	return result.collided == true
 end

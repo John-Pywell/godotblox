@@ -178,6 +178,10 @@ function server.body_set_velocity(body, linear, angular)
 	Dynamics.wake(body)
 end
 
+function server.object_get_space(object)
+	return object._space
+end
+
 function server.body_get_velocity(body)
 	return body._linear, body._angular
 end

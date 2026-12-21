@@ -129,9 +129,10 @@ local function recorded(path: string)
 end
 
 -- Runs a scenario script and checks every value it writes; an array value by value.
--- options: tolerance (number), jolt (how many values may be Jolt's alone, default 0), except
--- (the paths of values that are not compared, each of which the test explains), tell (print
--- every difference).
+-- options: tolerance (number), fields (for values that are lists: the tolerance of the entries
+-- that have one of their own, by their index), jolt (how many values may be Jolt's alone,
+-- default 0), except (the paths of values, or of entries of values that are lists, which are
+-- not compared; the test explains each), tell (print every difference).
 function H.scenario(name: string, options)
 	options = options or {}
 	local tolerance = options.tolerance or TOLERANCE
@@ -167,18 +168,34 @@ function H.scenario(name: string, options)
 	signal:disconnect(step)
 	T.ok(ok, `{name} runs to its end: {message}`)
 	local joltAlone, wrong, checked = 0, 0, 0
-	local except = {}
+	local except, excepted = {}, {}
 	for _, path in options.except or {} do
 		except[path] = true
 	end
+	local fields = options.fields
+	local function compare(path: string, got, want): string?
+		if fields and type(got) == "table" and getmetatable(got) == Array and type(want) == "table" then
+			for i = 0, got.n - 1 do
+				local entry = `{path}[{i}]`
+				local d = differ(got[i], want[i + 1], entry, fields[i] or tolerance)
+				if except[entry] then
+					excepted[entry] = true
+				elseif d then
+					return d
+				end
+			end
+			return if got.n == #want then nil else `{path}: {got.n} entries, Godot has {#want}`
+		end
+		return differ(got, want, path, tolerance)
+	end
 	local function check(path: string, got, a, b)
 		if except[path] then
-			except[path] = nil
+			excepted[path] = true
 			return
 		end
 		checked += 1
-		local d = differ(got, a, path, tolerance)
-		if d and b ~= nil and differ(got, b, path, tolerance) == nil then
+		local d = compare(path, got, a)
+		if d and b ~= nil and compare(path, got, b) == nil then
 			joltAlone += 1
 			if options.tell then
 				print("as Jolt: " .. d)
@@ -213,7 +230,9 @@ function H.scenario(name: string, options)
 	for key in want do
 		T.ok(seen[key], `{name}: {key} is missing`)
 	end
-	T.ok(next(except) == nil, `{name}: {next(except)} is an exception for a value that is not there`)
+	for path in except do
+		T.ok(excepted[path], `{name}: {path} is an exception for a value that is not there`)
+	end
 	T.ok(joltAlone <= (options.jolt or 0), `{name}: {joltAlone} values only as Jolt has them`)
 	print(`{name}: {checked} values, {wrong} wrong, {joltAlone} as Jolt alone has them`)
 end
