@@ -187,6 +187,7 @@ end
 --   middle     of its box, in metres; the points are relative to it and in the platform's units
 --   size       of its box, in metres
 --   density    texture coordinates per metre of its triangles, on average
+--   patient    true if something else stands in for it, so that it may take its time
 -- `inverted`: mirrored along x, around the middle.
 local function shapeOf(arrays, primitive: number, look, inverted: boolean)
 	local vertices = arrays and arrays[ARRAY_VERTEX]
@@ -283,11 +284,22 @@ end
 Stage.shapeOf = shapeOf
 
 -- What of a look and of its node is worked into the shape itself.
+local bends, bendCount = setmetatable({}, { __mode = "k" }), 0 -- look.bend -> its number
 local function variantOf(look, inverted: boolean): string
-	if look.bake then
-		return "baked " .. tostring(inverted)
+	local bent = ""
+	if look.bend then
+		local number = bends[look.bend]
+		if number == nil then
+			bendCount += 1
+			number = bendCount
+			bends[look.bend] = number
+		end
+		bent = string.format("bent %d %d ", number, look.bend.version)
 	end
-	return string.format("%s %s %s %s", tostring(look.vertexColors), tostring(look.uvScale), tostring(look.uvOffset), tostring(inverted))
+	if look.bake then
+		return bent .. "baked " .. tostring(inverted)
+	end
+	return bent .. string.format("%s %s %s %s", tostring(look.vertexColors), tostring(look.uvScale), tostring(look.uvOffset), tostring(inverted))
 end
 
 -- The source of a surface that no file has, shared by everything that shows it the same way.
@@ -308,11 +320,12 @@ local function builtSource(mesh, surface: number, look, inverted: boolean)
 	local variant = variantOf(look, inverted)
 	local source = variants[variant]
 	if source == nil then
-		local shape = shapeOf(arrays, primitive, look, inverted)
+		local shape = shapeOf(if look.bend then look.bend:arrays(arrays) else arrays, primitive, look, inverted)
 		if shape == nil then
 			variants[variant] = false
 			return nil
 		end
+		shape.patient = look.bend ~= nil
 		source = driver.build(shape)
 		source.middle, source.size, source.density = shape.middle, shape.size, shape.density
 		source.users, source.variant = 0, variant
@@ -657,7 +670,7 @@ end
 local function shapesOf(mesh, surface: number, look, inverted: boolean)
 	local held = mesh._surfaces
 	held = held and held[surface + 1]
-	local files = held and held.file and not look.bake and manifest[held.file]
+	local files = held and held.file and not look.bake and not look.bend and manifest[held.file]
 	local out = {}
 	if files then
 		for i, f in files do

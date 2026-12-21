@@ -384,7 +384,8 @@ is one that keeps what it is told, for tests and for counting what a level needs
   burns, snow) has no counterpart, but where the mask is in the mesh's second layout the game can
   work it and the texture into one picture in that layout: a look with `bake` is drawn with UV2,
   and the game's `refresh` paints the picture while something shows it. Only the rows that it
-  painted are sent on.
+  painted are sent on. A mesh whose corners a vertex shader moves (`bend` in a look) is made anew
+  for each version of it, in the background, while the last one stands in for it.
 * **Particles** (`render3d/Particles.luau`). A CPUParticles3D or GPUParticles3D whose particles are
   pictures that face the camera, or little plain balls, is drawn by emitters of the platform: what the node
   and its material say is put under one set of names (`Recipe.luau`) and turned into the few terms

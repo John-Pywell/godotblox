@@ -39,6 +39,8 @@ local THINNEST = 0.001
 local FARTHEST_LIGHT = 60
 -- From this Transparency on, a SurfaceAppearance blends instead of cutting holes.
 local BLENDING = 0.02
+-- Seconds of a frame that go to a mesh which may take its time.
+local SLICE = 0.002
 local MIN_FOV, MAX_FOV = 1, 120
 local DARK_BACKGROUND = Color3.new(0, 0, 0)
 
@@ -197,6 +199,13 @@ function World.driver(root)
 	end
 
 	local function editable(shape)
+		local began = os.clock()
+		local function pause()
+			if shape.patient and os.clock() - began > SLICE then
+				task.wait()
+				began = os.clock()
+			end
+		end
 		local mesh = AssetService:CreateEditableMesh()
 		if mesh == nil then
 			return nil -- no memory left for one
@@ -206,6 +215,7 @@ function World.driver(root)
 		local points = mesh:BatchAdd(attribute.Vertex, shape.points)
 		local faces, used = {}, {}
 		for i = 1, #corners, 3 do
+			pause()
 			local a, b, c = corners[i], corners[i + 1], corners[i + 2]
 			local ok, face = pcall(mesh.AddTriangle, mesh, points[a], points[b], points[c])
 			if ok then
@@ -216,6 +226,7 @@ function World.driver(root)
 		end
 		local function set(method: string, ids)
 			for k, face in faces do
+				pause()
 				local i = used[k]
 				mesh[method](mesh, face, { ids[corners[i]], ids[corners[i + 1]], ids[corners[i + 2]] })
 			end

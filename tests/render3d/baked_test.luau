@@ -137,6 +137,63 @@ do
 	Main.frame(1 / 60)
 end
 
+T.section("a mesh whose corners are moved")
+do
+	local bend = { version = 1, rise = 1 }
+	function bend.arrays(self, arrays)
+		local out = table.clone(arrays)
+		out[VERTEX] = Array.from({ V(0, 0, 0), V(2, 0, 0), V(2, 1 + self.rise, 0), V(0, 1, 0) })
+		return out
+	end
+	Hooks.looks["res://bent.gdshader"] = function(_material, look)
+		look.bend = bend
+	end
+	local shader = make("Shader")
+	shader.resource_path = "res://bent.gdshader"
+	local material = make("ShaderMaterial")
+	material:set_shader(shader)
+	local mesh = make("ArrayMesh")
+	mesh:add_surface_from_arrays(3, square())
+	local node = make("MeshInstance3D")
+	node:set_mesh(mesh)
+	node:set_material_override(material)
+	window:add_child(node)
+	local function height(): number
+		Main.frame(1 / 60)
+		Main.frame(1 / 60)
+		local count, tall = 0, 0
+		for part in recorder.parts do
+			count += 1
+			tall = part.source.shape.size.y
+			T.ok(part.source.shape.patient, "it may take its time")
+		end
+		T.eq(count, 1)
+		return tall
+	end
+	T.eq(height(), 2)
+	bend.rise = 2
+	T.eq(height(), 2, "the same version")
+	bend.version = 2
+	Stage.touch(material)
+	T.eq(height(), 3, "another one")
+	T.eq(mesh:_arrays(0)[VERTEX][2].y, 1, "the mesh itself is as it was")
+	node:free()
+	Main.frame(1 / 60)
+end
+
+T.section("a picture that is a table of numbers")
+do
+	local Image, ImageTexture = Class.byName.Image, Class.byName.ImageTexture
+	local bytes = buffer.create(32)
+	buffer.writef32(bytes, 16, -2.5)
+	local image = Image.create_from_data(2, 1, false, Image.FORMAT_RGBAF, bytes)
+	local texture = ImageTexture.create_from_image(image)
+	T.eq(buffer.readf32(texture._floats, 16), -2.5, "below 0 too")
+	image:set_pixel(0, 0, Types.Color.new(1, 0, 0, 1))
+	texture:update(image)
+	T.ok(texture._floats == nil, "drawn on, it is a picture again")
+end
+
 T.eq(#errors, 0, "no script errors")
 Stage.uninstall()
 T.finish("baked_test")

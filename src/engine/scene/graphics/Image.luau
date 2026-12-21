@@ -318,6 +318,9 @@ local function initialize(self, w: number, h: number, mip, fmt: number, data)
 			buf = buffer.create(w * h * 4)
 		end
 		self._buf = buf
+		if fmt == FMT.RGBAF then
+			self._floats, self._floatsVer = src, self._ver
+		end
 	else
 		self._buf = buffer.create(w * h * 4)
 		if not hasAlpha(fmt) then
@@ -1228,6 +1231,12 @@ ImageTexture._ph = 0
 ImageTexture._ifmt = 5
 ImageTexture._pixVer = 0 -- counts the times the picture changed
 
+-- The numbers of a picture of floats (RGBAF) as they were given, which the pixels hold only from 0 to 1: such a
+-- picture is a table for a shader, and the game's own code may stand in for that. nil once it was drawn on.
+local function floatsOf(img)
+	return if img._floats and img._floatsVer == img._ver then img._floats else nil
+end
+
 local function copyPixels(img)
 	local b = buffer.create(img._w * img._h * 4)
 	buffer.copy(b, 0, img._buf, 0, img._w * img._h * 4)
@@ -1239,7 +1248,7 @@ function ImageTexture.set_image(self, img)
 		Platform.warn("ImageTexture.set_image: invalid image")
 		return
 	end
-	self._pix = copyPixels(img)
+	self._pix, self._floats = copyPixels(img), floatsOf(img)
 	self._pixVer += 1
 	self._pw, self._ph, self._ifmt = img._w, img._h, img._fmt
 	if not self._override then
@@ -1267,6 +1276,7 @@ function ImageTexture.update(self, img)
 	end
 	local n = img._w * img._h * 4
 	buffer.copy(self._pix, 0, img._buf, 0, n)
+	self._floats = floatsOf(img)
 	self._pixVer += 1
 	self._ifmt = img._fmt
 	local src = self._srcobj
