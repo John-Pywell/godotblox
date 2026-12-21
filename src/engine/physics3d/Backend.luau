@@ -16,9 +16,9 @@
 --
 -- HANDLES. A back end makes its bodies, areas, spaces and joints with `Backend.handle(kind)`,
 -- kind "body", "area", "space" or "joint", and may hang what it likes on them under names that
--- start with `_`. The handle is what scripts see as the RID. Two fields belong to the class
--- layer: `owner`, the node of a body or area (nil for one a script made through
--- PhysicsServer3D), and `alive`, false once it was freed.
+-- start with `_`. The handle is what scripts see as the RID. Names without a `_` belong to the
+-- class layer, and two of them matter to a back end: `owner`, the node of a body or area (nil
+-- for one a script made through PhysicsServer3D), and `alive`, false once it was freed.
 --
 -- SHAPES. A shape is the Shape3D resource itself. A back end reads its properties (`size`,
 -- `radius`, `height`, `points`, `data`, `backface_collision`, `plane`, `length`,
@@ -128,7 +128,7 @@
 --       direction, or the attracting point in the area's space), "gravity_is_point",
 --       "gravity_point_unit_distance", "linear_damp_mode", "linear_damp", "angular_damp_mode",
 --       "angular_damp", "priority"; modes are Area3D.SpaceOverride
---   area_set_monitorable(area, on)      whether other areas see it
+--   area_set_monitorable(area, on)      whether other areas see it; not from the start
 --   area_set_monitor(area, onBody?, onArea?)
 --       on...(added, other, otherShape, ownShape) in flush() for each pair of shapes that began
 --       (added = true) or stopped to overlap in the last step. nil: does not look for them. What

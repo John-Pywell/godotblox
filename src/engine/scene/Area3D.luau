@@ -6,8 +6,8 @@
 -- start of the physics frame after the step in which it happened, before any _physics_process;
 -- here the pairs are counted per object, and the signals emitted.
 --
--- Where Godot refuses: an area that leaves the tree or is switched off while it emits an in or
--- out signal keeps its list until that signal is over, and then says that everything has left.
+-- As in Godot, an area that leaves the tree while it emits an in or out signal keeps its list
+-- and tells of no exits.
 --
 -- Wind, the audio bus and the reverb bus are data only (Natives.luau has the properties).
 
@@ -40,7 +40,7 @@ Class.signal(Area3D, "area_entered")
 Class.signal(Area3D, "area_exited")
 
 -- What is inside, bodies and areas apart: `list` in the order in which they came, `map` by
--- node, and the names of the signals.
+-- handle, and the names of the signals.
 local function newInside(kind: string)
 	return {
 		list = {},
@@ -81,10 +81,9 @@ end
 
 local function clear(self)
 	if self._locked then
-		self._clearLater = true
+		fail("This function can't be used during the in/out signal.")
 		return
 	end
-	self._clearLater = false
 	for _, inside in { self._bodies, self._areas } do
 		local list = inside.list
 		inside.list, inside.map = {}, {}
@@ -101,18 +100,18 @@ local function clear(self)
 end
 
 local function changed(self, inside, added: boolean, other, otherShape: number, ownShape: number)
+	local record = inside.map[other]
 	local owner = other.owner
-	if owner == nil then
+	if owner == nil and record == nil then
 		-- Made through PhysicsServer3D: there is no node to count for.
 		emit(self, if added then inside.shapeEntered else inside.shapeExited, other, nil, otherShape, ownShape)
 		return
 	end
-	local record = inside.map[owner]
 	local node = if alive(owner) then owner else nil
 	if added then
 		if record == nil then
 			record = { node = owner, rid = other, inTree = node ~= nil and node._tree ~= nil, shapes = {} }
-			inside.map[owner] = record
+			inside.map[other] = record
 			table.insert(inside.list, record)
 			if node then
 				follow(self, inside, record)
@@ -134,7 +133,7 @@ local function changed(self, inside, added: boolean, other, otherShape: number, 
 			end
 		end
 		if #shapes == 0 then
-			inside.map[owner] = nil
+			inside.map[other] = nil
 			table.remove(inside.list, table.find(inside.list, record))
 			if node then
 				unfollow(record)
@@ -154,9 +153,6 @@ local function listener(self, inside)
 		self._locked = true
 		Signal.safeCall(changed, self, inside, ...)
 		self._locked = false
-		if self._clearLater then
-			clear(self)
-		end
 	end
 end
 
@@ -169,8 +165,9 @@ local function watch(self)
 end
 
 function Area3D.__init(self)
-	self._locked, self._clearLater = false, false
+	self._locked = false
 	self._bodies, self._areas = newInside("body"), newInside("area")
+	server.area_set_monitorable(self._handle, true)
 	watch(self)
 end
 
@@ -230,7 +227,7 @@ local function holds(inside, node): boolean
 		fail('Parameter "p_body" is null.')
 		return false
 	end
-	local record = inside.map[node]
+	local record = inside.map[node._handle]
 	return record ~= nil and record.inTree
 end
 
