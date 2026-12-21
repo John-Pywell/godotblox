@@ -180,6 +180,8 @@ function Main.frame(dt: number, beforeRender)
 			SceneTree.PHYSICS_FPS = oldFps
 			Main.logicTime = os.clock() - t
 			if beforeRender then beforeRender(G, main) end
+			-- what this step sent goes out with it, not with the next rendered frame
+			Classes.modules.Multiplayer.endFrame(tree, stepDt)
 			Renderer.scanOnly(stepDt)
 			return
 		else

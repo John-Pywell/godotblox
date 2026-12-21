@@ -925,8 +925,16 @@ function SceneTree.has_quit(self): boolean
 	return self._quit
 end
 
-function SceneTree.get_multiplayer(_self)
-	return nil
+function SceneTree.get_multiplayer(self, forPath: string?)
+	local api = Node._net.tree_api
+	return api and api(self, forPath)
+end
+
+function SceneTree.set_multiplayer(self, multiplayer, rootPath: string?)
+	local set = Node._net.set_tree_api
+	if set then
+		set(self, multiplayer, rootPath)
+	end
 end
 
 function SceneTree.create_tween(_self)

@@ -1311,12 +1311,52 @@ end
 
 Node.print_tree_pretty = Node.print_tree
 
-function Node.get_multiplayer(_self)
-	return nil
+-- Multiplayer (scene/Multiplayer.luau fills in the hooks; without it a node is alone and its
+-- own authority).
+local net = {
+	api = function(_node)
+		return nil
+	end,
+	rpc = function(_node, _target: number, _method: string, ...)
+		return 0
+	end,
+	rpc_config = function(_node, _method: string, _config) end,
+	set_authority = function(node, id: number, _recursive: boolean?)
+		node._authority = id
+	end,
+}
+Node._net = net
+Node._authority = 1
+
+function Node.get_multiplayer(self)
+	return net.api(self)
 end
 
-function Node.is_multiplayer_authority(_self): boolean
-	return true
+Class.vprop(Node, "multiplayer", function(self) return net.api(self) end)
+
+function Node.rpc(self, method: string, ...)
+	return net.rpc(self, 0, method, ...)
+end
+
+function Node.rpc_id(self, peer: number, method: string, ...)
+	return net.rpc(self, peer, method, ...)
+end
+
+function Node.rpc_config(self, method: string, config)
+	net.rpc_config(self, method, config)
+end
+
+function Node.set_multiplayer_authority(self, id: number, recursive: boolean?)
+	net.set_authority(self, id, recursive)
+end
+
+function Node.get_multiplayer_authority(self): number
+	return self._authority
+end
+
+function Node.is_multiplayer_authority(self): boolean
+	local api = net.api(self)
+	return api == nil or self._authority == api:get_unique_id()
 end
 
 function Node.set_display_folded(_self, _v) end
