@@ -223,6 +223,7 @@ UI_CASES = {
 	"spin_box": ["spins"],
 	"label3d": ["label3d"],
 	"popups": ["popups", "choosing", "bars"],
+	"tooltips": ["tips"],
 }
 
 

@@ -357,6 +357,8 @@ servers against one simulated store (`tests/roblox/`).
 * Text is shaped and broken into lines by `scene/text/Shaped.luau` with the metrics and glyph
   pictures of `scene/text/Faces.luau`, which the asset build makes. `Font`, `TextLine`,
   `TextParagraph`, `TextServer` and every control with text work on these two.
+* Tooltips (`scene/gui/Tooltips.luau`) are popups that take no events: the viewport shows one
+  when the mouse has rested on a control for `gui/timers/tooltip_delay_sec`.
 * `Window`, `Popup`, `PopupPanel` and `PopupMenu` (`scene/gui/Windows.luau`, `Popups.luau`,
   `PopupMenu.luau`) are shown inside the main window, as Godot does with embedded subwindows:
   drawn above all canvases and cut off at their edges. The focused one takes every event.
@@ -509,7 +511,6 @@ vehicles  vehicle_set(body, vehicle?)  vehicle_update(body, dt)
   error and no match.
 * `StreamPeerBuffer.put_var` writes the runtime's own format, as `var_to_bytes` does. Of the other
   stream peers there are stubs. `ResourceSaver.save` writes nothing and gives an error.
-* A control's `tooltip_text` is never shown.
 * Text runs from left to right; a character is one glyph, apart from the font's standard
   ligatures, so a letter and a combining mark take the room of two. A character no font of the
   game has is drawn as `?`.

@@ -403,5 +403,7 @@ finding, text layout, string formatting) is to record what Godot does and compar
 * `python tools/dev/survey.py --port <port>` counts what the scenes and resources use: node
   types and the properties each receives, sub-resource types, animation track types and
   properties, signal connections, groups, shader parameters.
+* `python tools/dev/stand_ins.py --port <port> [--sites N]` lists what the scripts and scenes use
+  of the engine that has no more than a stand-in (`scene/Natives.luau`).
 * Implementing the rest of the commonly used API of a class from the Godot source is welcome as
   long as it is correct.

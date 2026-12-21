@@ -13,6 +13,7 @@
 --   touches     finger -> the control it went down on
 --   roots       the controls with no control above them, from back to front (sorted when dirty)
 --   sending     controls are being told about the mouse coming and going
+-- and what Tooltips.luau keeps there; Gui.cancelTooltip and Gui.tooltipMotion are its.
 --
 -- A control handles an event in `_gui_native(self, event)`, after its `gui_input` signal and the
 -- script's `_gui_input`; the position in the event is in the control's own coordinates.
@@ -655,16 +656,6 @@ local function releaseFocus(viewport)
 		control:queue_redraw()
 	end
 end
-
----------------------------------------------------------------------------------------------
--- tooltips
----------------------------------------------------------------------------------------------
--- Returns whether a tooltip was showing.
-function Gui.cancelTooltip(_viewport): boolean
-	return false
-end
-
-function Gui.tooltipMotion(_viewport, _over, _position) end
 
 ---------------------------------------------------------------------------------------------
 -- the viewport's part of the interface
