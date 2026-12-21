@@ -47,7 +47,7 @@ function SkeletonModifier3D.get_skeleton(self)
 end
 
 local function wakeSkeleton(self)
-	local skeleton = self._tree and SkeletonModifier3D.get_skeleton(self)
+	local skeleton = (self._tree or self._hidden) and SkeletonModifier3D.get_skeleton(self)
 	if skeleton then
 		skeleton:_make_dirty()
 	end
@@ -56,6 +56,9 @@ end
 Class.prop(SkeletonModifier3D, "active", true, function(self, v)
 	if self.active ~= v then
 		self.active = v
+		if self._active_changed then
+			self:_active_changed()
+		end
 		wakeSkeleton(self)
 	end
 end)

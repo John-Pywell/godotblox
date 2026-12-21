@@ -14,6 +14,7 @@ local Str = require("./Str")
 local MathFns = require("./MathFns")
 local Dispatch = require("./Dispatch")
 local Platform = require("./Platform")
+local Rid = require("./Rid")
 
 local Callable = Signal.Callable
 local trunc = Types.trunc
@@ -210,8 +211,8 @@ token("Signal", function(obj, name)
 	end
 	return Variant.sig(obj, name)
 end)
-token("RID", function()
-	return 0
+token("RID", function(from)
+	return from or Rid.EMPTY
 end)
 token("Nil", nil)
 

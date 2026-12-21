@@ -11,7 +11,7 @@ Tests run in Luau's interpreter, as the game does on most players' machines.
 A test passes when its process exits with 0. The last non-empty output line is shown. Tests
 run with the directory that holds `tests/` as the working directory: the toolkit for its own,
 the port directory for a game's (whose .luaurc gives them the @engine, @roblox, @headless and
-@game aliases). The tests in tests/gd2luau, tests/ui, tests/resources3d and tests/models run a
+@game aliases). The tests in tests/gd2luau, tests/ui, tests/resources3d, tests/physics3d and tests/models run a
 project of their own: the folder's project/ is transpiled and converted into its port/generated
 first (SCRIPTED).
 """
@@ -40,6 +40,7 @@ SCRIPTED = {
 	Path("tests") / "ui": (*CONVERT, ("assets.py", "fonts", "--no-copy", "--godot", "off", "--no-preview"),
 		("dev/render_ref.py", "--convert")),
 	Path("tests") / "resources3d": BUILD,
+	Path("tests") / "physics3d": BUILD,
 	Path("tests") / "models": BUILD,
 }
 # Steps that read what those above wrote.

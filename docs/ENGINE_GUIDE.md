@@ -222,10 +222,33 @@ nodes -> delete queue. "Moved nodes" is `tree._flush_transforms()`: the Node3Ds 
 `NOTIFICATION_TRANSFORM_CHANGED` hear it. Calls made with `Signal.deferToGroup` (a skeleton's
 update) run right before and right after the nodes are processed.
 The physics module installs `tree._physics = { flush_queries = function(self) end, step =
-function(self, dt) end }` from its `attach(tree, root)` export.
+function(self, dt) end }` from its `attach(tree, root)` export. `Physics3D.luau` attaches after it
+and puts the 3D flush and step in front of the 2D ones.
 
 Module exports recognised by `scene/Classes.luau`: `setup(project)`, `attach(tree, root)`,
 `beginFrame(tree, dt)`, `endFrame(tree, dt)`.
+
+## 3D physics (physics3d/Backend.luau)
+
+ARCHITECTURE.md, "3D physics", has the two layers and how to write a back end. For work on them:
+
+* A scene class asks `Backend.server` for anything that is geometry or motion, and requires no
+  other module of `physics3d/` for it (`Physics3D.needBackend` names `Headless.luau`, for a run
+  that installed nothing). What the interface lacks is added to the comment
+  of `Backend.luau`, to every back end, and to the list in ARCHITECTURE.md.
+* A body's node follows its handle in the state callback (`Physics3D.setCallback(handle,
+  "onState", fn)`; `"onForces"` is the callback PhysicsServer3D gives scripts). Set the
+  transform there without telling the back end again, as `RigidBody3D.luau` does.
+* Helpers that other classes use: `Physics3D.idOf`, `setException`, `setAxisLock`, `newSpace`;
+  `Joints` of `Joints3D.luau` makes the joints of nodes, physical bones and the server;
+  `Forces` and `stateOf` of `RigidBody3D.luau` are its impulses and its
+  PhysicsDirectBodyState3D.
+* A test is a scenario, `tests/physics3d/project/<name>.gd`, which writes values into `out`.
+  `python tests/make_refs.py physics3d` plays it in Godot twice, with Godot Physics and with Jolt
+  Physics, and `<name>_test.luau` runs the same script here (`harness.luau`). A value has to be
+  Godot Physics' or Jolt's; how many may be Jolt's alone is part of the test. Where simulations
+  part for good, such as a body swinging on a joint, the test gives that value a tolerance of
+  its own instead of loosening the others.
 
 ## Rendering interface (render/Renderer.luau)
 

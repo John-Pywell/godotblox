@@ -120,6 +120,7 @@ Node3D._gt = IDENTITY
 Node3D._xform_changed = false -- optional hook(self), see the header
 Node3D._notify_xform = false
 Node3D._notify_local = false
+Node3D._local_changed = false -- optional hook(self), called at once when the local transform changes
 
 -- Nodes that asked for NOTIFICATION_TRANSFORM_CHANGED and have moved since the last flush.
 local pending = {}
@@ -176,6 +177,10 @@ end
 local function changed(self)
 	if not self._g3d then
 		markDirty(self)
+	end
+	local hook = self._local_changed
+	if hook then
+		hook(self)
 	end
 	if self._notify_local then
 		notify(self, Node3D.NOTIFICATION_LOCAL_TRANSFORM_CHANGED)

@@ -18,6 +18,8 @@ Suites (default: all):
 	bytes      tests/bytes/ref/bytes_ref.json: the PackedByteArray methods
 	random     tests/random/ref/random_ref.json: RandomNumberGenerator and the global random functions
 	resources3d  tests/resources3d/ref: one file per scenario script of tests/resources3d/project
+	physics3d  tests/physics3d/ref: one file per scenario script of tests/physics3d/project, and one
+	           in ref/jolt with the same script run on Jolt Physics
 	ui         tests/ui/ref/<name>_ref.json, from the cases of tests/ui/project (UI_CASES)
 	models     tests/models/ref/models_ref.json, the binary scene tests/models/project/yard.scn
 	           (ref/make_yard.gd), and the export of the models of tests/models/project that
@@ -159,6 +161,25 @@ def suite_resources3d(exe: Path, only: list[str]) -> None:
 				record(exe, "resources3d", files, "record.gd", [script.stem], flags=["--fixed-fps", "60", "--quit-after", "2000"]) + "\n")
 
 
+JOLT = '\n[physics]\n\n3d/physics_engine="Jolt Physics"\n'
+
+
+def suite_physics3d(exe: Path, only: list[str]) -> None:
+	project = TESTS / "physics3d" / "project"
+	ref = TESTS / "physics3d" / "ref"
+	files = sorted(f for f in project.iterdir() if f.name != "project.godot")
+	settings = project / "project.godot"
+	with tempfile.TemporaryDirectory(prefix="godotblox_ref_") as tmp:
+		jolt = Path(tmp) / "project.godot"
+		jolt.write_text(settings.read_text(encoding="utf-8") + JOLT, encoding="utf-8", newline="\n")
+		for script in files:
+			if script.suffix != ".gd" or script.stem in ("record", "scenario") or script.stem.startswith("part_") or (only and not any(o in script.stem for o in only)):
+				continue
+			for folder, engine in ((ref, settings), (ref / "jolt", jolt)):
+				write(folder / f"{script.stem}_ref.json", record(exe, "physics3d", files, "record.gd", [script.stem],
+					flags=["--fixed-fps", "60", "--quit-after", "4000"], project_file=engine) + "\n")
+
+
 # The cases of tests/ui/project that each reference file holds.
 UI_CASES = {
 	"drawing": ["redraw_order"],
@@ -223,6 +244,7 @@ SUITES = {
 	"bytes": suite_bytes,
 	"random": suite_random,
 	"resources3d": suite_resources3d,
+	"physics3d": suite_physics3d,
 	"ui": suite_ui,
 	"models": suite_models,
 }
@@ -233,15 +255,15 @@ def main() -> int:
 	ap.add_argument("suites", nargs="*", choices=[*SUITES, []], help="suites to record (default: all)")
 	ap.add_argument("--godot", help="Godot console executable (default: $GODOTBLOX_GODOT or a usual install folder)")
 	ap.add_argument("--only", nargs="+", default=[], help="of the ui suite, the references to record; "
-		"of resources3d, the scenarios with one of these in their name")
+		"of resources3d and physics3d, the scenarios with one of these in their name")
 	args = ap.parse_args()
 	ui_only.extend(args.only)
 	exe = godot_api.find_godot(args.godot)
 	if exe is None:
 		raise SystemExit(f"Godot {godot_api.GODOT_VERSION} not found. Set GODOTBLOX_GODOT to its console executable.")
 	for name in args.suites or SUITES:
-		if name == "resources3d":
-			suite_resources3d(exe, args.only)
+		if name in ("resources3d", "physics3d"):
+			SUITES[name](exe, args.only)
 		else:
 			SUITES[name](exe)
 	return 0
