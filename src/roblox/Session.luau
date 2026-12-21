@@ -24,6 +24,8 @@ local Platform = require("../engine/core/Platform")
 local Singletons = require("../engine/scene/Singletons")
 local Net = require("./Net")
 local Api = require("./Api")
+local Chat = require("./Chat")
+local Stage = require("../engine/render3d/Stage")
 
 local Session = {}
 
@@ -188,6 +190,10 @@ function Session.client(folder: Instance)
 				invite.LaunchData = code
 				SocialService:PromptGameInvite(Players.LocalPlayer, invite)
 			end)
+		end,
+		speaker = function(user, position, volumeDb, cutoffHz)
+			local scale = Stage.scale
+			Chat.speakerAt(user, Vector3.new(position.x * scale, position.y * scale, position.z * scale), volumeDb, cutoffHz)
 		end,
 	})
 	if service then

@@ -22,13 +22,17 @@
 --     lobby_search()                     the public list; answered by
 --     signal lobby_found(lobbies)            an Array of {id, name, players, max_players, day}
 --     lobby_invite()                     Roblox's invite prompt, for this server's lobby
+--     speaker_at(user, position, volume_db, cutoff_hz)   where a Roblox user's player is
+--                                        (metres), every frame: their chat bubbles and voice
+--                                        come from there (Chat.luau)
 -- On both:
 --     lobby_code() -> String             the id of this server's lobby
 --
 -- This module holds the logic and no Roblox API. Session.luau gives it the real things:
 --   server: {lobbies =, run = fn(work), player = fn(link key) -> player?, multiplayer = fn() -> MultiplayerAPI,
 --            send = fn(player, name, ...)}
---   client: {multiplayer = fn() -> MultiplayerAPI, send = fn(name, ...), invite = fn(code)}
+--   client: {multiplayer = fn() -> MultiplayerAPI, send = fn(name, ...), invite = fn(code),
+--            speaker = fn(user, position, volumeDb, cutoffHz) (position in metres)}
 -- `run(work)` calls `work` where it may wait (the stores and teleports of Lobbies do), one
 -- piece of work after another. What a piece of work has to tell the scripts waits in a queue
 -- that `pump()` empties from the game's own thread, once a frame.
@@ -300,6 +304,13 @@ function Roblox.lobby_invite(self)
 end
 
 -- (Session) The server's singleton answers.
+function Roblox.speaker_at(self, user: number, position, volumeDb: number, cutoffHz: number)
+	local speaker = self._backend and self._backend.speaker
+	if speaker then
+		speaker(user, position, volumeDb, cutoffHz)
+	end
+end
+
 function Roblox.answered(self, name, value)
 	if name == JOINED then
 		later(self, function()

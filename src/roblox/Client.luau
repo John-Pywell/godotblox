@@ -119,6 +119,7 @@ local function boot(script: LocalScript, options, status: ScreenGui)
 		end)
 	end
 	quietRoblox(player)
+	require("./Chat").install(Config.chat or {})
 
 	Platform.headless = false
 	Platform.render = Display

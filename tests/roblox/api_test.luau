@@ -149,6 +149,7 @@ multiplayerS:set_multiplayer_peer(serverPeer)
 local admitted = heard(server, "lobby_admitted")
 
 local invitedTo = nil
+local spoken = {}
 local function client(name: string, player)
 	local api = machine(name)
 	local singleton = Api.client({
@@ -160,6 +161,9 @@ local function client(name: string, player)
 		end,
 		invite = function(code)
 			invitedTo = code
+		end,
+		speaker = function(user, position, volumeDb, cutoffHz)
+			table.insert(spoken, { user, position, volumeDb, cutoffHz })
 		end,
 	})
 	clients[player.user] = singleton
@@ -279,6 +283,10 @@ frames(2)
 connectB()
 T.eq(robloxB:arrival()["action"], "title", "what a player came for is told once")
 b = multiplayerB:get_unique_id()
+
+T.section("speakers")
+robloxA:speaker_at(12, vector.create(1, 2, 3), -6, 4000)
+T.eq(spoken[1], { 12, vector.create(1, 2, 3), -6, 4000 }, "a speaker goes to the platform as the game gave it")
 
 T.section("strangers")
 local cy = { user = 13, name = "Cy", follow = 0, launch = "" }

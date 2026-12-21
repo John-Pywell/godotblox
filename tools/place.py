@@ -311,7 +311,11 @@ def build(port: project.Port, output: Path | None = None, assets: Path | None = 
 
     add_blobs(root, port, place.index)
 
-    place.config = {"name": name, "content": port.content, "skipAutoloads": port.skip_autoloads}
+    chat = {key: bool((port.config.get("roblox") or {}).get(key)) for key in ("text_chat", "voice_chat")}
+    place.config = {"name": name, "content": port.content, "skipAutoloads": port.skip_autoloads, "chat": chat}
+    if chat["voice_chat"]:
+        # (Roblox makes each player's voice and the camera's listener; src/roblox/Chat.luau places the voices)
+        place.service("VoiceChatService", '<bool name="EnableDefaultVoice">true</bool><token name="UseAudioApi">2</token>')
     place.service("ServerScriptService").add(Node(
         "Script", name + "Server", rewrite((port.src / "Main.server.luau").read_text(encoding="utf-8"), name)))
     # The game draws its own controls: no Roblox thumbstick, jump button or character movement.
