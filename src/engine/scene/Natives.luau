@@ -192,6 +192,17 @@ function Natives.singletons(G)
 	for name in methodsOf do
 		local singleton = rawget(G, name)
 		if type(singleton) == "table" and singleton ~= Class.byName[name] then
+			-- what every object answers about itself, for a table that is not an instance
+			if singleton.has_method == nil then
+				singleton.has_method = function(method: string): boolean
+					return type(rawget(singleton, method)) == "function"
+				end
+			end
+			if singleton.get_class == nil then
+				singleton.get_class = function(): string
+					return name
+				end
+			end
 			local class = name
 			while class do
 				if methodsOf[class] then

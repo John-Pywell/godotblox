@@ -86,6 +86,11 @@ def main(argv=None) -> int:
 		if p.returncode != 0:
 			print(f"FAIL converting the scenes of {GD2LUAU_PORT.parent.as_posix()}/project:\n{p.stdout}{p.stderr}")
 			return 1
+		p = subprocess.run([sys.executable, str(project.TOOLKIT / "tools" / "gen_translations.py"), "--port",
+			str(root / GD2LUAU_PORT)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+		if p.returncode != 0:
+			print(f"FAIL reading the translations of {GD2LUAU_PORT.parent.as_posix()}/project:\n{p.stdout}{p.stderr}")
+			return 1
 	failed = 0
 	with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
 		for test, code, last, secs, out in pool.map(lambda t: run(lune, root, t, args.timeout), tests):

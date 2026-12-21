@@ -1,0 +1,10 @@
+keys,en,_notes,fr
+GREETING,"Hello, world",a comma inside quotes,Bonjour
+QUOTED,"She said ""hi""",doubled quotes,
+TWO_LINES,one\ntwo,an escaped line break,un\ndeux
+,## a heading: no key,,
+ONLY_ENGLISH,Only here,,
+EMPTY,,nothing in any language,
+SPREAD,"first
+second",a line break inside quotes,"premier
+second"

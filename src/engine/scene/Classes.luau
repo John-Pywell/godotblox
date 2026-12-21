@@ -26,6 +26,8 @@ function Classes.load()
 	-- order: bases first
 	add("Object", require("./Object"))
 	add("Random", require("./Random"))
+	add("Crypto", require("./Crypto"))
+	add("Threads", require("./Threads"))
 	add("Node", require("./Node"))
 	add("SceneTree", require("./SceneTree"))
 	add("ResourceLoader", require("./ResourceLoader"))
