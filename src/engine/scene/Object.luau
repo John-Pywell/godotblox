@@ -49,6 +49,16 @@ function Object.get_script(self)
 	return nil
 end
 
+-- Script.get_script_constant_map(), called on a script class (what get_script() gives): the
+-- script's own constants and enums by name, not those of the script it extends.
+function Object.get_script_constant_map(script)
+	local map = Dictionary.new()
+	for _, name in rawget(script, "__consts") or {} do
+		map[name] = script[name]
+	end
+	return map
+end
+
 -- Replace the script of an existing object (scene files may override the script of an
 -- instanced node). The instance keeps its identity: its metatable is swapped, fields of the
 -- old script are dropped and the new script's initialisers and `_init` run.

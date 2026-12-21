@@ -448,9 +448,9 @@ function Array.sort_custom(t, callable)
 end
 
 function Array.shuffle(t)
-	local rand = Variant.randi_range
+	local rand = Variant.randi
 	for i = t.n - 1, 1, -1 do
-		local j = rand(0, i)
+		local j = rand() % (i + 1)
 		local a, b = rawget(t, i), rawget(t, j)
 		rawset(t, i, b)
 		rawset(t, j, a)
@@ -461,7 +461,7 @@ function Array.pick_random(t)
 	if t.n == 0 then
 		return nil
 	end
-	return rawget(t, Variant.randi_range(0, t.n - 1))
+	return rawget(t, Variant.randi() % t.n)
 end
 
 function Array.min(t)

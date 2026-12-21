@@ -19,6 +19,7 @@ local Singletons = require("./scene/Singletons")
 local Natives = require("./scene/Natives")
 local Renderer = require("./render/Renderer")
 local Classes = require("./scene/Classes")
+local Variant = require("./core/Variant")
 
 local G = GD.G
 
@@ -58,9 +59,16 @@ end
 --                      to adjust its singletons }
 function Main.boot(opts)
 	opts = opts or {}
+	-- Godot seeds the global random functions from the clock at start; `seed` makes a run repeat
+	if opts.seed ~= nil then
+		Variant.seed(opts.seed)
+	else
+		Variant.randomize()
+	end
 	Classes.load()
 	Natives.install()
 	Singletons.install()
+	Natives.singletons(GD.G)
 	local index = Platform.loadModule("res://_index")
 	if type(index) == "table" then
 		GD.setIndex(index)

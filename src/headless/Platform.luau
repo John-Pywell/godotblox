@@ -48,45 +48,62 @@ function Headless.install(root: string)
 	local stats = { modules = 0, bytes = 0, seconds = 0 }
 	Headless.stats = stats
 
-	-- Lune filesystem calls may yield, which Luau forbids inside __index.
-	-- Prime source bytes before a synchronous multi-frame gameplay simulation.
+	-- Lune's filesystem calls yield, which Luau forbids inside a metamethod, and a script can
+	-- load from inside one (a class name looked up in the script globals). Headless.prime()
+	-- reads the source of every generated module up front; after it, modules load from memory.
 	local sources
 	function Headless.prime()
 		sources = {}
-		local function collect(rootDir,dir)
-			for _,name in fs.readDir(rootDir .. dir) do
+		local function collect(rootDir, dir)
+			for _, name in fs.readDir(rootDir .. dir) do
 				local rel = dir .. name
-				if string.sub(rel,-5) == ".luau" then
-					local key = string.sub(rel,1,-6)
-					local code = fs.readFile(rootDir .. rel)
-					sources[key] = code
+				if string.sub(rel, -5) == ".luau" then
+					sources[string.sub(rel, 1, -6)] = fs.readFile(rootDir .. rel)
 				elseif fs.isDir(rootDir .. rel) then
-					collect(rootDir,rel .. "/")
+					collect(rootDir, rel .. "/")
 				end
 			end
 		end
-		collect(resDir,"")
-		if fs.isDir(overrideDir) then collect(overrideDir,"") end
+		-- the directory searched first is read last, so its modules win
+		for i = #Headless.extraResDirs, 1, -1 do
+			if fs.isDir(Headless.extraResDirs[i]) then
+				collect(Headless.extraResDirs[i], "")
+			end
+		end
+		if fs.isDir(resDir) then
+			collect(resDir, "")
+		end
+		if fs.isDir(overrideDir) then
+			collect(overrideDir, "")
+		end
 	end
 	function Platform.loadModule(resPath: string)
 		if string.sub(resPath, 1, 6) ~= "res://" then
 			return nil
 		end
 		local rel = string.sub(resPath, 7)
-		local file = overrideDir .. rel .. ".luau"
-		local cached = sources and sources[rel]
-		if not cached and not fs.isFile(file) then
-			file = resDir .. rel .. ".luau"
+		local cached
+		local file
+		if sources then
+			cached = sources[rel]
+			if cached == nil then
+				return nil
+			end
+		else
+			file = overrideDir .. rel .. ".luau"
 			if not fs.isFile(file) then
-				file = nil
-				for _, dir in Headless.extraResDirs do
-					if fs.isFile(dir .. rel .. ".luau") then
-						file = dir .. rel .. ".luau"
-						break
+				file = resDir .. rel .. ".luau"
+				if not fs.isFile(file) then
+					file = nil
+					for _, dir in Headless.extraResDirs do
+						if fs.isFile(dir .. rel .. ".luau") then
+							file = dir .. rel .. ".luau"
+							break
+						end
 					end
-				end
-				if file == nil then
-					return nil
+					if file == nil then
+						return nil
+					end
 				end
 			end
 		end

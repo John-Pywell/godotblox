@@ -23,6 +23,9 @@ local Signal = require("../engine/core/Signal")
 
 local Runner = {}
 
+-- How many different script errors a run prints in full (the summary line counts them all).
+local MAX_ERRORS_SHOWN = 60
+
 -- Command line -> { frames, scene, quiet, render, shot, shotsDir, every, port, strict, res,
 -- autoloads, noAutoloads, userArgs }
 function Runner.parse(args)
@@ -83,6 +86,7 @@ function Runner.run(o, boot)
 	for _, dir in o.res or {} do
 		table.insert(Headless.extraResDirs, dir)
 	end
+	Headless.prime() -- scripts load from inside metamethods, where file reads cannot yield
 	require("../engine/core/Platform").userArgs = o.userArgs
 	if o.render then
 		Headless.enableRender()
@@ -90,6 +94,7 @@ function Runner.run(o, boot)
 
 	local errors = {}
 	local errorCount = 0
+	local distinctCount = 0
 	Signal.setErrorHandler(function(msg, trace)
 		errorCount += 1
 		local key = tostring(msg)
@@ -98,8 +103,9 @@ function Runner.run(o, boot)
 			e.count += 1
 			return
 		end
+		distinctCount += 1
 		errors[key] = { count = 1, trace = trace, order = errorCount }
-		if errorCount <= 60 then
+		if distinctCount <= MAX_ERRORS_SHOWN then
 			print("SCRIPT ERROR: " .. key)
 			if trace and trace ~= "" then
 				local n = 0
@@ -154,11 +160,7 @@ function Runner.run(o, boot)
 		print("saved " .. o.shot)
 	end
 	local dt = os.clock() - t1
-	local distinct = 0
-	for _ in errors do
-		distinct += 1
-	end
-	print(string.format("%d frames in %.2fs (%.2f ms/frame), %d nodes, %d distinct errors (%d total)", ran, dt, dt / math.max(ran, 1) * 1000, tree:get_node_count(), distinct, errorCount))
+	print(string.format("%d frames in %.2fs (%.2f ms/frame), %d nodes, %d distinct errors (%d total)", ran, dt, dt / math.max(ran, 1) * 1000, tree:get_node_count(), distinctCount, errorCount))
 	return tree, errorCount
 end
 

@@ -15,6 +15,8 @@ Suites (default: all):
 	tween      tests/tween/ref/tween_ref.json
 	node3d     tests/node3d/ref/node3d_ref.json
 	math       tests/math/ref/math_ref.json: the 3D value types
+	bytes      tests/bytes/ref/bytes_ref.json: the PackedByteArray methods
+	random     tests/random/ref/random_ref.json: RandomNumberGenerator and the global random functions
 
 Every driver runs in a new project in a temporary folder, which also holds Godot's user data.
 Godot never runs on a game project.
@@ -117,6 +119,16 @@ def suite_math(exe: Path) -> None:
 	write(ref / "math_ref.json", record(exe, "math_ref", [ref / "gen_math_ref.gd"], "gen_math_ref.gd"))
 
 
+def suite_bytes(exe: Path) -> None:
+	ref = TESTS / "bytes" / "ref"
+	write(ref / "bytes_ref.json", record(exe, "bytes_ref", [ref / "gen_bytes_ref.gd"], "gen_bytes_ref.gd"))
+
+
+def suite_random(exe: Path) -> None:
+	ref = TESTS / "random" / "ref"
+	write(ref / "random_ref.json", record(exe, "random_ref", [ref / "gen_random_ref.gd"], "gen_random_ref.gd"))
+
+
 SUITES = {
 	"input": suite_input,
 	"files": suite_files,
@@ -126,6 +138,8 @@ SUITES = {
 	"tween": suite_tween,
 	"node3d": suite_node3d,
 	"math": suite_math,
+	"bytes": suite_bytes,
+	"random": suite_random,
 }
 
 
