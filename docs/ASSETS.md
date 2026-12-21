@@ -110,8 +110,9 @@ finds every combination of font and pixel size that the game uses, rasterises th
 FreeType using the settings Godot uses, and writes atlas pages (PNG) and a Luau module of
 metrics for each combination.
 
-**The runtime draws text for `RichTextLabel` only.** `Label`, `Button` and the other text
-controls are not drawn yet, and the font build does not look at them.
+`scene/text/Faces.luau` puts a font and a size together at run time, `scene/text/Shaped.luau`
+sets text in them, and `Font`, `TextLine`, `TextParagraph` and `TextServer`
+(`scene/Fonts.luau`, `scene/TextServer.luau`) offer that to scripts.
 
 ### Which fonts and sizes
 
@@ -124,11 +125,16 @@ controls are not drawn yet, and the font build does not look at them.
   it once and caches it), so that step needs Godot, and the Python package `brotli`, because
   Godot stores that font as WOFF2. Without either the build warns, and such labels show
   nothing.
-- Fonts that come from a `Theme` resource or a `LabelSettings`, or that a script sets, are not
-  found by the scan. Name them in `godotblox.json`:
+- A font whose path a script holds is built at one size: a pixel font (every corner of its
+  glyphs on one grid) at the size of its grid, another font at the default size.
+- The sizes and rendering settings that scripts give a font, and fonts of a `Theme` resource or a
+  `LabelSettings`, are not found by the scan. Name them in `godotblox.json`:
 
   ```json
   "fonts": {
+    "use": [{"font": "res://ui/title.ttf", "sizes": [16, 32], "outlines": [4]},
+            {"font": "res://ui/body.ttf", "sizes": [15, 22, 30],
+             "antialiasing": 0, "hinting": 0, "subpixel_positioning": 0}],
     "extra": ["res://ui/title.ttf@32", "res://ui/body.tres@12"],
     "single_phase": ["res://ui/title.ttf@16"],
     "system_fallback": [[12, ["res://ui/body.ttf@9", "?res://ui/cjk.ttf@10"]],
@@ -136,8 +142,18 @@ controls are not drawn yet, and the font build does not look at them.
   }
   ```
 
-  `extra` are further combinations to build. `single_phase` are combinations that a script only
+  An entry of `use` names a font (`"default"` for the project's default font), the sizes it is
+  drawn at, the outline sizes, and the rendering settings a script gives it (`antialiasing`,
+  `hinting`, `subpixel_positioning`, `force_autohinter`, `keep_rounding_remainders`,
+  `disable_embedded_bitmaps`; without them the font's import settings hold). The runtime picks the
+  atlas that has the settings the script's `FontFile` has. `extra` are further combinations to build. `single_phase` are combinations that a script only
   measures (`get_string_size`) and never draws: one subpixel position is enough for them.
+- **A size without an atlas.** What text measures at such a size is still exact: it comes from
+  the font's metrics in its own units (`units_<font>.luau`). Its picture is an atlas of another
+  size, scaled. A pixel font at a whole multiple of its grid is drawn from the grid's atlas with
+  every pixel repeated, which is what Godot draws, so a pixel font needs no `use` entry for its
+  multiples. Any other size without an atlas is drawn from the nearest one, and the runtime warns
+  once with what to add to `use`. The same holds for an outline that was not built.
 - A game whose scripts choose fonts by rules of their own (a font per language, say) describes
   them in its hooks module: `font_uses(uses, defs, need)` gets the scanned nodes and the font
   definitions and calls `need(font key, size, outlines=(), user=None)` for each further
@@ -234,7 +250,6 @@ amber for stand-ins, red blocks for characters that nothing covers.
 
 - Complex-script shaping, language-specific OpenType substitutions, line breaking across
   scripts and the metrics of real system fonts are approximated: a character is one glyph.
-- Text controls other than `RichTextLabel`, fonts set through themes, and MP3 audio are not
-  handled (above).
+- MP3 audio is not handled (above), and text from right to left is not shaped.
 - Compositing in the game, audio playback and the behaviour of uploaded assets can only be
   checked in Studio.

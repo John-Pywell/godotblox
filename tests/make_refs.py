@@ -49,6 +49,8 @@ def record(exe: Path, name: str, files: list[Path], script: str, args: list[str]
 		for file in files:
 			shutil.copy(file, project / file.name)
 		out = Path(tmp) / "out.json"
+		if any(file.suffix in (".ttf", ".png") for file in files):
+			godot_api.run_godot(exe, project, ["--import"])
 		done = godot_api.run_godot(exe, project, [*(flags or []), "-s", script, "--", *(args or []), str(out)])
 		if done.returncode != 0 or not out.is_file():
 			sys.stderr.write(done.stdout + done.stderr)
@@ -115,6 +117,7 @@ def suite_node3d(exe: Path) -> None:
 # The cases of tests/ui/project that each reference file holds.
 UI_CASES = {
 	"drawing": ["redraw_order"],
+	"text": ["text_metrics", "text_lines"],
 }
 
 

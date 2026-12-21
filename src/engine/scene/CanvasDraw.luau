@@ -1051,11 +1051,19 @@ function Draw.install(CanvasItem)
 	end
 
 	-- Text: the font records its glyphs as texture regions.
-	for _, name in { "string", "multiline_string", "string_outline", "multiline_string_outline", "char", "char_outline" } do
+	for _, name in { "string", "multiline_string", "string_outline", "multiline_string_outline" } do
 		local method = "draw_" .. name
 		CanvasItem[method] = function(self, font, ...)
 			if recording(self) and font then
 				font[method](font, self._id, ...)
+			end
+		end
+	end
+	-- The character is a string here and a number in Font.
+	for _, method in { "draw_char", "draw_char_outline" } do
+		CanvasItem[method] = function(self, font, position, char: string, ...)
+			if recording(self) and font then
+				font[method](font, self._id, position, utf8.codepoint(char, 1), ...)
 			end
 		end
 	end

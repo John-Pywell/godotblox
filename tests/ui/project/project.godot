@@ -9,5 +9,15 @@ config/name="ui tests"
 
 [display]
 
-window/size/viewport_width=640
-window/size/viewport_height=360
+window/size/viewport_width=1152
+window/size/viewport_height=648
+
+[gui]
+
+theme/custom_font="res://smooth.ttf"
+
+[rendering]
+
+textures/canvas_textures/default_texture_filter=0
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

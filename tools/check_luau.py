@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import project  # noqa: E402
 
 DEFAULT_JOBS = 8
+BATCH = 16  # files compiled by one process
 
 
 def collect(paths):
@@ -41,6 +42,13 @@ def check(job):
     return path, None
 
 
+def check_batch(job):
+    """Errors of up to BATCH files: one process for all of them, one each only when it fails."""
+    compiler, paths = job
+    r = subprocess.run([compiler, "--binary", "-O1", *paths], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return [] if r.returncode == 0 else [check((compiler, path))[1] for path in paths]
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     project.add_argument(ap)
@@ -57,8 +65,8 @@ def main(argv=None) -> int:
     files = collect(paths)
     bad = 0
     with ThreadPoolExecutor(max(1, args.jobs)) as ex:
-        for path, err in ex.map(check, [(compiler, f) for f in files]):
-            if err:
+        for errors in ex.map(check_batch, [(compiler, files[i:i + BATCH]) for i in range(0, len(files), BATCH)]):
+            for err in filter(None, errors):
                 bad += 1
                 if bad <= 40:
                     print(err[:400])

@@ -7,8 +7,15 @@ bitmap atlases + Luau metric modules to <port>/generated/assets/fonts/.
 The rasterisation is checked against the glyph caches embedded in the FontFile .tres resources
 (Godot's own output); see docs/ASSETS.md for the findings and the module format.
 
+Fonts that scripts load are found by their path in the script; the sizes they are used at are
+not. A pixel font is built at the size of its own grid, whose whole multiples the runtime draws
+exactly by repeating pixels, and any other font at the default size.
+
 What a game adds through the "fonts" object of its godotblox.json:
     extra            ["res://ui/big.ttf@32", ...]  combinations that scripts set at run time
+    use              [{"font": "res://ui/big.ttf", "sizes": [15, 30], "outlines": [4],
+                     "antialiasing": 0, ...}, ...]  the same with outline sizes and with the
+                     rendering settings that a script gives the font (STYLE_SETTINGS)
     single_phase     ["res://ui/big.ttf@16", ...]  combinations that are only measured, never
                      drawn: one subpixel phase is rasterised
     system_fallback  [[max size, ["res://a.ttf@9", "?res://cjk.ttf@10"]], ...]  stand-ins for
@@ -41,6 +48,12 @@ SINGLE_PHASE: set[tuple[str, int]] = set()
 
 # The key of the font built into Godot in the font index.
 DEFAULT_KEY = "godot://default_font"
+
+# FontFile properties a script can change -> attribute of FontFileDef. The first three tell the
+# styles of one font apart in the font index.
+STYLE_SETTINGS = {"antialiasing": "antialiasing", "hinting": "hinting", "subpixel_positioning": "subpixel",
+	"force_autohinter": "force_autohinter", "keep_rounding_remainders": "keep_rounding_remainders",
+	"disable_embedded_bitmaps": "disable_embedded_bitmaps"}
 
 PREVIEW_LINES = [
 	("English", "The quick brown fox jumps over the lazy dog. 0123456789 !?%&()[]{}"),
@@ -190,6 +203,7 @@ class FontFileDef:
 		self.fallbacks: list[str] = []
 		self.caches = {}              # embedded glyph caches {(cache index, size, outline): {...}}
 		self.notes: list[str] = []
+		self.style_of: str | None = None   # key of the font this is a restyled copy of
 
 	kind = "file"
 
@@ -231,6 +245,27 @@ def _is_pixel_font(data: bytes) -> bool:
 					return False
 			start = end + 1
 	return any_glyph
+
+
+def pixel_grid(data: bytes) -> int | None:
+	"""The size in pixels at which every corner of a pixel font lies on a pixel (within a
+	fiftieth of one), None for other fonts."""
+	from fontTools.ttLib import TTFont
+
+	if not data or not _is_pixel_font(data):
+		return None
+	font = TTFont(io.BytesIO(data), lazy=True)
+	glyf, upem = font["glyf"], font["head"].unitsPerEm
+	values = set()
+	for name in font.getGlyphOrder():
+		if glyf[name].numberOfContours:
+			for x, y in glyf[name].getCoordinates(glyf)[0]:
+				values.add(x)
+				values.add(y)
+	for size in range(4, 65):
+		if all(abs(v * size / upem - round(v * size / upem)) <= 0.02 for v in values):
+			return size
+	return None
 
 
 def _font_caches(props: dict, images: dict):
@@ -558,6 +593,38 @@ def default_font(defs: dict, warnings: list[str], godot) -> tuple[str | None, in
 	return DEFAULT_KEY, size
 
 
+def fonts_in_scripts(files: list[str], defs: dict) -> dict[str, str]:
+	"""{font key: script} of the fonts whose path a script holds."""
+	found = {}
+	for rel in files:
+		if rel.endswith(".gd"):
+			text = A.PORT.source(rel).read_text(encoding="utf-8", errors="ignore")
+			for m in re.finditer(r"""["'](res://[^"'\n]+?\.(?:ttf|otf|woff2?|tres))["']""", text):
+				if m.group(1) in defs:
+					found.setdefault(m.group(1), rel)
+	return found
+
+
+def styled(defs: dict, entry: dict) -> str:
+	"""The key of the font of a "use" entry: the font itself, or a copy with its settings."""
+	import copy
+
+	key = base_file_of(defs, entry["font"])
+	d = defs[key]
+	changes = {attr: type(getattr(d, attr))(entry[name]) for name, attr in STYLE_SETTINGS.items() if name in entry}
+	if all(getattr(d, attr) == v for attr, v in changes.items()):
+		return key
+	made = copy.copy(d)
+	for attr, v in changes.items():
+		setattr(made, attr, v)
+	made.caches, made.notes = {}, []
+	made.origin = "settings of godotblox.json"
+	made.key = f"{key}#{made.antialiasing}{made.hinting}{made.subpixel}{int(made.force_autohinter)}{int(made.keep_rounding_remainders)}{int(made.disable_embedded_bitmaps)}"
+	made.style_of = key
+	defs.setdefault(made.key, made)
+	return made.key
+
+
 def combo(entry: str) -> tuple[str, int]:
 	"""'res://ui/big.ttf@32' -> ('res://ui/big.ttf', 32)"""
 	key, _, size = entry.rpartition("@")
@@ -749,7 +816,7 @@ class Face:
 		"""GPOS 'kern' pair adjustments and GSUB 'liga'/'ccmp' ligatures that HarfBuzz applies by
 		default. Kerning is limited to pairs of kern_chars (the characters that actually occur in
 		the project), ligatures to the needed characters.
-		-> (kerning {(l, r): px}, ligatures [(text, cp, glyph_index)])."""
+		-> (kerning {(l, r): px}, the same in font units, ligatures [(text, cp, glyph_index)])."""
 		tt = self.ttfont()
 		cmap = tt.getBestCmap() or {}
 		name_to_cp: dict[str, int] = {}
@@ -770,6 +837,7 @@ class Face:
 			return c_round(units * scale) / 64.0
 
 		kerning: dict[tuple[int, int], float] = {}
+		kern_units: dict[tuple[int, int], int] = {}
 		if "GPOS" in tt and tt["GPOS"].table.FeatureList is not None:
 			table = tt["GPOS"].table
 			lookups = []
@@ -812,6 +880,7 @@ class Face:
 					for l in kern_cps[g1]:
 						for r in kern_cps[g2]:
 							kerning[(l, r)] = kerning.get((l, r), 0.0) + to_px(units)
+							kern_units[(l, r)] = kern_units.get((l, r), 0) + units
 		kerning = {k: v for k, v in kerning.items() if v}
 
 		ligatures: list[tuple[str, int]] = []
@@ -848,7 +917,7 @@ class Face:
 								seen.add(textkey)
 								ligatures.append((textkey, out, tt.getGlyphID(lig.LigGlyph)))
 		ligatures.sort(key=lambda t: (-len(t[0]), t[0]))
-		return kerning, ligatures
+		return kerning, kern_units, ligatures
 
 
 def verify_against_cache(d: FontFileDef):
@@ -1032,9 +1101,24 @@ def run(args, assets_module) -> int:
 			need(base_file_of(defs, key), size, (), "fonts of godotblox.json")
 		else:
 			warnings.append(f"godotblox.json: fonts: {key} is not a font of the game")
+	for entry in config.get("use", []):
+		font = default_key if entry.get("font") == "default" else entry.get("font")
+		if font not in defs or not base_file_of(defs, font) or not entry.get("sizes"):
+			warnings.append(f"godotblox.json: fonts.use: {json.dumps(entry)} needs a font of the game and sizes")
+			continue
+		key = styled(defs, {**entry, "font": font})
+		for size in entry["sizes"]:
+			need(key, int(size), entry.get("outlines", ()), "fonts of godotblox.json")
 	hook = A.PORT.hook("font_uses")
 	if hook:
 		hook(uses, defs, need)
+
+	grids = {key: pixel_grid(d.data) for key, d in defs.items() if d.kind == "file"}
+	built = {defs[key].style_of or key for key, _size in combos}
+	for font, script in sorted(fonts_in_scripts(files, defs).items()):
+		key = base_file_of(defs, font)
+		if key and defs[key].data and (grids[key] or key not in built):
+			need(key, grids[key] or default_size, (), f"path in {script}")
 
 	# emulated system fallback: full modules now, "?" (only missing characters) modules later
 	sysfb: list[tuple[int, list[tuple[str, int, bool]]]] = []
@@ -1137,6 +1221,8 @@ def run(args, assets_module) -> int:
 			mod["resources"].append(file_key)
 		return mod
 
+	kern_units: dict[str, dict] = {}  # font data -> {(left, right): units}
+
 	def resolve_glyphs(mod):
 		wanted = charset if mod["restrict"] is None else mod["restrict"]
 		glyphs = {}
@@ -1153,8 +1239,10 @@ def run(args, assets_module) -> int:
 		ligatures = []
 		for fi, face in enumerate(mod["faces"]):
 			have = {cp for cp, (f, _gi) in glyphs.items() if f == fi}
-			k, l = face.layout_tables(have, observed)
+			k, units, l = face.layout_tables(have, observed)
 			kerning.update(k)
+			if fi == 0:
+				kern_units.setdefault(face.sha, {}).update(units)
 			ligatures += l
 			forms = face.latin_forms()
 			for cp in have:
@@ -1424,6 +1512,48 @@ def run(args, assets_module) -> int:
 
 	# ---- index ---------------------------------------------------------------------------------
 	# every FontFile resource whose chain resolves to a generated module (also unused aliases)
+	units_names: dict[str, str] = {}
+
+	def units_module(d: FontFileDef):
+		"""Writes the metrics of a font in its own units, from which the runtime works out what
+		a size without an atlas measures. -> module name"""
+		if not d.data:
+			return None
+		sha = hashlib.sha1(d.data).hexdigest()
+		if sha in units_names:
+			return units_names[sha]
+		from fontTools.ttLib import TTFont
+
+		face = Face(d, DEFAULT_FONT_SIZE)
+		tt = TTFont(io.BytesIO(d.data), lazy=True)
+		metrics = tt["hmtx"]
+		order = tt.getGlyphOrder()
+		wanted = set(charset)
+		sources: dict[int, int] = {}
+		for mod in modules.values():
+			if mod["faces"][0].sha == sha:
+				sources.update({cp: gi for cp, (fi, gi) in mod["glyph_src"].items() if fi == 0})
+		for cp in wanted - set(sources):
+			if face.glyph_index(cp):
+				sources[cp] = face.glyph_index(cp)
+		name = "units_" + module_base_name(d.key.split("#")[0])
+		while name in units_names.values():
+			name += "_"
+		units_names[sha] = name
+		L = [A.HEADER % "fonts", f"-- {d.key.split('#')[0]}: metrics in font units. See docs/ASSETS.md (Fonts).\n", "return {\n"]
+		L.append(f"\tupem = {face.face.units_per_EM},\n\tascender = {face.face.ascender},\n\tdescender = {face.face.descender},\n")
+		L.append(f"\tround = {A.lua_num(bool(tt['head'].flags & 8))},\n\tadvances = {{\n")
+		for cp in sorted(sources):
+			L.append(f"\t\t[{cp}] = {metrics[order[sources[cp]]][0]},\n")
+		L.append("\t},\n")
+		pairs = [(l * 65536 + r, v) for (l, r), v in sorted(kern_units.get(sha, {}).items()) if v and l < 65536 and r < 65536]
+		if pairs:
+			L.append("\tkerning = {\n" + "".join(f"\t\t[{k}] = {v},\n" for k, v in pairs) + "\t},\n")
+		L.append("}\n")
+		A.write_if_changed(out_dir / f"{name}.luau", "".join(L))
+		expected_files.add(f"{name}.luau")
+		return name
+
 	ident_sizes: dict[tuple, dict[int, str]] = {}
 	for (ident, size, _restricted), mod in modules.items():
 		ident_sizes.setdefault(ident, {})[size] = mod["name"]
@@ -1439,6 +1569,10 @@ def run(args, assets_module) -> int:
 					sizes[size] = name
 		if sizes:
 			index_fonts[key] = {"kind": "file", "sizes": sizes, "empty_primary": not d.data,
+				"units": units_module(d), "grid": grids.get(key) or grids.get(d.style_of),
+				"settings": {name: getattr(d, attr) for name, attr in STYLE_SETTINGS.items()},
+				"styles": {f"{o.antialiasing},{o.hinting},{o.subpixel}": o.key for _k, o in sorted(defs.items())
+					if o.kind == "file" and o.style_of == key},
 				"system_fallback": {size: sys_lists.get(name, []) for size, name in sizes.items()}}
 	for key, d in sorted(defs.items()):
 		if d.kind == "variation":
@@ -1450,7 +1584,7 @@ def run(args, assets_module) -> int:
 	L.append("-- Font resource path -> atlas modules. See docs/ASSETS.md (Fonts).\n")
 	L.append("-- Sub-resources of scenes/resources are keyed \"res://file::<sub-resource id>\".\n")
 	L.append("return {\n")
-	L.append(f"\tdefault_size = {DEFAULT_FONT_SIZE},\n")
+	L.append(f"\tdefault_size = {default_size},\n")
 	L.append(f"\tpage_prefix = \"rbxasset://{A.PORT.content}/_fonts/\",\n")
 	if default_key:
 		L.append(f"\tdefault = {A.lua_str(default_key)},\n")
@@ -1462,7 +1596,11 @@ def run(args, assets_module) -> int:
 			sf = ", ".join(f"[{s}] = {{{', '.join(A.lua_str(n) for n in names)}}}" for s, names in sorted(e["system_fallback"].items()))
 			chain = ", ".join(A.lua_str(path) for path in chain_of(defs, key))
 			L.append(f"\t\t[{A.lua_str(key)}] = {{kind = \"file\", sizes = {{{sizes}}}, "
-				f"chain = {{{chain}}}, empty_primary = {A.lua_num(e['empty_primary'])}, system_fallback = {{{sf}}}}},\n")
+				f"chain = {{{chain}}}, empty_primary = {A.lua_num(e['empty_primary'])}, system_fallback = {{{sf}}}, "
+				+ (f"units = {A.lua_str(e['units'])}, " if e["units"] else "")
+				+ (f"grid = {e['grid']}, " if e["grid"] else "")
+				+ f"settings = {{{', '.join(f'{n} = {A.lua_num(v)}' for n, v in e['settings'].items())}}}, "
+				f"styles = {{{', '.join(f'[{A.lua_str(k)}] = {A.lua_str(v)}' for k, v in e['styles'].items())}}}}},\n")
 		else:
 			sp = e["spacing"]
 			L.append(f"\t\t[{A.lua_str(key)}] = {{kind = \"variation\", base = {A.lua_str(e['base'])}, "

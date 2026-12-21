@@ -42,6 +42,23 @@ def run(lune: Path, root: Path, test: Path, timeout: int):
 	return test, code, (lines[-1] if lines else ""), time.time() - start, out
 
 
+def steps_of(folder: Path) -> list[list[str]]:
+	"""The tools, with their options, that build the generated files of a scripted folder. None
+	reads what another writes."""
+	steps = [["gd2luau/gd2luau.py"], ["tscn2lua.py"]]
+	if any((folder / "project").glob("*.ttf")):
+		steps.append(["assets.py", "fonts", "--no-copy", "--godot", "off", "--no-preview"])
+	return steps
+
+
+def build(folder: Path, step: list[str]) -> str | None:
+	"""Runs one step on a folder's port. -> its output if it failed"""
+	tool, *options = step
+	p = subprocess.run([sys.executable, str(project.TOOLKIT / "tools" / tool), *options, "--port", str(folder / "port")],
+		capture_output=True, text=True, encoding="utf-8", errors="replace")
+	return None if p.returncode == 0 else p.stdout + p.stderr
+
+
 def stale_generated(port: project.Port) -> str | None:
 	"""The game's sources changed after generated/ was last built, or None."""
 	built = port.res / "_files.luau"
@@ -75,18 +92,22 @@ def main(argv=None) -> int:
 	if args.filters:
 		tests = [t for t in tests if any(f in t.relative_to(root).as_posix() for f in args.filters)]
 	lune = project.exe("lune")
-	for folder in SCRIPTED:
-		if args.port or not any(t.is_relative_to(root / folder) for t in tests):
-			continue
-		for tool in ("gd2luau/gd2luau.py", "tscn2lua.py"):
-			p = subprocess.run([sys.executable, str(project.TOOLKIT / "tools" / tool), "--port", str(root / folder / "port")],
-				capture_output=True, text=True, encoding="utf-8", errors="replace")
-			if p.returncode != 0:
-				print(f"FAIL {tool} on {folder.as_posix()}/project:\n{p.stdout}{p.stderr}")
-				return 1
+	folders = [f for f in SCRIPTED if not args.port and any(t.is_relative_to(root / f) for t in tests)]
+	scripted = [t for t in tests if any(t.is_relative_to(root / f) for f in folders)]
 	failed = 0
 	with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
-		for test, code, last, secs, out in pool.map(lambda t: run(lune, root, t, args.timeout), tests):
+		# The build steps of the scripted folders share the pool with the tests that need none.
+		builds = [(f, step, pool.submit(build, root / f, step)) for f in folders for step in steps_of(root / f)]
+		runs = {t: pool.submit(run, lune, root, t, args.timeout) for t in tests if t not in scripted}
+		for folder, step, future in builds:
+			error = future.result()
+			if error is not None:
+				print(f"FAIL {step[0]} on {folder.as_posix()}/project:\n{error}")
+				pool.shutdown(cancel_futures=True)
+				return 1
+		runs.update({t: pool.submit(run, lune, root, t, args.timeout) for t in scripted})
+		for test in tests:
+			_test, code, last, secs, out = runs[test].result()
 			rel = test.relative_to(root / "tests").as_posix()
 			ok = code == 0
 			failed += not ok

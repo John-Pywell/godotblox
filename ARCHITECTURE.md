@@ -307,8 +307,8 @@ same res path, takes the place of a generated one.
   fraction is an int to `str` and `var_to_str` unless the transpiler knows it is a float.
 * One player per running game: the game runs in the client, and the server stores files.
   Godot's multiplayer API is not implemented.
-* Text is drawn for `RichTextLabel` only. `Label`, `Button` text, `LineEdit` and the other
-  text controls exist as stubs, so their text is not shown.
+* Text runs from left to right; a character is one glyph, apart from the font's standard
+  ligatures. A character no font of the game has is drawn as `?`.
 * Drawing into another item by its RID (`Texture2D.draw`, `StyleBox.draw`, `Font.draw_string`
   with a `get_canvas_item()`) works only while that item is being drawn. `draw_multimesh`,
   `draw_animation_slice` and `clip_uv` do nothing. A material of an item applies to its

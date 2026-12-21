@@ -1,5 +1,12 @@
 {
 	"name": "UiTests",
 	"project": "../project",
-	"files": "all"
+	"files": "all",
+	"fonts": {
+		"use": [
+			{"font": "res://smooth.ttf", "sizes": [16, 24], "outlines": [4]},
+			{"font": "res://pixel.ttf", "sizes": [8, 11], "outlines": [4]},
+			{"font": "res://smooth.ttf", "sizes": [14, 20], "antialiasing": 0, "hinting": 0, "subpixel_positioning": 0}
+		]
+	}
 }

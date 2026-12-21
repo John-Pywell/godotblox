@@ -2198,8 +2198,13 @@ function Renderer._installReplay()
 				if handler and rawequal(color, WHITE) then
 					handler(m, curItem, tex, list[i + 2], list[i + 3], list[i + 4], list[i + 5], list[i + 6], list[i + 7], list[i + 8], list[i + 9], list[i + 10], list[i + 11])
 				else
+					local smooth = LIN
+					if smooth and tex._nearest then
+						LIN = false
+					end
 					drawTexture(tex, list[i + 2], list[i + 3], list[i + 4], list[i + 5], list[i + 6], list[i + 7], list[i + 8], list[i + 9], list[i + 10], list[i + 11],
 						MR * color.r, MG * color.g, MB * color.b, MA * color.a)
+					LIN = smooth
 				end
 				i += 13
 			elseif op == 3 then -- shape: shape, x, y, colour

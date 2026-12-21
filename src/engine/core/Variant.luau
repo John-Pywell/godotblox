@@ -754,8 +754,11 @@ end
 ---------------------------------------------------------------------------------------------
 -- Callables
 ---------------------------------------------------------------------------------------------
--- Bound method reference (`obj.method` used as a value)
+-- Bound method reference (`obj.method` used as a value). On a dictionary the name is a key.
 function Variant.callable(obj, method)
+	if getmetatable(obj) == Dictionary and obj:has(method) then
+		return obj[method]
+	end
 	return Callable.new(obj, method)
 end
 
