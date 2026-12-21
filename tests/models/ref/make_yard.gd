@@ -2,6 +2,7 @@ extends SceneTree
 # Writes res://yard.scn, a scene in Godot's binary format that holds what an imported model can hold besides
 # meshes: textures with pictures of their own (two of them the same picture), a collision shape with enough
 # faces for its array to get a file of its own in the export, and one with too few.
+# And res://badge.tres, a flat mesh saved as a text resource: Godot writes its surface there in its own packing.
 #   godot --headless --path tests/models/project -s <this file>      (tests/make_refs.py models)
 
 const CELLS = 8 # the ground is CELLS by CELLS squares
@@ -80,7 +81,23 @@ func _initialize() -> void:
 	root.free()
 	if failed != OK:
 		push_error("yard.scn: %s" % error_string(failed))
-	quit(0 if failed == OK else 1)
+	var badge_failed := ResourceSaver.save(badge(), "res://badge.tres")
+	if badge_failed != OK:
+		push_error("badge.tres: %s" % error_string(badge_failed))
+	quit(0 if failed == OK && badge_failed == OK else 1)
+
+
+# A flat mesh as a drawing program's export gives it: 2D vertices with a colour each, two triangles
+func badge() -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector2Array([Vector2(-1.0, -0.5), Vector2(1.0, -0.5), Vector2(1.0, 0.5), Vector2(-1.0, 0.75)])
+	arrays[Mesh.ARRAY_COLOR] = PackedColorArray([Color.RED, Color.RED, Color(0.0, 0.5, 1.0), Color(0.0, 0.5, 1.0)])
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+	var mesh := ArrayMesh.new()
+	mesh.resource_name = "Badge"
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 # A picture of DOTS by DOTS pixels that differ from each other; `other`: another one

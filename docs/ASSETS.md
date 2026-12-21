@@ -234,8 +234,10 @@ amber for stand-ins, red blocks for characters that nothing covers.
 ## Models
 
 `tools/models.py` makes the runtime's modules of the files that Godot imports as scenes or
-meshes (`.blend .glb .gltf .fbx .dae .obj`) and of scenes and resources in Godot's binary format
-(`.scn .res`). `tools/build.py` runs it before everything else.
+meshes (`.blend .glb .gltf .fbx .dae .obj`), of scenes and resources in Godot's binary format
+(`.scn .res`), and of text resources (`.tres`) that store the surfaces of a mesh (Godot packs
+them in a form of its own; `tools/tscn2lua.py` leaves these files to the model export).
+`tools/build.py` runs it before everything else.
 
 ```
 python tools/models.py --port <port>                 # the models that are new or changed

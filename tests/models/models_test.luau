@@ -1,7 +1,8 @@
 --!nonstrict
 -- Models that Godot imports (tests/models/project: a .gltf scene and an .obj mesh, written by
 -- make_models.py) and a scene in Godot's binary format with pictures and collision shapes of
--- its own (yard.scn, written by ref/make_yard.gd), as the build exports them (tools/models.py:
+-- its own and a text resource that stores a mesh's surface (yard.scn and badge.tres, written by
+-- ref/make_yard.gd), as the build exports them (tools/models.py:
 -- tests/models/port/generated, which tools/run_tests.py builds before this test) and the
 -- runtime loads them, against what Godot 4.5.1 loads of the same files (ref/models_ref.json,
 -- see tests/make_refs.py).
@@ -103,7 +104,9 @@ local function sameNumbers(got, expected, label: string, per: number?, tolerance
 	T.ok(true, label)
 end
 
-local ARRAY_TEX_UV, ARRAY_TEX_UV2 = 4, 5
+local ARRAY_VERTEX, ARRAY_TEX_UV, ARRAY_TEX_UV2 = 0, 4, 5
+-- Mesh.ARRAY_FLAG_USE_2D_VERTICES: the vertices of the surface are Vector2s
+local FLAT = 33554432
 
 local function sameMaterial(material, expected, label: string)
 	if next(expected) == nil then
@@ -175,7 +178,8 @@ local function sameArrays(mesh, expected, label: string)
 			if array == nil or theirs == nil then
 				T.ok(array == nil and theirs == nil, `{label} surface {i - 1} array {slot}: here {array ~= nil}, in Godot {theirs ~= nil}`)
 			else
-				local per = if slot == ARRAY_TEX_UV or slot == ARRAY_TEX_UV2 then 2 else nil
+				local flat = slot == ARRAY_VERTEX and bit32.band(surface.format, FLAT) ~= 0
+				local per = if flat or slot == ARRAY_TEX_UV or slot == ARRAY_TEX_UV2 then 2 else nil
 				sameNumbers(array, theirs, `{label} surface {i - 1} array {slot}`, per)
 			end
 		end
@@ -270,6 +274,12 @@ local crate = GD.G.load("res://crate.obj")
 T.eq(crate and crate:get_class(), ref.crate_class, "what load gives")
 sameMesh(crate, ref.crate, "crate")
 sameArrays(crate, ref.crate, "crate")
+
+T.section("a text resource that stores the surface of a mesh")
+local badge = GD.G.load("res://badge.tres")
+T.eq(badge and badge:get_class(), "ArrayMesh", "what load gives")
+sameMesh(badge, ref.badge, "badge")
+sameArrays(badge, ref.badge, "badge")
 
 T.section("a scene of the project that uses models")
 local holder = GD.G.load("res://holder.tscn"):instantiate()

@@ -27,6 +27,8 @@ TOOLKIT = Path(__file__).resolve().parents[1]
 CONFIG_NAME = "godotblox.json"
 # The name of a picture that a model holds, as the model export writes it (tools/models_export.gd).
 PICTURE = re.compile(r"\.image\d+\.png$")
+# How a text resource says that it stores the surfaces of a mesh, in a form that only Godot reads.
+SURFACES = b"\n_surfaces = ["
 # Godot versions whose API and text formats the tools follow.
 GODOT_VERSION = "4.5"
 
@@ -87,6 +89,7 @@ class Port:
         self.skip_autoloads = list(config.get("skip_autoloads", []))
         self._hooks = None
         self._files = None
+        self._mesh_resources = None
         # The port directory itself, when it lies inside the project.
         try:
             self._own = self.dir.relative_to(self.project).as_posix() + "/"
@@ -166,6 +169,22 @@ class Port:
                         found.add(path.relative_to(self.overlay).as_posix())
             self._files = sorted(found)
         return self._files
+
+    def mesh_resources(self) -> list[str]:
+        """The res-relative paths of the text resources (.tres) that store the surfaces of a
+        mesh, sorted. Godot reads them at build time, as it does the models (tools/models.py),
+        and tscn2lua.py leaves them to it."""
+        if self._mesh_resources is None:
+            found = []
+            for rel in self.files():
+                if rel.endswith(".tres"):
+                    try:
+                        if SURFACES in self.source(rel).read_bytes():
+                            found.append(rel)
+                    except OSError:
+                        pass
+            self._mesh_resources = found
+        return self._mesh_resources
 
     def pictures(self) -> list[str]:
         """The res-relative paths of the pictures that the game's models hold, sorted:

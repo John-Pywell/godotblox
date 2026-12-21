@@ -793,8 +793,10 @@ def convert_file(job, out_dir: str = "", write: bool = True, order: bool = True)
 
 
 def list_inputs(port) -> list:
-    """All convertible res-relative paths (forward slashes), project.godot last."""
-    rels = [r for r in port.files() if r.endswith((".tscn", ".tres"))]
+    """All convertible res-relative paths (forward slashes), project.godot last. A resource
+    that stores a mesh's surfaces is not one: the model export converts what Godot reads of it."""
+    meshes = set(port.mesh_resources())
+    rels = [r for r in port.files() if r.endswith((".tscn", ".tres")) and r not in meshes]
     rels.append("project.godot")
     return rels
 

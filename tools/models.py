@@ -4,8 +4,9 @@
     python tools/models.py [--port DIR] [--force] [--godot PATH] [models ...]
 
 A model is a file that Godot imports as a scene or a mesh (.blend .glb .gltf .fbx .dae .obj),
-or a scene or resource in Godot's binary format (.scn .res). The runtime reads neither, so
-Godot reads them at build time: `models_export.gd` (same folder) runs in the game's project,
+a scene or resource in Godot's binary format (.scn .res), or a text resource (.tres) that
+stores the surfaces of a mesh, which are in Godot's own packing. The runtime reads none of
+these, so Godot reads them at build time: `models_export.gd` (same folder) runs in the game's project,
 loads each model as the game would, and saves it as a text scene or resource with the arrays of
 its meshes beside it. Those are converted like the project's own text scenes.
 
@@ -72,7 +73,7 @@ BATCH_TIMEOUT = 1800
 
 
 def models_of(port) -> list[str]:
-    return [rel for rel in port.files() if rel.lower().endswith(EXTENSIONS)]
+    return sorted([rel for rel in port.files() if rel.lower().endswith(EXTENSIONS)] + port.mesh_resources())
 
 
 def tool_stamp() -> str:

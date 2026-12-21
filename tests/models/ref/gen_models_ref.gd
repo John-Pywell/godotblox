@@ -12,6 +12,7 @@ func _initialize() -> void:
 		"lot": lot(),
 		"crate": mesh(load("res://crate.obj")),
 		"crate_class": load("res://crate.obj").get_class(),
+		"badge": mesh(load("res://badge.tres")),
 		"tower_class": load("res://tower.gltf").get_class(),
 	}
 	var file := FileAccess.open(OS.get_cmdline_user_args()[0], FileAccess.WRITE)

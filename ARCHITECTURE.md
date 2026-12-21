@@ -354,8 +354,8 @@ servers against one simulated store (`tests/roblox/`).
   Plane; Vector4 has only `abs`, `dot`, `is_equal_approx`, `length`, `length_squared`, `lerp`
   and `normalized`, and Projection only its constructors, `*`, `==` and `str`. A missing method
   of a value type is an error when it is called.
-* `ArrayMesh` surfaces stored in a text scene or resource (`_surfaces`) are not read; those of a
-  model file are, through the model export. A hull made with `create_convex_shape(clean, true)`
+* `ArrayMesh` surfaces stored in a text scene (`_surfaces` in a .tscn) are not read; those of a
+  model file and of a text resource (.tres) are, through the model export. A hull made with `create_convex_shape(clean, true)`
   and the levels of `ImporterMesh.generate_lods` come from other algorithms than Godot's; the
   module headers say what differs.
 * A Vector3 whose `z` is 0 is a Vector2 to anything that sees only the value (an untyped
