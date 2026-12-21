@@ -6,6 +6,7 @@
 --     Stage.install(recorder.driver)
 --     recorder.parts      { [part] = true }; part: source, container, look, alpha, shadow, density,
 --                         shown, frame, size, tint, bones and rests (their frames and rest places)
+--                         and of a panel region, glows, image, imageSize, pictures (how many it was told)
 --     recorder.nozzles    { [part] = true } of what lets out particles: container, shown, frame, values,
 --                         rate, pace, sent (all that were let out at once), cleared (how often)
 --     recorder.lights     the same of lights: kind, container, values, frame
@@ -102,6 +103,18 @@ function Recorder.new()
 	end
 	function driver.clear(part)
 		part.cleared += 1
+	end
+	function driver.panel(container)
+		local part = { container = container, shown = true, pictures = 0 }
+		self.parts[part] = true
+		return part
+	end
+	function driver.panelLook(part, look, alpha: number, region, glows: boolean)
+		part.look, part.alpha, part.region, part.glows = look, alpha, region, glows
+	end
+	function driver.picture(part, image, w: number, h: number)
+		part.image, part.imageSize = image, vector.create(w, h)
+		part.pictures += 1
 	end
 	function driver.light(kind: string, container)
 		local light = { kind = kind, container = container }

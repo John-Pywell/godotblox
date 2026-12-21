@@ -386,6 +386,13 @@ is one that keeps what it is told, for tests and for counting what a level needs
   with forces that no emitter has, are worked out one by one (`Swarm.luau`, the steps of
   Godot's CPUParticles3D, compared with it in `tests/render3d/swarm_test.luau`) and shown as a part each,
   `Particles.most` at once. A node without particles costs nothing.
+* **Decals** (`render3d/Decals.luau`) are one flat picture each, laid on what a ray along the axis of the
+  decal meets among the collision shapes, or in the middle of the decal's box if it meets nothing.
+* **Pictures of viewports** (`render3d/Panels.luau`). A material whose `albedo_texture` or
+  `emission_texture` is the texture of a SubViewport is shown by a panel, a flat rectangle where the
+  picture lies on the surface (a SurfaceGui in Roblox). The 2D renderer draws the viewport off the
+  screen, by its `render_target_update_mode`: a viewport that is updated once costs nothing until
+  the next time, one that is always updated is drawn by scripts every frame, so give it few pixels.
 * **Views.** The world of the root viewport is behind the interface. A SubViewport with a world of
   its own is a ViewportFrame, shown where the interface draws its texture. The picture of a
   viewport whose camera looks into the main world is the main world: nothing is drawn for it.
@@ -503,8 +510,7 @@ vehicles  vehicle_set(body, vehicle?)  vehicle_update(body, dt)
 ## Known limits
 
 * The 3D world on Roblox has only been checked against Lune's instances, not in Studio. Not drawn:
-  the size of scaled bones, decals, skies, reflections, and the
-  picture of a SubViewport on a model. 3D navigation is a stub. What the 3D classes tell a back end
+  the size of scaled bones, skies and reflections. 3D navigation is a stub. What the 3D classes tell a back end
   is listed at the top of `scene/Node3D.luau`, `scene/MeshInstance3D.luau`,
   `scene/Skeleton3D.luau`, `scene/graphics/Materials.luau` and `scene/Label3D.luau`.
 * 3D physics runs on the headless back end only, which is pure Luau. There are no soft bodies, no
@@ -547,6 +553,12 @@ vehicles  vehicle_set(body, vehicle?)  vehicle_update(body, dt)
 * A class of Godot's that the runtime does not implement still exists, with its constants,
   property defaults and signals (`scene/Natives.luau`): its properties can be set and read, and
   a method of it that nothing implements warns once and returns the default of its return type.
+* A Decal does not bend round edges, reaches past the end of what it lies on, stays where it is when what it
+  lies on moves, and has no normal or ORM picture, `cull_mask` or fading with distance.
+* The picture of a SubViewport shows on flat rectangles (a quad, a plane, one side of a box) in the main
+  world, not on round shapes, instances of a MultiMesh, skinned meshes or in a ViewportFrame: they
+  have the plain colour of the material. It has at most 1024 pixels along a side, cannot be added to
+  what is behind it, and shows no 3D world.
 * 3D particles have no trails, sub-emitters, attractors, collisions, turbulence, inherited velocity
   or `emit_particle`, and a GPUParticles3D has none of the velocities that a CPUParticles3D lacks. In
   a ParticleEmitter, `preprocess` does nothing, curves of the speed and of the turning count with one

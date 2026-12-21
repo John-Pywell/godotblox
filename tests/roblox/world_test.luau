@@ -218,6 +218,10 @@ Platform.render = {
 	setSeeThrough = function(on: boolean)
 		interface.seeThrough = on
 	end,
+	content = function(image)
+		image.content = image.content or roblox.Content.fromUri("rbxasset://drawn")
+		return image.content
+	end,
 	place = function(slot, x, y, w, h)
 		interface.placed[slot.label] = { x, y, w, h }
 	end,
@@ -445,6 +449,54 @@ do
 	end
 	clean()
 	T.eq(#world:FindFirstChild("World"):GetChildren(), 0, "nothing is left")
+end
+
+T.section("a picture that scripts draw, on a surface")
+do
+	local part = driver.panel({ folder = world })
+	local look = { color = V(1, 0.5, 0), unshaded = true, doubleSided = false, nearest = true, mode = "solid" }
+	driver.panelLook(part, look, 1, { 0, 0, 1, 0.5 }, false)
+	local image = {}
+	driver.picture(part, image, 200, 100)
+	local gui = part:FindFirstChildOfClass("SurfaceGui")
+	local label = gui:FindFirstChildOfClass("ImageLabel")
+	T.eq(gui.Face, Enum.NormalId.Back)
+	T.eq(gui.LightInfluence, 0)
+	T.eq(gui.CanvasSize, roblox.Vector2.new(200, 50))
+	T.eq(label.ImageRectSize, roblox.Vector2.new(200, 50))
+	T.eq(label.ImageColor3, roblox.Color3.new(1, 0.5, 0))
+	T.eq(label.ResampleMode, Enum.ResamplerMode.Pixelated)
+	T.eq(label.BackgroundTransparency, 0)
+	look = { color = V(1, 1, 1), glow = V(0, 1, 0), glowEnergy = 3, doubleSided = true, nearest = false, mode = "blend" }
+	driver.panelLook(part, look, 0.5, { 0, 0, 1, 1 }, true)
+	T.eq(#part:GetChildren(), 2, "seen from behind too")
+	local behind = part:GetChildren()[2]
+	T.eq(behind.Face, Enum.NormalId.Front)
+	T.eq(behind:FindFirstChildOfClass("ImageLabel").ImageRectSize, roblox.Vector2.new(-200, 100), "mirrored")
+	T.eq(behind:FindFirstChildOfClass("ImageLabel").ImageRectOffset, roblox.Vector2.new(200, 0))
+	T.eq(gui.Brightness, 3)
+	T.eq(label.ImageTransparency, 0.5)
+	driver.free(part)
+end
+
+T.section("a decal")
+do
+	local bricks = make("ImageTexture")
+	bricks.resource_path = "res://bricks.png"
+	local decal = add("Decal", { texture_albedo = bricks, modulate = Color.new(1, 0, 0, 0.5), size = V(2, 1, 2) })
+	frame()
+	frame()
+	local part = parts()[1]
+	local skin = part:FindFirstChildOfClass("SurfaceAppearance")
+	T.ok(near(part.Size, V(8, 0.001, 8)))
+	T.eq(part.Transparency, 0.5)
+	T.eq(skin.Color, roblox.Color3.new(1, 0, 0))
+	T.eq(skin.AlphaMode, Enum.AlphaMode.Transparency)
+	decal:set_modulate(Color.new(1, 1, 1, 0.25))
+	frame()
+	T.eq(part:FindFirstChildOfClass("SurfaceAppearance"), skin, "the same, with another colour")
+	T.eq(part.Transparency, 0.75)
+	clean()
 end
 
 T.section("lights and camera")

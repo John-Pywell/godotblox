@@ -102,6 +102,27 @@ local function share(look)
 	return look
 end
 
+-- The shared look with these fields, and the defaults for the others.
+function Looks.make(values)
+	local look = fresh()
+	for name, value in values do
+		look[name] = value
+	end
+	return share(look)
+end
+
+-- The shared look that is like `look` but for these fields; `gone`: names of fields to leave out.
+function Looks.altered(look, values, gone)
+	local out = table.clone(look)
+	for _, name in gone do
+		out[name] = nil
+	end
+	for name, value in values do
+		out[name] = value
+	end
+	return share(out)
+end
+
 local function rgb(c)
 	return vcreate(c.r, c.g, c.b)
 end

@@ -22,6 +22,7 @@ local Platform = require("../engine/core/Platform")
 local Stage = require("../engine/render3d/Stage")
 local Hooks = require("../engine/core/Hooks")
 local Emitters = require("./Emitters")
+local Panels = require("./Panels")
 
 local World = {
 	-- Roblox's Brightness for a Godot light_energy of 1.
@@ -515,17 +516,22 @@ function World.driver(root)
 		workspace:BulkMoveTo(parts, frames, FIRE_NO_EVENTS)
 	end
 
+	local function unseen()
+		local part = plain(Instance.new("Part"))
+		part.Transparency = 1
+		part.CastShadow = false
+		return part
+	end
+	local function home(part, view)
+		homes[part] = view.folder
+		part.Parent = view.folder
+	end
+	Panels.add(driver, { part = unseen, home = home, content = function(image)
+		return Platform.render.content(image)
+	end })
 	Emitters.add(driver, {
-		part = function()
-			local part = plain(Instance.new("Part"))
-			part.Transparency = 1
-			part.CastShadow = false
-			return part
-		end,
-		home = function(part, view)
-			homes[part] = view.folder
-			part.Parent = view.folder
-		end,
+		part = unseen,
+		home = home,
 		file = function(texture): string?
 			return if isFile(texture) then uriOf(texture) else nil
 		end,

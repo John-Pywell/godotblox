@@ -9,7 +9,8 @@
 --     Stage.frame(tree)          once a frame, after the scripts (Main does it)
 --
 -- A MeshInstance3D is a part for each surface, a MultiMeshInstance3D one for each surface of
--- each visible instance, a Label3D its mesh of glyphs. Particles.luau has the emitters. A node that isn't seen (hidden, or on no layer that the
+-- each visible instance, a Label3D its mesh of glyphs. Particles.luau has the emitters, Decals.luau the
+-- decals and Panels.luau the pictures of SubViewports. A node that isn't seen (hidden, or on no layer that the
 -- camera of its world draws) has no parts until it is seen for the first time.
 --
 -- A surface that hangs on a skeleton is a part with bones. A bone of a mesh file rests unturned at
@@ -63,6 +64,14 @@
 --   rate(part, count)                        particles let out every second, on and on (0: none)
 --   emit(part, count)                        that many, now
 --   pace(part, factor)                       0: the particles stand still     clear(part)   none left
+--   panel(container) -> part                 a flat rectangle for a picture that scripts draw, seen from
+--                                            where its `back` points: like a part to `move`, `show`,
+--                                            `resize` and `free`
+--   panelLook(part, look, alpha, region, glows)      region: {u, v, across, down} of the picture that is
+--                                            on it, 0 to 1 (a negative one: mirrored); glows: it shines
+--                                            by itself, `look.glow` strong
+--   picture(part, image, w, h)               what it shows: an image of the 2D renderer. Told when it
+--                                            was drawn anew
 --   light(kind, container) -> light          kind "omni", "spot" or "sun"
 --   setLight(light, values)                  {color, energy, range, angle, attenuation, shadow, on}
 --   moveLight(light, frame)                  freeLight(light)
@@ -80,6 +89,8 @@ local Materials = require("../scene/graphics/Materials")
 local Renderer = require("../render/Renderer")
 local Looks = require("./Looks")
 local Particles = require("./Particles")
+local Decals = require("./Decals")
+local Panels = require("./Panels")
 
 local Node3D = Node3DModule.Node3D
 local Camera3D = Node3DModule.Camera3D
@@ -109,7 +120,7 @@ local COARSE = 0.03
 local WORK = {
 	mesh = BUILD, skin = BUILD, multimesh = BUILD, text = BUILD, text_colors = BUILD, -- (a glyph has its colour in its corners)
 	materials = LOOK, look = LOOK + SHOW, instance_params = LOOK,
-	instances = PLACE + LOOK, visible = SHOW,
+	instances = PLACE + LOOK, visible = SHOW, decal = LOOK,
 }
 
 local Stage = {
@@ -464,6 +475,9 @@ end
 ---------------------------------------------------------------------------------------------
 local function clear(state)
 	for _, piece in state.pieces do
+		if piece.face then
+			Panels.remove(piece)
+		end
 		if piece.part then
 			driver.free(piece.part)
 			Stage.stats.parts -= 1
@@ -510,6 +524,9 @@ local function addPiece(state, source, surface: number, instance: number?, middl
 		density = density, octave = 0, part = nil, look = nil, alpha = nil, drawn = nil }
 	if source.empty then
 		piece.drawn = false
+	elseif source.panel then
+		piece.part = driver.panel(state.world.container)
+		Stage.stats.parts += 1
 	elseif source.ready == false then
 		local held = waiting[source]
 		if held == nil then
@@ -595,7 +612,40 @@ local function shapesOf(mesh, surface: number, look, inverted: boolean)
 	return out
 end
 
+-- The panel for a viewport's picture on a surface, above it if the surface has other sides
+-- -> whether the panel is all there is to see.
+local PANEL = { panel = true }
+local PANEL_LIFT = 0.005 -- metres
+local function addPanel(state, mesh, surface: number, look, single: boolean): boolean
+	local texture, glows = Panels.pictured(look)
+	state.pictured[surface] = texture or false
+	if texture == nil then
+		return false
+	end
+	if rawget(texture, "_scene_owner") == nil then
+		texture._scene_owner = state.node.owner or state.node -- (where its path begins)
+	end
+	local arrays = single and driver.panel and state.world.main and mesh:_arrays(surface)
+	local face = arrays and Panels.faceOf(arrays, mesh:surface_get_primitive_type(surface), look)
+	if not face then
+		Panels.warnOnce("Stage: a surface with the picture of a viewport is no flat rectangle, and is drawn plain: " .. tostring(state.node.name))
+		return false
+	end
+	local whole = face.whole and not (glows and look.texture)
+	local middle = face.middle + face.back * (if whole then 0 else PANEL_LIFT)
+	local piece = addPiece(state, PANEL, surface, nil, vcreate(dot(middle, face.right), dot(middle, face.up), dot(middle, face.back)), face.size, 1)
+	piece.face, piece.glows = face, glows
+	Panels.add(piece, texture)
+	return whole
+end
+
+-- A look without the picture of a viewport.
+local function withoutPicture(look)
+	return if Panels.pictured(look) then Looks.altered(look, {}, { "texture", "glowTexture" }) else look
+end
+
 local function build(state)
+	state.pictured = {}
 	local old = state.pieces
 	state.pieces = {}
 	forgetMaterials(state)
@@ -618,6 +668,10 @@ local function build(state)
 		hang(state, reference and reference._skeleton_node)
 		for surface = 0, mesh:get_surface_count() - 1 do
 			local look = Looks.of(materialOf(state, node, mesh, surface), node)
+			if addPanel(state, mesh, surface, look, multimesh == nil and not reference) then
+				continue
+			end
+			look = withoutPicture(look)
 			for _, shape in shapesOf(mesh, surface, look, inverted) do
 				local f = shape.file
 				local rig = f and reference and rigOf(f)
@@ -667,6 +721,9 @@ local function paint(state)
 		if look == nil then
 			look = Looks.of(materialOf(state, node, mesh, surface), node)
 			looks[surface] = look
+			if state.pictured[surface] ~= (Panels.pictured(look) or false) then
+				ask(state, BUILD)
+			end
 			if piece.source.variant and piece.source.variant ~= variantOf(look, state.inverted) then
 				ask(state, BUILD)
 			end
@@ -674,6 +731,15 @@ local function paint(state)
 		if look.billboard > 0 then
 			turns = true
 		end
+		if piece.face then
+			local alpha = look.alpha * solid
+			if piece.look ~= look or piece.alpha ~= alpha then
+				piece.look, piece.alpha = look, alpha
+				driver.panelLook(piece.part, look, alpha, piece.face.region, piece.glows)
+			end
+			continue
+		end
+		look = withoutPicture(look)
 		local octave = octaveOf(piece.density, basis.x, basis.y, basis.z)
 		local own = multimesh and multimesh._transforms[piece.instance]
 		if own and own.basis then
@@ -783,6 +849,11 @@ local function place(state)
 				x, y, z = eye.x * a, eye.y * b, eye.z * c
 			end
 		end
+		local face = piece.face
+		if face then
+			local r, u, b = face.right, face.up, face.back
+			x, y, z = x * r.x + y * r.y + z * r.z, x * u.x + y * u.y + z * u.z, x * b.x + y * b.y + z * b.z
+		end
 		local frame = put(state, piece, x, y, z, o)
 		if frame then
 			goes(part, frame)
@@ -881,6 +952,7 @@ local function kindOf(node)
 			elseif Class.isInstance(node, C.CPUParticles3D) or Class.isInstance(node, C.GPUParticles3D) then "particles"
 			elseif Class.isInstance(node, C.MultiMeshInstance3D) then "multimesh"
 			elseif Class.isInstance(node, C.MeshInstance3D) or Class.isInstance(node, C.Label3D) then "mesh"
+			elseif Class.isInstance(node, C.Decal) then "decal"
 			else false
 		kinds[class] = kind
 	end
@@ -918,6 +990,8 @@ local function exited(node)
 	end
 	if state.kind == "particles" then
 		Particles.gone(state)
+	elseif state.kind == "decal" then
+		Decals.gone(state)
 	else
 		clear(state)
 	end
@@ -990,6 +1064,11 @@ local function run(state)
 		end
 		state.shown = true
 		Particles.update(state, band(work, BUILD + LOOK) ~= 0)
+		return
+	end
+	if state.kind == "decal" then
+		state.shown = true
+		Decals.update(state)
 		return
 	end
 	if not state.shown then
@@ -1083,11 +1162,13 @@ function Stage.frame(tree, delta: number?)
 	end
 	queued = 0
 	Particles.frame(delta or tree._processDelta or 0)
+	Decals.frame()
 	for state in facing do
 		if state.shown then
 			place(state)
 		end
 	end
+	Panels.frame(driver)
 	if moved > 0 then
 		driver.move(moving, frames, moved)
 	end
@@ -1134,6 +1215,8 @@ function Stage.install(use)
 	manifest = data and data.meshes or {}
 	boneData, rigs = data and data.bones or {}, {}
 	Particles.setup(given)
+	Decals.setup(given)
+	Panels.reset()
 	world.entered, world.exited, world.moved = entered, exited, onMoved
 	world.changed = function(node, what)
 		if what == "camera" then

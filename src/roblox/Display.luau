@@ -391,6 +391,9 @@ local function updateImage(img)
 	end
 	return img.content
 end
+-- An image of this back end as Content with its latest pixels, for someone else's label; nil when
+-- there is no memory for it. It stays the same until the image is released.
+Gfx.content = updateImage
 
 local releaseLight
 -- An image released while on screen stays whole for a few frames, so that its successor
