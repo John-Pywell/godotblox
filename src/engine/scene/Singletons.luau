@@ -10,12 +10,18 @@ local Array = require("../core/Array")
 local Dictionary = require("../core/Dictionary")
 local Platform = require("../core/Platform")
 local GD = require("../core/GD")
+local Signal = require("../core/Signal")
+local Variant = require("../core/Variant")
 local ObjectModule = require("./Object")
 local Threads = require("./Threads")
+local Geometry2D = require("./Geometry2D")
 local Geometry3D = require("./Geometry3D")
 
 local vcreate = vector.create
 local G = GD.G
+
+local ERR_UNAVAILABLE = 2
+local LOCAL_ADDRESS = "127.0.0.1"
 
 local S = {}
 
@@ -100,6 +106,11 @@ function Engine.get_version_info()
 	d.build = "roblox"
 	d.string = "4.5-stable (Roblox port)"
 	return d
+end
+
+-- (the file that Godot's Movie Maker mode records to)
+function Engine.get_write_movie_path(): string
+	return ""
 end
 
 function Engine.get_architecture_name(): string
@@ -271,6 +282,24 @@ end
 
 function OS.create_process(_path, _args): number
 	return -1
+end
+
+-- [the pipes and the id of the process]: none, as when Godot cannot start it.
+function OS.execute_with_pipe(_path, _args, _blocking: boolean?)
+	return Dictionary.new()
+end
+
+function OS.is_process_running(_pid: number): boolean
+	return false
+end
+
+function OS.get_process_exit_code(_pid: number): number
+	return -1
+end
+
+-- The player's folders (OS.SystemDir) are out of a script's reach.
+function OS.get_system_dir(_dir: number, _shared: boolean?): string
+	return ""
 end
 
 function OS.get_process_id(): number
@@ -572,6 +601,13 @@ function DisplayServer.virtual_keyboard_hide()
 	end
 end
 
+-- What the key at a place of a US keyboard gives on the player's own: the platform tells keys
+-- apart by place alone, so the same one.
+function DisplayServer.keyboard_get_keycode_from_physical(key: number): number
+	return key
+end
+DisplayServer.keyboard_get_label_from_physical = DisplayServer.keyboard_get_keycode_from_physical
+
 function DisplayServer.tts_is_speaking(): boolean
 	return false
 end
@@ -592,6 +628,35 @@ function RenderingServer.get_rendering_device()
 	return nil
 end
 
+-- Emitted around the drawing of every frame (Main.frame), also when there is nothing to draw on.
+RenderingServer.frame_pre_draw = Signal.new(RenderingServer, "frame_pre_draw")
+RenderingServer.frame_post_draw = Signal.new(RenderingServer, "frame_post_draw")
+
+-- There is one thread, as in a Godot project without a render thread of its own: what is meant
+-- for that thread runs at once.
+function RenderingServer.call_on_render_thread(callable)
+	Signal.Callable.invoke(callable)
+end
+
+function RenderingServer.is_on_render_thread(): boolean
+	return true
+end
+
+-- Times that no platform measures.
+function RenderingServer.viewport_set_measure_render_time(_viewport, _on: boolean) end
+
+function RenderingServer.viewport_get_measured_render_time_cpu(_viewport): number
+	return 0
+end
+
+function RenderingServer.viewport_get_measured_render_time_gpu(_viewport): number
+	return 0
+end
+
+function RenderingServer.get_frame_setup_time_cpu(): number
+	return 0
+end
+
 function RenderingServer.force_draw(...) end
 
 function RenderingServer.force_sync() end
@@ -602,6 +667,23 @@ end
 
 function RenderingServer.get_video_adapter_vendor(): string
 	return "Roblox"
+end
+
+function RenderingServer.get_current_rendering_driver_name(): string
+	return ""
+end
+
+-- What scripts asked of an instance (what VisualInstance3D.get_instance gives) beyond its node's
+-- properties: {[flag] = on} by instance, for a back end that has a use for one.
+RenderingServer._instanceFlags = setmetatable({}, { __mode = "k" })
+
+function RenderingServer.instance_geometry_set_flag(instance, flag: number, on: boolean)
+	local flags = RenderingServer._instanceFlags[instance]
+	if flags == nil then
+		flags = {}
+		RenderingServer._instanceFlags[instance] = flags
+	end
+	flags[flag] = on
 end
 
 function RenderingServer.get_rendering_info(_info): number
@@ -621,6 +703,8 @@ local ProjectSettings = {}
 S.ProjectSettings = ProjectSettings
 ProjectSettings._data = nil
 ProjectSettings._overrides = {}
+ProjectSettings._removed = {} -- settings that a script took away: { [name] = true }
+ProjectSettings._initial = {} -- what they go back to: { [name] = value }
 
 function ProjectSettings._load(data)
 	ProjectSettings._data = data
@@ -630,6 +714,8 @@ local function lookup(name: string)
 	local o = ProjectSettings._overrides[name]
 	if o ~= nil then
 		return o
+	elseif ProjectSettings._removed[name] then
+		return nil
 	end
 	local data = ProjectSettings._data
 	if not data then
@@ -660,9 +746,52 @@ function ProjectSettings.has_setting(name: string): boolean
 	return lookup(name) ~= nil
 end
 
+-- (null takes the setting away)
 function ProjectSettings.set_setting(name: string, value)
 	ProjectSettings._overrides[name] = value
+	ProjectSettings._removed[name] = value == nil or nil
+	if value == nil then
+		ProjectSettings._initial[name] = nil
+	end
 end
+
+local function exists(name: string): boolean
+	if lookup(name) == nil then
+		Signal.reportError("Request for nonexistent project setting: '" .. name .. "'.", "")
+		return false
+	end
+	return true
+end
+
+function ProjectSettings.clear(name: string)
+	if exists(name) then
+		ProjectSettings.set_setting(name, nil)
+	end
+end
+
+function ProjectSettings.set_initial_value(name: string, value)
+	if exists(name) then
+		ProjectSettings._initial[name] = Variant.duplicate(value)
+	end
+end
+
+function ProjectSettings.property_can_revert(name: string): boolean
+	return lookup(name) ~= nil
+end
+
+-- null for a setting that nobody gave an initial value.
+function ProjectSettings.property_get_revert(name: string)
+	return Variant.duplicate(ProjectSettings._initial[name])
+end
+
+-- What only the editor's list of settings is about.
+function ProjectSettings.add_property_info(_hint) end
+
+function ProjectSettings.set_as_basic(_name: string, _basic: boolean) end
+
+function ProjectSettings.set_as_internal(_name: string, _internal: boolean) end
+
+function ProjectSettings.set_restart_if_changed(_name: string, _restart: boolean) end
 
 function ProjectSettings.globalize_path(path: string): string
 	return path
@@ -678,6 +807,31 @@ end
 
 function ProjectSettings.get_global_class_list()
 	return Array.new()
+end
+
+---------------------------------------------------------------------------------------------
+-- ResourceSaver / IP
+---------------------------------------------------------------------------------------------
+local ResourceSaver = {}
+S.ResourceSaver = ResourceSaver
+
+-- There is no writer for Godot's resource files: says so rather than that it is done.
+function ResourceSaver.save(resource, path: string?, _flags: number?): number
+	Platform.warn(string.format("ResourceSaver.save: %s was not saved, resource files cannot be written",
+		if path and path ~= "" then path else resource.resource_path))
+	return ERR_UNAVAILABLE
+end
+
+function ResourceSaver.get_recognized_extensions(_resource)
+	return Array.new()
+end
+
+local IP = {}
+S.IP = IP
+
+-- Scripts cannot see the network: only this machine's own address.
+function IP.get_local_addresses()
+	return Array.from({ LOCAL_ADDRESS })
 end
 
 ---------------------------------------------------------------------------------------------
@@ -896,8 +1050,11 @@ function S.install()
 	G.DisplayServer = DisplayServer
 	G.RenderingServer = RenderingServer
 	G.ProjectSettings = ProjectSettings
+	G.ResourceSaver = ResourceSaver
+	G.IP = IP
 	G.ClassDB = ClassDB
 	G.Performance = Performance
+	G.Geometry2D = Geometry2D
 	G.Geometry3D = Geometry3D
 end
 

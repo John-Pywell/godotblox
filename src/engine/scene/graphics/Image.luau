@@ -1195,6 +1195,26 @@ function Image.save_png_to_buffer(_self)
 	return Array.new()
 end
 
+-- The slopes of a picture of heights (its red), as the colours of a normal map.
+function Image.bump_map_to_normal_map(self, strength: number?)
+	local w, h, source = self._w, self._h, self._buf
+	local scale = strength or 1
+	local out = buffer.create(w * h * 4)
+	local function height(x: number, y: number): number
+		return f32(readu8(source, ((y % h) * w + x % w) * 4) / 255)
+	end
+	for y = 0, h - 1 do
+		for x = 0, w - 1 do
+			local here = height(x, y)
+			local across = vector.create(1, 0, f32((height(x + 1, y) - here) * scale))
+			local up = vector.create(0, 1, f32((here - height(x, y + 1)) * scale))
+			local normal = vector.normalize(vector.cross(across, up)) * 127.5 + vector.create(127.5, 127.5, 127.5)
+			writeu32(out, (y * w + x) * 4, floor(normal.x) + floor(normal.y) * 256 + floor(normal.z) * 65536 + 0xFF000000)
+		end
+	end
+	self._buf, self._fmt, self._mip = out, FMT.RGBA8, false
+end
+
 ---------------------------------------------------------------------------------------------
 -- ImageTexture
 ---------------------------------------------------------------------------------------------

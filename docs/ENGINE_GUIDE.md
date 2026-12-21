@@ -161,6 +161,8 @@ function Sprite2D.get_rect(self) ... end
   reported and never unwinds engine state. Callables (`Signal.Callable` tables or raw functions) are
   invoked with `Signal.Callable.invoke(c, ...)`.
 * Deferred calls: `Signal.defer(callable_or_function, ...)`; flushed by the main loop.
+* An object's id that scripts get to see comes from `Class.idOf(obj)`, not from `obj._id`: it is
+  what lets `instance_from_id` find the object.
 * Freed objects: `obj._freed == true`. Check it before using stored node references.
 
 ### Node lifecycle hooks (classes are flat: call the parent's hook explicitly)
@@ -409,5 +411,7 @@ finding, text layout, string formatting) is to record what Godot does and compar
 * `python tools/dev/survey.py --port <port>` counts what the scenes and resources use: node
   types and the properties each receives, sub-resource types, animation track types and
   properties, signal connections, groups, shader parameters.
+* `python tools/dev/stand_ins.py --port <port> [--sites N]` lists what the scripts and scenes use
+  of the engine that has no more than a stand-in (`scene/Natives.luau`).
 * Implementing the rest of the commonly used API of a class from the Godot source is welcome as
   long as it is correct.

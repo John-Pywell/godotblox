@@ -911,7 +911,26 @@ Class.prop(Viewport, "gui_disable_input", false)
 Class.prop(Viewport, "world_2d", nil)
 Class.prop(Viewport, "world_3d", nil)
 Class.prop(Viewport, "own_world_3d", false)
+-- How many lights each quarter of the shadow atlas holds (PositionalShadowAtlasQuadrantSubdiv).
+Class.prop(Viewport, "positional_shadow_atlas_quad_0", 2)
+Class.prop(Viewport, "positional_shadow_atlas_quad_1", 2)
+Class.prop(Viewport, "positional_shadow_atlas_quad_2", 3)
+Class.prop(Viewport, "positional_shadow_atlas_quad_3", 4)
 Class.prop(Viewport, "audio_listener_enable_2d", false)
+-- The viewports whose cameras hear 3D sounds, in the order they began to.
+local listeners3d = {}
+Viewport._listeners3d = listeners3d
+Class.prop(Viewport, "audio_listener_enable_3d", false, function(self, on)
+	self.audio_listener_enable_3d = on
+	for i = #listeners3d, 1, -1 do
+		if listeners3d[i] == self or listeners3d[i]._freed then
+			table.remove(listeners3d, i)
+		end
+	end
+	if on then
+		listeners3d[#listeners3d + 1] = self
+	end
+end)
 Class.prop(Viewport, "physics_object_picking", false)
 -- Godot's default window size. Main.boot gives the root viewport the project's base size.
 Viewport._size = vcreate(1152, 648, 0)
@@ -966,6 +985,19 @@ end
 
 function Viewport.get_camera_3d(self)
 	return rawget(self, "_camera3d")
+end
+
+Viewport.set_as_audio_listener_2d = Viewport.set_audio_listener_enable_2d
+Viewport.is_audio_listener_2d = Viewport.get_audio_listener_enable_2d
+Viewport.set_as_audio_listener_3d = Viewport.set_audio_listener_enable_3d
+Viewport.is_audio_listener_3d = Viewport.get_audio_listener_enable_3d
+
+function Viewport.get_audio_listener_2d(self)
+	return rawget(self, "_audioListener2D")
+end
+
+function Viewport.get_audio_listener_3d(self)
+	return rawget(self, "_audioListener3D")
 end
 
 function Viewport.get_visible_rect(self)
@@ -1052,6 +1084,16 @@ function Viewport._resize(self, size)
 	emit(self, "size_changed")
 	if next(self._guiRoots) then
 		Class.byName.Control._viewport_resized(self)
+	end
+end
+
+function Viewport.get_positional_shadow_atlas_quadrant_subdiv(self, quadrant: number): number
+	return self["positional_shadow_atlas_quad_" .. quadrant] or 0
+end
+
+function Viewport.set_positional_shadow_atlas_quadrant_subdiv(self, quadrant: number, subdiv: number)
+	if quadrant >= 0 and quadrant < 4 then
+		self["positional_shadow_atlas_quad_" .. quadrant] = subdiv
 	end
 end
 

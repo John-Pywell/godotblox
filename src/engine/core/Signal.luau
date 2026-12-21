@@ -202,6 +202,25 @@ function Callable.get_bound_arguments_count(self): number
 	return self.binds and self.binds.n or 0
 end
 
+-- The parameters it still takes: those of the function without the bound ones, and one more for
+-- each that `unbind` drops.
+function Callable.get_argument_count(self): number
+	local obj, f = self.obj, self.fn
+	local count = 0
+	if obj ~= nil then
+		local method = if isFreed(obj) then nil else obj[self.method]
+		if type(method) == "function" then
+			count = debug.info(method, "a") - 1 -- (self)
+		end
+	elseif type(f) == "function" then
+		count = debug.info(f, "a")
+	elseif f ~= nil then
+		count = Callable.get_argument_count(f)
+	end
+	count = math.max(count, 0) - Callable.get_bound_arguments_count(self)
+	return math.max(count, 0) + (self._unbind or 0)
+end
+
 function Callable.call_deferred(self, ...)
 	Signal.defer(self, ...)
 end

@@ -264,6 +264,13 @@ end
 * `@rpc(...)` annotations become one `GD.rpcs(C, {name = {mode, sync, transfer, channel}})` per
   class, with Godot's defaults (`"authority"`, `"call_remote"`, `"reliable"`, 0). The table is
   stored on the class under `__rpcs`, merged over the parent class's.
+* A lambda is a Luau closure. GDScript gives it copies of the locals around it, taken when it is
+  made and fresh in every call, where a closure shares them, so a local that changes after the
+  lambda is made is handed to it (`(function(x) return function() ... end end)(x)`) and one the
+  lambda assigns gets `local x = x` in its body. Lambdas that could not tell have neither.
+* `object["name"]` is `object.name`. Where the receiver may be an object or a dictionary, a key
+  that some class has an accessor for, or that is not known, goes through `Variant.idx` and
+  `Variant.seti`, which read and write an object as `get` and `set` do.
 * Coroutines: functions containing `await` are wrapped in `GD.co(function() ... end)`;
   `await x` becomes `GD.await(x)` (see `core/Co.luau`).
 * The transpiler infers types over the whole program in several passes, so that a call on a
@@ -386,6 +393,8 @@ is one that keeps what it is told, for tests and for counting what a level needs
 * Text is shaped and broken into lines by `scene/text/Shaped.luau` with the metrics and glyph
   pictures of `scene/text/Faces.luau`, which the asset build makes. `Font`, `TextLine`,
   `TextParagraph`, `TextServer` and every control with text work on these two.
+* Tooltips (`scene/gui/Tooltips.luau`) are popups that take no events: the viewport shows one
+  when the mouse has rested on a control for `gui/timers/tooltip_delay_sec`.
 * `Window`, `Popup`, `PopupPanel` and `PopupMenu` (`scene/gui/Windows.luau`, `Popups.luau`,
   `PopupMenu.luau`) are shown inside the main window, as Godot does with embedded subwindows:
   drawn above all canvases and cut off at their edges. The focused one takes every event.
@@ -399,7 +408,7 @@ Two layers with one interface between them, `src/engine/physics3d/Backend.luau`:
 
 * The **class layer** is what scripts see: `scene/Physics3D.luau` (collision objects, shape
   owners, static and animatable bodies, `move_and_collide`), `Shapes3D`, `PhysicsQueries3D`,
-  `CharacterBody3D`, `Area3D`, `RigidBody3D`, `Vehicle3D`, `Joints3D`, `PhysicalBone3D` and
+  `SpringArm3D`, `CharacterBody3D`, `Area3D`, `RigidBody3D`, `Vehicle3D`, `Joints3D`, `PhysicalBone3D` and
   `PhysicsServer3D`. It holds Godot's properties, defaults, signals, order of calls and rules. It
   does no geometry and no integration, and does not know which back end runs.
 * A **back end** has the bodies: where they are, what they touch, how they move. The headless one
@@ -491,7 +500,8 @@ vehicles  vehicle_set(body, vehicle?)  vehicle_update(body, dt)
   is listed at the top of `scene/Node3D.luau`, `scene/MeshInstance3D.luau`,
   `scene/Skeleton3D.luau`, `scene/graphics/Materials.luau` and `scene/Label3D.luau`.
 * 3D physics runs on the headless back end only, which is pure Luau. There are no soft bodies, no
-  custom shapes and no wind (an area's wind is data), and `PhysicsServer3D.get_process_info` is always 0. `physics/3d/physics_engine` is not read. A
+  custom shapes and no wind (an area's wind is data), `Shape3D.get_debug_mesh` has the lines without the sides, and
+  `PhysicsServer3D.get_process_info` is always 0. `physics/3d/physics_engine` is not read. A
   query that meets a body made through `PhysicsServer3D` gives the `collider_id` that was attached
   to it, but `collider` is null.
 * The headless back end follows Godot Physics, and where Jolt gives something else a game can
@@ -502,8 +512,11 @@ vehicles  vehicle_set(body, vehicle?)  vehicle_update(body, dt)
   motors of a 6dof joint, are data only.
 * `AnimationPlayer` plays capture tracks as continuous ones and ignores bezier and
   animation-playback tracks, does not make sounds quieter while their animation fades, and does
-  not read compressed tracks. There is no `AnimationTree` and no `SkeletonIK3D`. The
+  not read compressed tracks. There is no `AnimationTree`. The
   PhysicalBoneSimulator3D that Godot puts inside each skeleton is not among its internal children.
+* `Geometry2D` has no boolean operations or offsets of polygons (`clip_polygons`, `offset_polygon`
+  and the like), no `triangulate_delaunay`, `bresenham_line` or `make_atlas`; `Geometry3D` has no
+  `tetrahedralize_delaunay`.
 * The 3D value types are complete for Vector3(i), Basis, Transform3D, Quaternion, AABB and
   Plane; Vector4 has only `abs`, `dot`, `is_equal_approx`, `length`, `length_squared`, `lerp`
   and `normalized`, and Projection only its constructors, `*`, `==` and `str`. A missing method
@@ -526,6 +539,15 @@ vehicles  vehicle_set(body, vehicle?)  vehicle_update(body, dt)
 * A class of Godot's that the runtime does not implement still exists, with its constants,
   property defaults and signals (`scene/Natives.luau`): its properties can be set and read, and
   a method of it that nothing implements warns once and returns the default of its return type.
+* `CPUParticles3D` and `GPUParticles3D` keep their properties and their time (`emitting`,
+  `finished`), but have no particles to draw or to ask for.
+* `FastNoiseLite` ignores domain warp, and there is no `get_seamless_image_3d` or
+  `NoiseTexture3D`.
+* `RegEx` knows what most patterns need of PCRE2; the header of `core/Regex.luau` lists what it
+  refuses. A group that repeats many thousand times over in one match runs out of stack, which is an
+  error and no match.
+* `StreamPeerBuffer.put_var` writes the runtime's own format, as `var_to_bytes` does. Of the other
+  stream peers there are stubs. `ResourceSaver.save` writes nothing and gives an error.
 * Text runs from left to right; a character is one glyph, apart from the font's standard
   ligatures, so a letter and a combining mark take the room of two. A character no font of the
   game has is drawn as `?`.
@@ -551,3 +573,5 @@ vehicles  vehicle_set(body, vehicle?)  vehicle_update(body, dt)
   untinted `draw_texture*` calls only.
 * Shear, shaders that read the screen, some blend modes, some particle parameters and audio
   effects differ from Godot.
+* An `AudioStreamPlayer3D` is heard with Godot's volume and pan of two loudspeakers. Its attenuation
+  filter, doppler tracking and the buses and reverbs of areas are kept and do nothing.

@@ -31,7 +31,7 @@ Class.prop(Shape3D, "custom_solver_bias", 0.0)
 Class.prop(Shape3D, "margin", 0.04)
 
 local function changed(self)
-	self._debug_mesh = nil
+	self._debugMesh = nil
 	if server.shape_changed then
 		server.shape_changed(self)
 	end
@@ -55,6 +55,7 @@ end
 function Shape3D._duplicated(copy, _from)
 	copy._geometry = nil
 	copy._entries = nil
+	copy._debugMesh = nil
 end
 
 ---------------------------------------------------------------------------------------------

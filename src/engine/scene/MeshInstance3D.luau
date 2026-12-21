@@ -28,6 +28,7 @@ local Signal = require("../core/Signal")
 local Types = require("../core/Types")
 local Variant = require("../core/Variant")
 local ObjectModule = require("./Object")
+local Singletons = require("./Singletons")
 local Node = require("./Node")
 local Node3DModule = require("./Node3D")
 local MeshModule = require("./Mesh")
@@ -336,6 +337,32 @@ end
 
 local function strideOf(self): number
 	return (if self.transform_format == 0 then 8 else 12) + (if self.use_colors then 4 else 0) + (if self.use_custom_data then 4 else 0)
+end
+
+-- What the RIDs of MultiMeshes stand for, once a script asked for them.
+local multimeshes = setmetatable({}, { __mode = "v" })
+
+function MultiMesh.get_rid(self): number
+	multimeshes[self._id] = self
+	return self._id
+end
+
+function Singletons.RenderingServer.multimesh_set_buffer(rid: number, buffer)
+	local multimesh = multimeshes[rid]
+	if multimesh == nil then
+		fail("RenderingServer.multimesh_set_buffer: the RID is not a MultiMesh's")
+		return
+	end
+	multimesh:set_buffer(buffer)
+end
+
+function Singletons.RenderingServer.multimesh_get_buffer(rid: number)
+	local multimesh = multimeshes[rid]
+	if multimesh == nil then
+		fail("RenderingServer.multimesh_get_buffer: the RID is not a MultiMesh's")
+		return Array.new()
+	end
+	return multimesh:get_buffer()
 end
 
 -- All instances as one array of numbers: the three rows of the transform (two in the 2D

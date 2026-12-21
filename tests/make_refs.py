@@ -12,15 +12,21 @@ Suites (default: all):
 	animation  tests/animation/ref/anim_ref.json, from ref/scenarios.json
 	           (written by ref/make_scenarios.py)
 	astar      tests/astar/ref/astar_ref.json
+	geometry2d, geometry3d  tests/<suite>/ref: the functions of the singleton
+	noise      tests/noise/ref: the numbers of FastNoiseLite, and its pictures
+	audio3d    tests/audio3d/ref/audio3d_ref.json: what the loudspeakers get of 3D players
 	tween      tests/tween/ref/tween_ref.json
 	node3d     tests/node3d/ref/node3d_ref.json
 	math       tests/math/ref/math_ref.json: the 3D value types
-	bytes      tests/bytes/ref/bytes_ref.json: the PackedByteArray methods
+	bytes      tests/bytes/ref: the PackedByteArray methods, and StreamPeerBuffer
+	regex      tests/regex/ref/regex_ref.json: RegEx
 	random     tests/random/ref/random_ref.json: RandomNumberGenerator and the global random functions
 	resources3d  tests/resources3d/ref: one file per scenario script of tests/resources3d/project
 	physics3d  tests/physics3d/ref: one file per scenario script of tests/physics3d/project, and one
 	           in ref/jolt with the same script run on Jolt Physics
 	ui         tests/ui/ref/<name>_ref.json, from the cases of tests/ui/project (UI_CASES)
+	gd2luau    tests/gd2luau/ref/cases_ref.json: what `cases()` of the scripts named in LANGUAGE_CASES
+	           answers
 	models     tests/models/ref/models_ref.json, the binary scene tests/models/project/yard.scn
 	           (ref/make_yard.gd), and the export of the models of tests/models/project that
 	           tools/models.py makes (tests/models/port/generated/models)
@@ -125,6 +131,22 @@ def suite_geometry3d(exe: Path) -> None:
 	write(ref / "geometry3d_ref.json", record(exe, "geometry3d_ref", [ref / "gen_geometry3d_ref.gd"], "gen_geometry3d_ref.gd"))
 
 
+def suite_geometry2d(exe: Path) -> None:
+	ref = TESTS / "geometry2d" / "ref"
+	write(ref / "geometry2d_ref.json", record(exe, "geometry2d_ref", [ref / "gen_geometry2d_ref.gd"], "gen_geometry2d_ref.gd"))
+
+
+def suite_noise(exe: Path) -> None:
+	ref = TESTS / "noise" / "ref"
+	for name in ["noise_ref", "noise_images_ref"]:
+		write(ref / f"{name}.json", record(exe, name, [ref / f"gen_{name}.gd"], f"gen_{name}.gd"))
+
+
+def suite_audio3d(exe: Path) -> None:
+	ref = TESTS / "audio3d" / "ref"
+	write(ref / "audio3d_ref.json", record(exe, "audio3d_ref", [ref / "gen_audio3d_ref.gd"], "gen_audio3d_ref.gd"))
+
+
 def suite_tween(exe: Path) -> None:
 	ref = TESTS / "tween" / "ref"
 	write(ref / "tween_ref.json",
@@ -143,7 +165,13 @@ def suite_math(exe: Path) -> None:
 
 def suite_bytes(exe: Path) -> None:
 	ref = TESTS / "bytes" / "ref"
-	write(ref / "bytes_ref.json", record(exe, "bytes_ref", [ref / "gen_bytes_ref.gd"], "gen_bytes_ref.gd"))
+	for name in ["bytes_ref", "streams_ref"]:
+		write(ref / f"{name}.json", record(exe, name, [ref / f"gen_{name}.gd"], f"gen_{name}.gd"))
+
+
+def suite_regex(exe: Path) -> None:
+	ref = TESTS / "regex" / "ref"
+	write(ref / "regex_ref.json", record(exe, "regex_ref", [ref / "gen_regex_ref.gd"], "gen_regex_ref.gd"))
 
 
 def suite_random(exe: Path) -> None:
@@ -195,6 +223,7 @@ UI_CASES = {
 	"spin_box": ["spins"],
 	"label3d": ["label3d"],
 	"popups": ["popups", "choosing", "bars"],
+	"tooltips": ["tips"],
 }
 
 
@@ -209,6 +238,16 @@ def suite_ui(exe: Path) -> None:
 		cases = UI_CASES[name]
 		write(ref / f"{name}_ref.json", record(exe, "ui_ref", files, "record.gd", cases,
 			flags=["--fixed-fps", "60"], project_file=project / "project.godot"))
+
+
+# The scripts of tests/gd2luau/project with a `cases()`.
+LANGUAGE_CASES = ["captures", "members"]
+
+
+def suite_gd2luau(exe: Path) -> None:
+	folder = TESTS / "gd2luau"
+	files = [folder / "ref" / "gen_cases_ref.gd", *(folder / "project" / f"{name}.gd" for name in LANGUAGE_CASES)]
+	write(folder / "ref" / "cases_ref.json", record(exe, "gd2luau", files, "gen_cases_ref.gd", LANGUAGE_CASES) + "\n")
 
 
 def suite_models(exe: Path) -> None:
@@ -237,15 +276,20 @@ SUITES = {
 	"physics": suite_physics,
 	"animation": suite_animation,
 	"astar": suite_astar,
+	"geometry2d": suite_geometry2d,
 	"geometry3d": suite_geometry3d,
+	"noise": suite_noise,
+	"audio3d": suite_audio3d,
 	"tween": suite_tween,
 	"node3d": suite_node3d,
 	"math": suite_math,
 	"bytes": suite_bytes,
+	"regex": suite_regex,
 	"random": suite_random,
 	"resources3d": suite_resources3d,
 	"physics3d": suite_physics3d,
 	"ui": suite_ui,
+	"gd2luau": suite_gd2luau,
 	"models": suite_models,
 }
 

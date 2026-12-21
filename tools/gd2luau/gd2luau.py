@@ -296,15 +296,60 @@ class ScriptClass:
 
 
 class Local:
-    __slots__ = ("name", "lua", "type", "decl", "hard", "el", "assigned")
+    __slots__ = ("name", "lua", "type", "decl", "hard", "el", "assigned", "depth", "at", "writes")
 
     def __init__(self, name, lua, type, decl, hard):
         self.name, self.lua, self.type, self.decl, self.hard = name, lua, type, decl, hard
         self.el = None  # elements' type, of an array declared with one
         self.assigned = None  # the packed array type the assignment above gave it
+        self.depth = 0  # how many lambdas enclose the declaration
+        self.at = 0     # when it is declared, in Emitter.clock's time
+        self.writes = []  # its assignments: (the lambda they are in or None, time, loops around them there)
 
 
 SIGNAL_METHODS = {"connect", "disconnect", "is_connected", "emit", "get_connections", "has_connections"}
+
+
+class Capture:
+    """A lambda and the locals of the functions around it that it uses. GDScript copies those when
+    the lambda is made, and gives every call of it a fresh copy; a Luau closure shares them with
+    the function around it. The copies are written only where the two differ, which is known when
+    the whole function has been read: until then a lambda's code holds a mark in each of the three
+    places where a copy can add something (`Emitter.capture_text`)."""
+    __slots__ = ("outer", "at", "loops", "locals")
+
+    MARK = re.compile("\x01(\\d+)([a-c])\x02")
+
+    def __init__(self, outer: Optional["Capture"]):
+        self.outer = outer  # the lambda it is made in, or None
+        self.at = 0
+        self.loops = ()
+        self.locals: Dict[int, Local] = {}
+
+    def copied(self) -> List[str]:
+        """The locals that change after the lambda is made, in the function that makes it."""
+        out = []
+        for loc in self.locals.values():
+            for inside, at, loops in loc.writes:
+                # (a loop around the declaration too makes a new local each round)
+                if inside is self.outer and (at > self.at or any(
+                        loop in self.loops and loop > loc.at for loop in loops)):
+                    out.append(loc.lua)
+                    break
+        return out
+
+    def assigned(self) -> List[str]:
+        """The locals that the lambda's own body assigns."""
+        return [loc.lua for loc in self.locals.values() if any(w[0] is self for w in loc.writes)]
+
+    def text(self, place) -> str:
+        if place == "b":
+            names = ", ".join(self.assigned())
+            return f"local {names} = {names}" if names else ""
+        names = ", ".join(self.copied())
+        if not names:
+            return ""
+        return f"(function({names}) return " if place == "a" else f" end)({names})"
 
 
 class Program:
@@ -689,6 +734,10 @@ class Emitter:
         self.tmp = 0
         self.in_class_level = False
         self.raw_members: set = set()   # variables accessed directly (inside their accessors)
+        self.captures: List[Capture] = []       # every lambda of the class, by the number in its marks
+        self.lambdas: List[Capture] = []        # the lambdas around the code being emitted
+        self.loops: tuple = ()  # the loops around it, inside the innermost lambda (when each began)
+        self.clock = 0          # counts declarations, assignments, loops and lambdas in source order
 
     # ---------------------------------------------------------------------- utilities
     def line(self, s=""):
@@ -713,6 +762,7 @@ class Emitter:
     def declare(self, name, type=None, decl=None, hard=False) -> Local:
         lua = name + "_" if name in RESERVED_LOCALS else name
         loc = Local(name, lua, type, decl, hard)
+        loc.depth, loc.at = len(self.lambdas), self.tick()
         self.scopes[-1][name] = loc
         return loc
 
@@ -720,8 +770,43 @@ class Emitter:
         for s in reversed(self.scopes):
             loc = s.get(name)
             if loc is not None:
+                for lam in self.lambdas[loc.depth:]:
+                    lam.locals[id(loc)] = loc
                 return loc
         return None
+
+    def tick(self) -> int:
+        self.clock += 1
+        return self.clock
+
+    def wrote(self, loc: Local):
+        """Notes an assignment to a local after its declaration."""
+        loc.writes.append((self.lambdas[-1] if self.lambdas else None, self.tick(), self.loops))
+
+    def enter_loop(self):
+        """-> what to give back to `self.loops` after the loop"""
+        outside = self.loops
+        self.loops = outside + (self.tick(),)
+        return outside
+
+    def resolve_captures(self):
+        """Puts the copies of captured locals into the class's code in place of the marks."""
+        if not self.captures:
+            return
+
+        def text(m):
+            return self.captures[int(m.group(1))].text(m.group(2))
+
+        out = []
+        for chunk in self.out:
+            if "\x01" not in chunk:
+                out.append(chunk)
+                continue
+            for ln in chunk.split("\n"):
+                new = Capture.MARK.sub(text, ln)
+                if new.strip() or not ln.strip():  # (a mark alone on its line may give nothing)
+                    out.append(new)
+        self.out = out
 
     def local_type(self, loc: Local):
         if loc.hard:
@@ -927,6 +1012,7 @@ class Emitter:
         self.emit_accessors(var_decls)
         self.emit_rpcs(ast)
         self.emit_static_vars([d for d in var_decls if d.static])
+        self.resolve_captures()
 
     def emit_accessors(self, var_decls):
         """Setters and getters of script variables, in the class's `__setters` / `__getters`
@@ -1031,6 +1117,10 @@ class Emitter:
             return n + ".IDENTITY", False
         if n in ("AABB", "Plane"):
             return n + ".new()", False
+        if n == "Callable":
+            return "G.Callable()", False
+        if n == "RID":
+            return "G.RID()", False
         if n == "Array" or (n.startswith("Packed") and n.endswith("Array")):
             return "A({n = 0})", True
         if n == "Dictionary":
@@ -1270,11 +1360,13 @@ class Emitter:
                 self.ind -= 1
             L("end")
         elif isinstance(s, P.While):
+            outside = self.enter_loop()
             L(f"while {self.cond(s.cond)} do")
             self.ind += 1
             self.block(s.body)
             self.ind -= 1
             L("end")
+            self.loops = outside
         elif isinstance(s, P.For):
             self.for_stmt(s)
         elif isinstance(s, P.Match):
@@ -1341,6 +1433,7 @@ class Emitter:
         if isinstance(it, P.Call) and isinstance(it.func, P.Name) and it.func.id == "range" and \
                 self.lookup_local("range") is None and 1 <= len(it.args) <= 3:
             args = [self.e(a) for a in it.args]
+            outside = self.enter_loop()
             loc = self.declare(s.var, "int", s, hard=True)
             if len(args) == 1:
                 header = f"for {loc.lua} = 0, {self.minus1(args[0])} do"
@@ -1357,6 +1450,7 @@ class Emitter:
                     header = f"for _, {loc.lua} in GD.range({args[0].c}, {args[1].c}, {step.c}) do"
         else:
             ex = self.e(it)
+            outside = self.enter_loop()
             if ex.t in ("int", "float", "num"):
                 loc = self.declare(s.var, "int", s, hard=True)
                 header = f"for {loc.lua} = 0, {self.minus1(ex)} do"
@@ -1373,6 +1467,7 @@ class Emitter:
         self.block(s.body)
         self.ind -= 1
         L("end")
+        self.loops = outside
         self.pop_scope()
 
     def minus1(self, ex: Ex) -> str:
@@ -1455,10 +1550,12 @@ class Emitter:
                     cur.t in ("int", "float", "num", "Vector2") and rhs.t in ("int", "float", "num", "Vector2") and \
                     not (lv.get("hard") == "int" and (cur.t != "int" or rhs.t != "int")):
                 self.note_lv(lv, self.binop_type(op, cur, rhs))
+                self.wrote_lv(lv)
                 self.line(f"{lv['code']} {op}= {rhs.c}")
                 return
             if lv["kind"] in ("local", "raw") and op == "+" and cur.t == "String":
                 self.note_lv(lv, "String")
+                self.wrote_lv(lv)
                 self.line(f"{lv['code']} ..= {wrap(rhs, P_CONCAT)}")
                 return
             value = self.binop(op, cur, rhs, s)
@@ -1495,6 +1592,8 @@ class Emitter:
             return {"kind": "attr", "obj": objex, "objlv": objlv, "name": node.name, "node": node}
         if isinstance(node, P.Index):
             objex, objlv = self.resolve_obj(node.obj, plain)
+            if self.is_member_index(objex, node.index):
+                return {"kind": "attr", "obj": objex, "objlv": objlv, "name": node.index.value, "node": node}
             ix = self.e(node.index)
             if not plain and not self.is_simple(node.index):
                 ix = self.stable(ix)
@@ -1626,12 +1725,17 @@ class Emitter:
             if m is not None and m.type is None:
                 prog.note(m.decl, t)
 
+    def wrote_lv(self, lv):
+        if lv["kind"] == "local":
+            self.wrote(lv["loc"])
+
     def lv_write(self, lv, value: Ex, node):
         prog = self.prog
         k = lv["kind"]
         L = self.line
         if k in ("local", "raw"):
             self.note_lv(lv, value.noted())
+            self.wrote_lv(lv)
             L(f"{lv['code']} = {self.coerce(value, lv.get('hard'))}")
             return
         if k == "sprop":
@@ -1727,6 +1831,10 @@ class Emitter:
                 else:
                     L(f"local _ = {new.c}")
                 return
+            if (self.prog.is_object_type(obj.t) or obj.t in (None, "Variant")) and ix.t not in NUM and \
+                    not self.is_plain_key(ix, self.prog.setp_names):
+                L(f"seti({obj.c}, {ix.c}, {value.c})")
+                return
             L(f"{pre(obj)}[{ix.c}] = {value.c}")
             return
         raise AssertionError(k)
@@ -1808,7 +1916,7 @@ class Emitter:
                     return Ex(f"getp(self, {lua_str(name)})", prog.member_type(m))
                 return Ex(field("self", name), prog.member_type(m))
             if m.kind == "func" and m.decl.static:
-                return self.static_callable("C", name)
+                return self.static_callable("C", m)
             if m.kind == "const":
                 return self.const_read("C", m)
             if m.kind == "enum":
@@ -1842,8 +1950,11 @@ class Emitter:
             return Ex(field("self", name), None)
         return None
 
-    def static_callable(self, ref: str, name: str) -> Ex:
-        return Ex(f"function(...) return {field(ref, name)}(...) end", "Callable", P_ATOM)
+    def static_callable(self, ref: str, m: Member) -> Ex:
+        """A static function as a value. It is looked up when it is called, since its class may
+        still be loading, and takes the parameters it declares (`get_argument_count`)."""
+        args = ", ".join(f"a{i + 1}" for i in range(len(m.decl.params)))
+        return Ex(f"function({args}) return {field(ref, m.name)}({args}) end", "Callable", P_ATOM)
 
     def enclosing_read(self, name, node) -> Optional[Ex]:
         """A name an inner class sees in the classes around it: their constants, enums and inner
@@ -1980,7 +2091,7 @@ class Emitter:
                 if m.kind == "var" and m.decl.static:
                     return Ex(field(self.class_ref(m.owner), name), prog.member_type(m), el=m.el)
                 if m.kind == "func" and m.decl.static:
-                    return self.static_callable(self.class_ref(m.owner), name)
+                    return self.static_callable(self.class_ref(m.owner), m)
                 self.rep("static_script_member", f"{sc.tname}.{name}", node)
                 return Ex(field(obj.c, name), None)
             if name in sc.inners:
@@ -2065,7 +2176,7 @@ class Emitter:
                         return Ex(f"getp({obj.c}, {lua_str(name)})", prog.member_type(m))
                     return Ex(field(o, name), prog.member_type(m))
                 if m.kind == "func" and m.decl.static:
-                    return self.static_callable(self.class_ref(m.owner), name)
+                    return self.static_callable(self.class_ref(m.owner), m)
                 if m.kind == "const":
                     held = prog.const_class(m)
                     if held is not None:
@@ -2124,8 +2235,20 @@ class Emitter:
     # ---- indexing
     def e_Index(self, n: P.Index) -> Ex:
         obj = self.e(n.obj)
+        if self.is_member_index(obj, n.index):
+            return self.attr_read(obj, n.index.value, n)
         ix = self.e(n.index)
         return self.index_read(obj, ix)
+
+    def is_member_index(self, obj: Ex, index) -> bool:
+        """`object["name"]`, which is `object.name`."""
+        return isinstance(index, P.Str) and index.value.isidentifier() and obj.ns is None and \
+            self.prog.is_object_type(obj.t)
+
+    def is_plain_key(self, ix: Ex, names) -> bool:
+        """Whether an index with the key `ix` means the same for a dictionary and for an object of
+        any class: the key is known, and no class has an accessor (`names`) for it."""
+        return isinstance(ix.lit, str) and ix.lit not in names and "/" not in ix.lit and ":" not in ix.lit
 
     def index_read(self, obj: Ex, ix: Ex) -> Ex:
         if obj.t == "String":
@@ -2136,9 +2259,11 @@ class Emitter:
             return Ex(f"idx({obj.c}, {ix.c})", "Vector3")
         if obj.t == "Projection":
             return Ex(f"idx({obj.c}, {ix.c})", "Vector4")
+        if self.prog.is_object_type(obj.t) and ix.t not in NUM:
+            return Ex(f"idx({obj.c}, {ix.c})", None)
         # An untyped local can hold a string, including a save path. Luau
         # string indexing with [0] silently returns nil and can stall a loop.
-        if obj.t in (None, "Variant", "StringName") and ix.t != "String":
+        if obj.t in (None, "Variant", "StringName") and not self.is_plain_key(ix, self.prog.getp_names):
             return Ex(f"idx({obj.c}, {ix.c})", None)
         return Ex(f"{pre(obj)}[{ix.c}]", obj.el if obj.t == "Array" else None)
 
@@ -2172,6 +2297,11 @@ class Emitter:
 
     def e_Lambda(self, n: P.Lambda) -> Ex:
         self.push_scope()
+        number = len(self.captures)
+        lam = Capture(self.lambdas[-1] if self.lambdas else None)
+        self.captures.append(lam)
+        self.lambdas.append(lam)
+        saved_loops, self.loops = self.loops, ()
         params = []
         for p in n.params:
             pt = self.prog.decl_type(p.type, self.cls)
@@ -2182,6 +2312,7 @@ class Emitter:
         self.out = []
         self.ind = saved_ind + 1
         self.func_stack.append(n)
+        self.line(f"\x01{number}b\x02")
         self.emit_param_prologue(n.params)
         is_co = getattr(n, "is_coroutine", False)
         if is_co:
@@ -2195,7 +2326,11 @@ class Emitter:
         body = self.out
         self.out, self.ind = saved_out, saved_ind
         self.pop_scope()
-        code = f"function({', '.join(params)})\n" + "\n".join(body) + "\n" + "\t" * self.ind + "end"
+        self.lambdas.pop()
+        self.loops = saved_loops
+        lam.at, lam.loops = self.tick(), saved_loops
+        code = f"\x01{number}a\x02function({', '.join(params)})\n" + "\n".join(body) + "\n" + \
+            "\t" * self.ind + f"end\x01{number}c\x02"
         return Ex(code, "Callable", P_ATOM)
 
     def e_Await(self, n: P.Await) -> Ex:

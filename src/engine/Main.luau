@@ -23,6 +23,7 @@ local Classes = require("./scene/Classes")
 local Variant = require("./core/Variant")
 
 local G = GD.G
+local server = Singletons.RenderingServer
 
 local Main = {}
 Main.tree = nil
@@ -225,6 +226,7 @@ function Main.frame(dt: number, beforeRender)
 			if beforeRender then beforeRender(G, main) end
 			-- what this step sent goes out with it, not with the next rendered frame
 			Classes.modules.Multiplayer.endFrame(tree, stepDt)
+			server.frame_pre_draw:emit()
 			Renderer.scanOnly(stepDt)
 			return
 		else
@@ -232,6 +234,7 @@ function Main.frame(dt: number, beforeRender)
 			Main.logicTime = 0
 			Renderer.flushOnly()
 			Stage.frame(tree)
+			server.frame_post_draw:emit()
 			return
 		end
 	end
@@ -243,8 +246,10 @@ function Main.frame(dt: number, beforeRender)
 	Main.logicTime = os.clock()-t
 	-- Platform HUD elements need the result of this frame's input.
 	if beforeRender then beforeRender(G, tree.current_scene) end
+	server.frame_pre_draw:emit()
 	Classes.endFrame(tree, dt)
 	Stage.frame(tree)
+	server.frame_post_draw:emit()
 end
 
 return Main

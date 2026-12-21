@@ -1301,4 +1301,8 @@ return {
 	GradientTexture1D = GradientTexture1D,
 	GradientTexture2D = GradientTexture2D,
 	CurveTexture = CurveTexture,
+	-- for the other textures whose pixels a `_pixels()` makes, and their colours
+	sample32 = sample32,
+	textureSource = texSource,
+	textureImage = texImage,
 }

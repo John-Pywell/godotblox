@@ -9,6 +9,7 @@ local Graphics = {
 	materials = require("./graphics/Materials"),
 	images = require("./graphics/Image"),
 	gradients = require("./graphics/Gradients"),
+	layered = require("./graphics/LayeredTextures"),
 	sprites = require("./graphics/AnimatedSprite"),
 	lines = require("./graphics/Lines"),
 }

@@ -459,6 +459,9 @@ function Node.can_process(self): boolean
 	return pm == 1
 end
 
+-- Nodes are drawn where the last physics step left them: there is nothing to start anew.
+function Node.reset_physics_interpolation(_self) end
+
 function Node.get_process_delta_time(self): number
 	local tree = self._tree or Node._theTree
 	return tree and tree._processDelta or 0

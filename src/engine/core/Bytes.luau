@@ -166,6 +166,12 @@ local READERS = {
 }
 READERS.s64 = READERS.u64
 
+-- What writes and reads one kind of number (the encode_ and decode_ names) for other streams of
+-- bytes: its size, write(value) and read(), and the buffer whose first bytes they work on.
+function Bytes.codec(kind: string)
+	return WRITERS[kind][1], WRITERS[kind][2], READERS[kind][2], scratch
+end
+
 for kind, writer in WRITERS do
 	local size, write = writer[1], writer[2]
 	local name = "encode_" .. kind
@@ -465,10 +471,13 @@ function Bytes.decompress_dynamic(t, _maxOutputSize: number?, mode: number?)
 	return Bytes.decompress(t, 0, mode)
 end
 
+-- What of the module is not a method of the arrays.
+local OWN = { codec = true, install = true }
+
 -- Adds the functions above to Array as methods.
 function Bytes.install()
 	for name, fn in Bytes do
-		if name ~= "install" then
+		if not OWN[name] then
 			Array[name] = fn
 		end
 	end

@@ -45,6 +45,7 @@ local Variant = require("../core/Variant")
 local ObjectModule = require("./Object")
 local Node = require("./Node")
 local CanvasItemModule = require("./CanvasItem")
+local Geometry2D = require("./Geometry2D")
 local Space = require("../physics/Space")
 local Solver = require("../physics/Solver")
 
@@ -409,51 +410,13 @@ ConvexPolygonShape2D._pbuild = function(self, sd)
 	Solver.setConvex(sd, flat)
 end
 
-local function convexHull(points)
-	-- Andrew's monotone chain (Geometry2D::convex_hull: returns a closed hull, last == first)
-	local pts = {}
-	for i = 0, points.n - 1 do
-		pts[#pts + 1] = points[i]
-	end
-	table.sort(pts, function(p, q)
-		return p.x < q.x or (p.x == q.x and p.y < q.y)
-	end)
-	local n = #pts
-	if n < 3 then
-		return pts
-	end
-	local function cross(o, a, b)
-		return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
-	end
-	local H = {}
-	local k = 0
-	for i = 1, n do
-		while k >= 2 and cross(H[k - 1], H[k], pts[i]) <= 0 do
-			H[k] = nil
-			k -= 1
-		end
-		k += 1
-		H[k] = pts[i]
-	end
-	local t = k + 1
-	for i = n - 1, 1, -1 do
-		while k >= t and cross(H[k - 1], H[k], pts[i]) <= 0 do
-			H[k] = nil
-			k -= 1
-		end
-		k += 1
-		H[k] = pts[i]
-	end
-	return H
-end
-
 function ConvexPolygonShape2D.set_point_cloud(self, cloud)
-	local H = convexHull(cloud)
-	if #H < 3 then
+	local hull = Geometry2D.convex_hull(cloud)
+	if hull.n < 3 then
 		perr("ConvexPolygonShape2D.set_point_cloud: hull has fewer than 3 points")
 		return
 	end
-	ConvexPolygonShape2D.set_points(self, Array.from(H))
+	ConvexPolygonShape2D.set_points(self, hull)
 end
 
 -- ConcavePolygonShape2D ----------------------------------------------------------------------
@@ -2322,7 +2285,7 @@ end
 
 local function idOf(co)
 	local n = co.node
-	return n and n._id or 0
+	return if n then Class.idOf(n) else 0
 end
 
 -- The Area2D nodes on `mask` whose bounds meet a box, monitorable or not

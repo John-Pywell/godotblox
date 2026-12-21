@@ -27,7 +27,7 @@ include(Array, { "new", "wrap", "from", "is", "to_list" })
 include(Dictionary.methods, {})
 for _, name in {
 	"call", "callv", "bind", "bindv", "unbind", "is_valid", "is_null", "is_custom", "is_standard",
-	"get_object", "get_method", "call_deferred", "get_bound_arguments", "get_bound_arguments_count",
+	"get_object", "get_method", "call_deferred", "get_bound_arguments", "get_bound_arguments_count", "get_argument_count",
 	"get_id",
 } do
 	expected[name] = true
@@ -196,6 +196,7 @@ for _, fn in { collect, Callable.new(collect) } do
 	eq(M.callv(fn, arr(nil, false, nil, 7, nil)), arr(nil, false, nil, 7, nil))
 	eq(M.get_bound_arguments(fn), arr())
 	eq(M.get_bound_arguments_count(fn), 0)
+	eq(M.get_argument_count(function(_a, _b) end), 2)
 	local bound = M.bind(fn, "tail", nil)
 	ok(Callable.is(bound))
 	eq(M.get_bound_arguments_count(bound), 2)

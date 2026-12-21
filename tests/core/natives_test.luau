@@ -76,4 +76,15 @@ before = #warnings
 T.eq(GD.G.Marshalls.utf8_to_base64 ~= nil, true, "the method exists")
 T.eq(#warnings, before, "reading it does not warn")
 
+T.section("what scripts ask the RenderingServer of an instance")
+local Rendering = GD.G.RenderingServer
+local shown = Class.instantiate(Class.byName.MeshInstance3D)
+local FLAG = 1
+Rendering.instance_geometry_set_flag(shown:get_instance(), FLAG, true)
+T.eq(Rendering._instanceFlags[shown][FLAG], true, "a flag is kept with the node")
+Rendering.instance_geometry_set_flag(shown:get_instance(), FLAG, false)
+T.eq(Rendering._instanceFlags[shown][FLAG], false, "and changed")
+T.eq(Rendering.get_current_rendering_driver_name(), "", "no driver has a name")
+T.eq(#warnings, before, "none of them warns")
+
 T.finish("natives_test")
