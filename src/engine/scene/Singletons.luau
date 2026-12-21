@@ -12,6 +12,7 @@ local Platform = require("../core/Platform")
 local GD = require("../core/GD")
 local ObjectModule = require("./Object")
 local Threads = require("./Threads")
+local Geometry2D = require("./Geometry2D")
 local Geometry3D = require("./Geometry3D")
 
 local vcreate = vector.create
@@ -604,6 +605,23 @@ function RenderingServer.get_video_adapter_vendor(): string
 	return "Roblox"
 end
 
+function RenderingServer.get_current_rendering_driver_name(): string
+	return ""
+end
+
+-- What scripts asked of an instance (what VisualInstance3D.get_instance gives) beyond its node's
+-- properties: {[flag] = on} by instance, for a back end that has a use for one.
+RenderingServer._instanceFlags = setmetatable({}, { __mode = "k" })
+
+function RenderingServer.instance_geometry_set_flag(instance, flag: number, on: boolean)
+	local flags = RenderingServer._instanceFlags[instance]
+	if flags == nil then
+		flags = {}
+		RenderingServer._instanceFlags[instance] = flags
+	end
+	flags[flag] = on
+end
+
 function RenderingServer.get_rendering_info(_info): number
 	return 0
 end
@@ -898,6 +916,7 @@ function S.install()
 	G.ProjectSettings = ProjectSettings
 	G.ClassDB = ClassDB
 	G.Performance = Performance
+	G.Geometry2D = Geometry2D
 	G.Geometry3D = Geometry3D
 end
 

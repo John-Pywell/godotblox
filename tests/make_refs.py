@@ -12,6 +12,7 @@ Suites (default: all):
 	animation  tests/animation/ref/anim_ref.json, from ref/scenarios.json
 	           (written by ref/make_scenarios.py)
 	astar      tests/astar/ref/astar_ref.json
+	geometry2d, geometry3d  tests/<suite>/ref: the functions of the singleton
 	tween      tests/tween/ref/tween_ref.json
 	node3d     tests/node3d/ref/node3d_ref.json
 	math       tests/math/ref/math_ref.json: the 3D value types
@@ -125,6 +126,11 @@ def suite_astar(exe: Path) -> None:
 def suite_geometry3d(exe: Path) -> None:
 	ref = TESTS / "geometry3d" / "ref"
 	write(ref / "geometry3d_ref.json", record(exe, "geometry3d_ref", [ref / "gen_geometry3d_ref.gd"], "gen_geometry3d_ref.gd"))
+
+
+def suite_geometry2d(exe: Path) -> None:
+	ref = TESTS / "geometry2d" / "ref"
+	write(ref / "geometry2d_ref.json", record(exe, "geometry2d_ref", [ref / "gen_geometry2d_ref.gd"], "gen_geometry2d_ref.gd"))
 
 
 def suite_tween(exe: Path) -> None:
@@ -249,6 +255,7 @@ SUITES = {
 	"physics": suite_physics,
 	"animation": suite_animation,
 	"astar": suite_astar,
+	"geometry2d": suite_geometry2d,
 	"geometry3d": suite_geometry3d,
 	"tween": suite_tween,
 	"node3d": suite_node3d,

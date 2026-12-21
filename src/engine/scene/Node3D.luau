@@ -697,6 +697,11 @@ function VisualInstance3D._exit_native(self)
 	end
 end
 
+-- The node stands for its instance's RID.
+function VisualInstance3D.get_instance(self)
+	return self
+end
+
 function VisualInstance3D.set_layer_mask(self, v: number)
 	VisualInstance3D.set_layers(self, v)
 end
@@ -1061,6 +1066,35 @@ local function halfExtents(self, depth: number, size)
 	return y * aspect, y
 end
 Camera3D._half_extents = halfExtents
+
+-- The corners of the near plane and the camera itself, in its own space; and the solid they make,
+-- which is what a SpringArm3D without a shape moves.
+function Camera3D.get_near_plane_points(self)
+	local depth = self.near
+	local x, y = halfExtents(self, depth, viewSize(self))
+	local mid = if self.projection == Camera3D.PROJECTION_FRUSTUM then self.frustum_offset else V2.ZERO
+	return Array.from({
+		ZERO, vcreate(mid.x - x, mid.y + y, -depth), vcreate(mid.x - x, mid.y - y, -depth),
+		vcreate(mid.x + x, mid.y + y, -depth), vcreate(mid.x + x, mid.y - y, -depth),
+	})
+end
+
+function Camera3D.get_pyramid_shape_rid(self)
+	local points = Camera3D.get_near_plane_points(self)
+	local shape = rawget(self, "_pyramid")
+	if shape == nil then
+		shape = Class.byName.ConvexPolygonShape3D.new()
+		self._pyramid = shape
+	end
+	local old = shape.points
+	for i = 0, 4 do
+		if old == nil or old[i] ~= points[i] then
+			shape:set_points(points)
+			break
+		end
+	end
+	return shape
+end
 
 function Camera3D.project_local_ray_normal(self, point)
 	if self.projection == Camera3D.PROJECTION_ORTHOGONAL then

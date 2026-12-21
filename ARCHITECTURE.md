@@ -370,7 +370,7 @@ Two layers with one interface between them, `src/engine/physics3d/Backend.luau`:
 
 * The **class layer** is what scripts see: `scene/Physics3D.luau` (collision objects, shape
   owners, static and animatable bodies, `move_and_collide`), `Shapes3D`, `PhysicsQueries3D`,
-  `CharacterBody3D`, `Area3D`, `RigidBody3D`, `Vehicle3D`, `Joints3D`, `PhysicalBone3D` and
+  `SpringArm3D`, `CharacterBody3D`, `Area3D`, `RigidBody3D`, `Vehicle3D`, `Joints3D`, `PhysicalBone3D` and
   `PhysicsServer3D`. It holds Godot's properties, defaults, signals, order of calls and rules. It
   does no geometry and no integration, and does not know which back end runs.
 * A **back end** has the bodies: where they are, what they touch, how they move. The headless one
@@ -473,8 +473,11 @@ vehicles  vehicle_set(body, vehicle?)  vehicle_update(body, dt)
   motors of a 6dof joint, are data only.
 * `AnimationPlayer` plays capture tracks as continuous ones and ignores bezier and
   animation-playback tracks, does not make sounds quieter while their animation fades, and does
-  not read compressed tracks. There is no `AnimationTree` and no `SkeletonIK3D`. The
+  not read compressed tracks. There is no `AnimationTree`. The
   PhysicalBoneSimulator3D that Godot puts inside each skeleton is not among its internal children.
+* `Geometry2D` has no boolean operations or offsets of polygons (`clip_polygons`, `offset_polygon`
+  and the like), no `triangulate_delaunay`, `bresenham_line` or `make_atlas`; `Geometry3D` has no
+  `tetrahedralize_delaunay`.
 * The 3D value types are complete for Vector3(i), Basis, Transform3D, Quaternion, AABB and
   Plane; Vector4 has only `abs`, `dot`, `is_equal_approx`, `length`, `length_squared`, `lerp`
   and `normalized`, and Projection only its constructors, `*`, `==` and `str`. A missing method
