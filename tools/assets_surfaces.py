@@ -36,18 +36,28 @@ SIZES = 8
 
 
 def pictures_of(text: str) -> set[str]:
-	"""The res:// paths of the textures that the materials of a scene or resource file name."""
+	"""The res:// paths of the textures that the materials of a scene or resource file name, and its
+	sprites and decals in the 3D world: those by way of an AtlasTexture or of SpriteFrames, too."""
 	paths = {m[2]: m[1] for m in re.finditer(
 		r'^\[ext_resource type="[A-Za-z0-9]*Texture[A-Za-z0-9]*"[^\n]*?\bpath="([^"]+)"[^\n]*?\bid="([^"]+)"', text, re.M)}
 	if not paths:
 		return set()
 	whole = re.match(r'\[gd_resource type="(\w+)"', text)
 	out = set()
+	parts, shown = {}, []  # the text of each sub-resource, and that of the nodes that show pictures
 	for section in re.split(r"(?m)^(?=\[)", text):
 		head = re.match(r'\[sub_resource type="(\w+)"', section)
 		kind = head[1] if head else whole[1] if whole and section.startswith("[resource]") else ""
 		if kind == "ShaderMaterial" or kind.endswith("Material3D"):
 			out.update(paths[i] for i in re.findall(r'ExtResource\("([^"]+)"\)', section) if i in paths)
+		if head:
+			parts[re.search(r'\bid="([^"]+)"', section)[1]] = section
+		elif re.match(r'\[node [^\n]*\btype="(?:Sprite3D|AnimatedSprite3D|Decal)"', section):
+			shown.append(section)
+	while shown:
+		section = shown.pop()
+		out.update(paths[i] for i in re.findall(r'ExtResource\("([^"]+)"\)', section) if i in paths)
+		shown += [parts.pop(i) for i in re.findall(r'SubResource\("([^"]+)"\)', section) if i in parts]
 	return out
 
 

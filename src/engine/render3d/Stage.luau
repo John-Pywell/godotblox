@@ -9,7 +9,7 @@
 --     Stage.frame(tree)          once a frame, after the scripts (Main does it)
 --
 -- A MeshInstance3D is a part for each surface, a MultiMeshInstance3D one for each surface of
--- each visible instance, a Label3D its mesh of glyphs. Particles.luau has the emitters, Decals.luau the
+-- each visible instance, a Label3D its mesh of glyphs, a Sprite3D its rectangle. Particles.luau has the emitters, Decals.luau the
 -- decals, Panels.luau the pictures of SubViewports and Ranges.luau what is seen only from near or far. A node that isn't seen (hidden, or on no layer that the
 -- camera of its world draws) has no parts until it is seen for the first time.
 --
@@ -33,7 +33,8 @@
 -- times `Stage.scale`), directions and colours are vectors.
 --   file(name) -> source      build(shape) -> source      drop(source)
 --       a source may be made in the background: its `ready` is false until then, and whoever
---       finishes it sets it true and calls Stage.sourceReady(source)
+--       finishes it sets it true and calls Stage.sourceReady(source). One that failed is `empty`, too.
+--       Until then a node shows what it showed before
 --   without(name, gone) -> source            the mesh file without the triangles that its bones
 --                                            `gone` hold ({[number of the bone] = true})
 --   stage(world3d, isMain) -> container      where the parts of a World3D go
@@ -110,6 +111,8 @@ local SHADOWS_OFF, SHADOWS_ONLY = 0, 3
 local BILLBOARD_FIXED_Y = 2
 -- A bone that is shrunk to less than this shows nothing of what it holds.
 local SHRUNK = 0.02
+-- How many sources are kept for a node that shows the same shapes again and again (`_keepsShapes`).
+local KEPT = 64
 -- A part thinner than this along one of its axes shows nothing (metres).
 local NOTHING = 1e-6
 
@@ -119,7 +122,7 @@ local ALL = 31
 -- A part that a particle shows gets another size when that differs by this share.
 local COARSE = 0.03
 local WORK = {
-	mesh = BUILD, skin = BUILD, multimesh = BUILD, text = BUILD, text_colors = BUILD, -- (a glyph has its colour in its corners)
+	mesh = BUILD, skin = BUILD, multimesh = BUILD, sprite = BUILD, text = BUILD, text_colors = BUILD, -- (a glyph has its colour in its corners)
 	materials = LOOK, look = LOOK + SHOW, instance_params = LOOK,
 	instances = PLACE + LOOK, visible = SHOW, decal = LOOK,
 }
@@ -490,6 +493,55 @@ local function clear(state)
 	state.pieces = {}
 end
 
+-- What a node showed before, while its new pieces are made (`state.leaving`, a list of pieces that nothing
+-- moves or paints any more).
+local function forgetLeaving(state)
+	if state.leaving then
+		clear({ pieces = state.leaving })
+		state.leaving = nil
+	end
+end
+
+-- Puts `new` in the place of the state's pieces.
+local function swap(state, new)
+	local late = false
+	for _, piece in new do
+		if piece.part == nil and piece.source.ready == false and not piece.source.empty then
+			late = true
+		end
+	end
+	if late and state.leaving == nil then
+		state.leaving, state.pieces = state.pieces, {}
+	end
+	clear(state)
+	state.pieces = new
+	if not late then
+		forgetLeaving(state)
+	end
+end
+
+-- The sources of a node that will show the same shapes again.
+local function keep(state)
+	local kept = state.kept
+	if kept == nil or kept.count >= KEPT then
+		if kept then
+			for source in kept.sources do
+				release(source)
+			end
+		end
+		kept = { sources = {}, count = 0 }
+		state.kept = kept
+	end
+	for _, piece in state.pieces do
+		local source = piece.source
+		if source.users and not kept.sources[source] then
+			source.users += 1
+			kept.sources[source] = true
+			kept.count += 1
+		end
+	end
+end
+
 -- What changes of the material is work for the state.
 local function uses(state, material)
 	if not state.materials[material] then
@@ -694,8 +746,10 @@ local function build(state)
 	-- (after the new ones exist, so that a source both have stays)
 	local new = state.pieces
 	state.pieces = old
-	clear(state)
-	state.pieces = new
+	swap(state, new)
+	if node._keepsShapes then
+		keep(state)
+	end
 end
 
 -- How close the texels of a piece lie, as the exponent of a power of two: that follows the scale
@@ -876,6 +930,7 @@ end
 
 local function hide(state)
 	state.shown = false
+	forgetLeaving(state)
 	if state.kind == "particles" then
 		Particles.hide(state)
 	end
@@ -954,7 +1009,7 @@ local function kindOf(node)
 		kind = if node._light then "light"
 			elseif Class.isInstance(node, C.CPUParticles3D) or Class.isInstance(node, C.GPUParticles3D) then "particles"
 			elseif Class.isInstance(node, C.MultiMeshInstance3D) then "multimesh"
-			elseif Class.isInstance(node, C.MeshInstance3D) or Class.isInstance(node, C.Label3D) then "mesh"
+			elseif Class.isInstance(node, C.MeshInstance3D) or Class.isInstance(node, C.Label3D) or Class.isInstance(node, C.SpriteBase3D) then "mesh"
 			elseif Class.isInstance(node, C.Decal) then "decal"
 			else false
 		kinds[class] = kind
@@ -999,6 +1054,10 @@ local function exited(node)
 		Decals.gone(state)
 	else
 		clear(state)
+		forgetLeaving(state)
+		for source in if state.kept then state.kept.sources else {} do
+			release(source)
+		end
 	end
 	forgetMaterials(state)
 	hang(state, nil)

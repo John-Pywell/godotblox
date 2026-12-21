@@ -18,7 +18,8 @@ Suites (default: all):
 	tween      tests/tween/ref/tween_ref.json
 	node3d     tests/node3d/ref/node3d_ref.json
 	math       tests/math/ref/math_ref.json: the 3D value types
-	render3d   tests/render3d/ref/swarm_ref.json: where the particles of CPUParticles3D are
+	render3d   tests/render3d/ref/swarm_ref.json: where the particles of CPUParticles3D are; and
+	           sprite_ref.json: the rectangles of Sprite3D, from a window
 	bytes      tests/bytes/ref: the PackedByteArray methods, and StreamPeerBuffer
 	regex      tests/regex/ref/regex_ref.json: RegEx
 	random     tests/random/ref/random_ref.json: RandomNumberGenerator and the global random functions
@@ -168,6 +169,15 @@ def suite_math(exe: Path) -> None:
 def suite_render3d(exe: Path) -> None:
 	ref = TESTS / "render3d" / "ref"
 	write(ref / "swarm_ref.json", record(exe, "swarm_ref", [ref / "gen_swarm_ref.gd"], "gen_swarm_ref.gd", flags=["--fixed-fps", "60"]))
+	with tempfile.TemporaryDirectory(prefix="godotblox_ref_", ignore_cleanup_errors=True) as tmp:
+		project, out = Path(tmp) / "project", Path(tmp) / "out.json"
+		project.mkdir()
+		(project / "project.godot").write_text(BARE.format(name="sprites") + QUIET, encoding="utf-8", newline="\n")
+		shutil.copy(ref / "gen_sprite_ref.gd", project)
+		done = godot_api.run_godot(exe, project, ["-s", "gen_sprite_ref.gd", "--", str(out)], window=True)
+		if done.returncode != 0 or not out.is_file():
+			raise SystemExit(f"Godot failed on the sprites: {done.stdout}{done.stderr}")
+		write(ref / "sprite_ref.json", out.read_text(encoding="utf-8").replace("\r\n", "\n") + "\n")
 
 
 def suite_bytes(exe: Path) -> None:

@@ -179,6 +179,14 @@ function Panels.frame(driver)
 			continue
 		end
 		local target = Renderer.viewportTarget(viewport)
+		if piece.wide ~= target.w or piece.high ~= target.h then
+			-- (a Sprite3D is as big as its picture)
+			local first = piece.wide == nil
+			piece.wide, piece.high = target.w, target.h
+			if not first then
+				texture:emit_changed()
+			end
+		end
 		if piece.target ~= target or piece.version ~= target.src.ver then
 			piece.target, piece.version = target, target.src.ver
 			driver.picture(piece.part, target.img, target.w, target.h)

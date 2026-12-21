@@ -397,6 +397,9 @@ is one that keeps what it is told, for tests and for counting what a level needs
   files, as Godot's sky materials do (`tools/assets_skies.py`), and an environment finds its own by its
   settings (`render3d/Skies.luau`, `src/roblox/Sky.luau`). Their average colour is the light that
   comes from the sky. A game draws the pictures of a sky shader itself (`Hooks.surroundings`).
+* **Sprites.** A Sprite3D or AnimatedSprite3D is a rectangle with a material (`scene/Sprite3D.luau`). What
+  scripts draw takes the platform a moment to make, so a node shows its old parts until the new ones
+  are ready, and each picture of an animation is made once.
 * **Ranges.** `visibility_range_*` hides and fades nodes by their distance to the camera as Godot does
   (`render3d/Ranges.luau`); `visibility_parent` has no effect. A world in which nothing happens costs
   next to nothing: `tests/render3d/ranges_test.luau` measures 4000 still nodes.
@@ -568,6 +571,7 @@ vehicles  vehicle_set(body, vehicle?)  vehicle_update(body, dt)
   what is behind it, and shows no 3D world.
 * A sky is a still picture: settings that only a script gives it have none (a warning names them), and the sun in
   it stays where its scene file puts it. Tonemapping, fog and `sky_custom_fov` leave it as it is.
+* `fixed_size`, `no_depth_test` and `render_priority` of materials, sprites and labels have no effect.
 * 3D particles have no trails, sub-emitters, attractors, collisions, turbulence, inherited velocity
   or `emit_particle`, and a GPUParticles3D has none of the velocities that a CPUParticles3D lacks. In
   a ParticleEmitter, `preprocess` does nothing, curves of the speed and of the turning count with one

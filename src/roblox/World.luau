@@ -163,6 +163,8 @@ function World.driver(root)
 			end
 			if not (ok and part) then
 				warnOnce("trim", "World: a part of a body cannot be hidden: " .. tostring(if ok then "no memory" else part or mesh))
+				source.empty, source.ready = true, true
+				Stage.sourceReady(source)
 				return
 			end
 			for _, bone in bonesOf(template) do
@@ -254,6 +256,8 @@ function World.driver(root)
 			end
 			if not (ok and part) then
 				warnOnce("build", "World: a mesh that a script made cannot be shown: " .. tostring(if ok then "no memory" else part or mesh))
+				source.empty, source.ready = true, true
+				Stage.sourceReady(source)
 				return
 			end
 			source.mesh = mesh
