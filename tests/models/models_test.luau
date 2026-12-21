@@ -298,6 +298,15 @@ do
 	T.eq(plate and plate:get_height(), 8, "its height")
 end
 
+T.section("an .mp3")
+do
+	local hush = Platform.loadAsset("audio")["res://hush.mp3"]
+	T.eq(hush.rate, 44100)
+	T.eq(hush.channels, 1)
+	T.ok(ref.hush > 0 and math.abs(hush.length - ref.hush) < 1e-4, `its length: {hush.length} s, Godot {ref.hush} s`)
+	T.ok(math.abs(GD.G.load("res://hush.mp3"):get_length() - ref.hush) < 1e-4, "as the game sees it")
+end
+
 T.section("pictures in other formats that a script names")
 do
 	local pages = "tests/models/port/generated/assets/_pages/strip.jpg.png."

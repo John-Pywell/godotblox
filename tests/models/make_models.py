@@ -4,6 +4,7 @@
     python tests/models/make_models.py
 
     checker.png   8 by 8 pixels, two colours in 2 by 2 squares
+    hush.mp3      a silent sound
     crate.obj     a box in two materials (crate.mtl): its sides textured with
                   checker.png, its lids with plate.jpg (16 by 8 pixels, kept as a file: this
                   library writes no JPEG)
@@ -147,9 +148,22 @@ def tower() -> str:
     return json.dumps(document, indent="\t") + "\n"
 
 
+def hush(frames: int = 12, delay: int = 576, padding: int = 700) -> bytes:
+    """A silent mono MP3 at 32 kbit/s and 44100 Hz: an ID3 tag, a frame with an encoder's tag that says how many
+    samples it added at both ends, and `frames` of 1152 samples."""
+    head = bytes((0xFF, 0xFB, 0x10, 0xC0))
+    size = 144 * 32000 // 44100
+    empty = head + bytes(size - len(head))
+    tag = (b"Info" + struct.pack(">II", 1, frames) + b"LAME3.100" + bytes(12)
+           + bytes((delay >> 4, (delay & 15) << 4 | padding >> 8, padding & 255)))
+    first = head + bytes(17) + tag
+    return b"ID3\x04\0\0" + bytes((0, 0, 0, 20)) + bytes(20) + first + bytes(size - len(first)) + empty * frames
+
+
 def main() -> None:
     PROJECT.mkdir(exist_ok=True)
     (PROJECT / "checker.png").write_bytes(checker())
+    (PROJECT / "hush.mp3").write_bytes(hush())
     obj, mtl = crate()
     (PROJECT / "crate.obj").write_text(obj, encoding="utf-8", newline="\n")
     (PROJECT / "crate.mtl").write_text(mtl, encoding="utf-8", newline="\n")

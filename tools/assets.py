@@ -798,12 +798,63 @@ def read_ogg(path: Path) -> dict:
 	return {"channels": channels, "rate": rate, "frames": last_granule, "pages": pages}
 
 
+# Bit rates (kbit/s) of a layer III frame by its index: MPEG 1, MPEG 2 and 2.5
+MP3_BITRATES = ((0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320),
+	(0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160))
+MP3_RATES = {3: (44100, 48000, 32000), 2: (22050, 24000, 16000), 0: (11025, 12000, 8000)} # by version bits
+
+
+def read_mp3(path: Path) -> dict:
+	"""MPEG layer III: channels and rate from the first frame, length from the number of frames
+	less what the encoder's tag says it added at both ends (as Godot's decoder, minimp3, does)."""
+	raw = path.read_bytes()
+
+	def frame(at: int):
+		"""-> (length in bytes, rate, channels, samples, bytes of side information), or None"""
+		if at + 4 > len(raw) or raw[at] != 0xFF or raw[at + 1] & 0xE6 != 0xE2: # (sync, layer III)
+			return None
+		version, kbits, hertz, padding = raw[at + 1] >> 3 & 3, raw[at + 2] >> 4, raw[at + 2] >> 2 & 3, raw[at + 2] >> 1 & 1
+		if version == 1 or kbits in (0, 15) or hertz == 3:
+			return None
+		first = version == 3
+		rate, mono = MP3_RATES[version][hertz], raw[at + 3] >> 6 == 3
+		size = (144000 if first else 72000) * MP3_BITRATES[not first][kbits] // rate + padding
+		return size, rate, 1 if mono else 2, 1152 if first else 576, (17 if mono else 32) if first else (9 if mono else 17)
+
+	at = 0
+	if raw[:3] == b"ID3":
+		at = 10 + (raw[6] << 21 | raw[7] << 14 | raw[8] << 7 | raw[9]) + (10 if raw[5] & 0x10 else 0)
+	while at < len(raw): # (a frame is one only if another follows it, or the file ends with it)
+		head = frame(at)
+		if head and (at + head[0] >= len(raw) or frame(at + head[0])):
+			break
+		at += 1
+	else:
+		raise WavError("no MPEG layer III frame")
+	_, rate, channels, samples, side = head
+	frames, trimmed = 0, 0
+	tag = at + 4 + side
+	if raw[tag:tag + 4] in (b"Xing", b"Info"): # (a frame without sound, that describes the rest)
+		flags, = struct.unpack_from(">I", raw, tag + 4)
+		end = tag + 8 + 4 * (flags & 1) + 4 * (flags >> 1 & 1) + 100 * (flags >> 2 & 1) + 4 * (flags >> 3 & 1)
+		if raw[end:end + 1] not in (b"", b"\0"): # (the encoder's name, and what it added)
+			trimmed = (raw[end + 21] << 4 | raw[end + 22] >> 4) + ((raw[end + 22] & 15) << 8 | raw[end + 23])
+		at += head[0]
+	while at < len(raw):
+		head = frame(at)
+		if head is None or at + head[0] > len(raw):
+			break
+		frames += 1
+		at += head[0]
+	return {"channels": channels, "rate": rate, "frames": max(frames * samples - trimmed, 0)}
+
+
 def cmd_audio(args) -> int:
 	import numpy as np  # noqa: F401 - fail early when missing
 
 	t0 = time.time()
 	print("[audio]")
-	files = [f for f in game_files() if f.lower().endswith((".wav", ".ogg"))]
+	files = [f for f in game_files() if f.lower().endswith((".wav", ".ogg", ".mp3"))]
 	copier = DevCopier(args, "audio")
 	out_dir = GEN / "audio"
 	table: dict[str, dict] = {}
@@ -815,7 +866,7 @@ def cmd_audio(args) -> int:
 	total_bytes = 0
 	per_dir: dict[str, list] = {}
 	expected_processed: set[Path] = set()
-	wav_count = ogg_count = 0
+	wav_count = ogg_count = mp3_count = 0
 
 	for rel in files:
 		src = PORT.source(rel)
@@ -869,17 +920,19 @@ def cmd_audio(args) -> int:
 				if wav["code"] == 3 or wav["bits"] not in (8, 16):
 					entry["source_format"] = ("float" if wav["code"] == 3 else "pcm") + str(wav["bits"])
 			else:
-				ogg_count += 1
-				ogg = read_ogg(src)
+				mp3 = rel.lower().endswith(".mp3")
+				mp3_count += mp3
+				ogg_count += not mp3
+				held = read_mp3(src) if mp3 else read_ogg(src)
 				loop = imp_bool(params, "loop")
 				entry = {
 					"file": port_file(use),
-					"length": round(ogg["frames"] / ogg["rate"], 6),
+					"length": round(held["frames"] / held["rate"], 6),
 					"loop": loop,
 					"loop_begin": round(imp_num(params, "loop_offset", 0.0), 6) if loop else 0.0,
 					"loop_end": 0.0,
-					"channels": ogg["channels"],
-					"rate": ogg["rate"],
+					"channels": held["channels"],
+					"rate": held["rate"],
 				}
 				if imp_num(params, "bpm", 0) > 0:
 					entry["bpm"] = imp_num(params, "bpm")
@@ -927,10 +980,10 @@ def cmd_audio(args) -> int:
 	wrote_lua = write_if_changed(GEN / "audio.luau", "".join(lines))
 
 	if getattr(args, "prune", False):
-		n = copier.prune("", (".wav", ".ogg"), skip_dirs=("_fonts",))
+		n = copier.prune("", (".wav", ".ogg", ".mp3"), skip_dirs=("_fonts",))
 		print(f"  pruned {n} stale audio dev copies")
 
-	print(f"  {len(table)} files ({wav_count} wav, {ogg_count} ogg), total {fmt_duration(total_len)} "
+	print(f"  {len(table)} files ({wav_count} wav, {ogg_count} ogg, {mp3_count} mp3), total {fmt_duration(total_len)} "
 		f"({total_len:.3f} s), {total_bytes:,} bytes to ship")
 	print(f"  WAV import flags: edit/trim on {n_trim}, edit/normalize on {n_norm}, both on {n_both}; "
 		f"processed copies written for {n_processed} files -> {PORT.relative(out_dir)}/"
@@ -939,7 +992,7 @@ def cmd_audio(args) -> int:
 		print(f"  trim skipped for {n_trim_skipped_loop} files because the WAV carries a 'smpl' loop")
 	loops = [k for k, e in table.items() if e["loop"]]
 	print(f"  looping: {len(loops)} ({sum(1 for k in loops if k.endswith('.wav'))} wav, "
-		f"{sum(1 for k in loops if k.endswith('.ogg'))} ogg); with a loop start > 0: "
+		f"{sum(1 for k in loops if k.endswith('.ogg'))} ogg, {sum(1 for k in loops if k.endswith('.mp3'))} mp3); with a loop start > 0: "
 		f"{sum(1 for k in loops if table[k]['loop_begin'] > 0)}; with a loop end before the end: "
 		f"{sum(1 for k in loops if table[k]['loop_end'] > 0)}")
 	print(f"  audio.json {'written' if wrote_json else 'unchanged'}, audio.luau {'written' if wrote_lua else 'unchanged'}")

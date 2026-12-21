@@ -44,7 +44,7 @@ SCRIPTED = {
 }
 # Steps that read what those above wrote.
 AFTERWARDS = {
-	Path("tests") / "models": (("assets.py", "images", "--no-copy"), ("assets.py", "meshes", "--no-copy")),
+	Path("tests") / "models": (("assets.py", "images", "--no-copy"), ("assets.py", "meshes", "--no-copy"), ("assets.py", "audio", "--no-copy")),
 }
 
 

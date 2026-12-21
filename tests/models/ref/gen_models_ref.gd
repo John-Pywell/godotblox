@@ -9,6 +9,7 @@ func _initialize() -> void:
 		"tower": scene(load("res://tower.gltf").instantiate()),
 		"holder": scene(load("res://holder.tscn").instantiate()),
 		"yard": scene(load("res://yard.scn").instantiate()),
+		"hush": load("res://hush.mp3").get_length(),
 		"lot": lot(),
 		"crate": mesh(load("res://crate.obj")),
 		"crate_class": load("res://crate.obj").get_class(),
