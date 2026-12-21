@@ -766,17 +766,13 @@ Class.prop(GeometryInstance3D, "lod_bias", 1)
 Class.prop(GeometryInstance3D, "ignore_occlusion_culling", false)
 Class.prop(GeometryInstance3D, "gi_mode", 1)
 Class.prop(GeometryInstance3D, "gi_lightmap_scale", 0)
-Class.prop(GeometryInstance3D, "visibility_range_begin", 0, function(self, v)
-	self.visibility_range_begin = v
-	redraw(self)
-end)
-Class.prop(GeometryInstance3D, "visibility_range_begin_margin", 0)
-Class.prop(GeometryInstance3D, "visibility_range_end", 0, function(self, v)
-	self.visibility_range_end = v
-	redraw(self)
-end)
-Class.prop(GeometryInstance3D, "visibility_range_end_margin", 0)
-Class.prop(GeometryInstance3D, "visibility_range_fade_mode", 0)
+for _, name in { "begin", "begin_margin", "end", "end_margin", "fade_mode" } do
+	name = "visibility_range_" .. name
+	Class.prop(GeometryInstance3D, name, 0, function(self, v)
+		self[name] = v
+		redraw(self)
+	end)
+end
 
 -- Shader values of one instance, by name: `_instance_params[name] = value`.
 function GeometryInstance3D.set_instance_shader_parameter(self, name: string, value)

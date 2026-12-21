@@ -13,6 +13,7 @@ python tools/assets.py audio  --port <port>
 python tools/assets.py fonts  --port <port>
 python tools/assets.py meshes --port <port>
 python tools/assets.py surfaces --port <port>
+python tools/assets.py skies  --port <port>
 ```
 
 `tools/build.py` runs `all`. The tool reads the port's file list (see `ARCHITECTURE.md`, "The
@@ -81,6 +82,17 @@ writes each in several sizes, `_surfaces/<hash>.png`; `surfaces.json` and `surfa
 them. The place gets a SurfaceAppearance for each file. Name what only a script puts on
 something, or what the hook `draw_pictures` draws for one, in `{"surfaces": {"also": ["art/posters/"]}}`; any other picture is loaded when it is
 first seen, in its own size.
+
+## Skies
+
+`tools/assets_skies.py` draws the sky of each Environment in the scene files: a colour, a
+PanoramaSkyMaterial, a ProceduralSkyMaterial or a PhysicalSkyMaterial, with the first
+DirectionalLight3D of the file as its sun. The six faces are `_skies/<hash>.png`; `skies.json` and
+`skies.luau` list them by the settings of the sky, with their average colour. A sky that a script gives
+settings that no file has is not there: a warning names them. For a sky shader, draw six pictures
+in the hook `draw_pictures` (`art/evening_ft.png`, `_bk`, `_lf`, `_rt`, `_up`, `_dn`; `cube` in
+`tools/assets_skies.py` makes them from a function of the direction) and name them in
+`Hooks.surroundings`.
 
 ## Published builds
 

@@ -233,7 +233,7 @@ function Main.frame(dt: number, beforeRender)
 			interleaveDt += dt
 			Main.logicTime = 0
 			Renderer.flushOnly()
-			Stage.frame(tree)
+			Stage.frame(tree, 0)
 			server.frame_post_draw:emit()
 			return
 		end

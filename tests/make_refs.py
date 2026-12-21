@@ -18,6 +18,8 @@ Suites (default: all):
 	tween      tests/tween/ref/tween_ref.json
 	node3d     tests/node3d/ref/node3d_ref.json
 	math       tests/math/ref/math_ref.json: the 3D value types
+	render3d   tests/render3d/ref/swarm_ref.json: where the particles of CPUParticles3D are; and
+	           sprite_ref.json: the rectangles of Sprite3D, from a window
 	bytes      tests/bytes/ref: the PackedByteArray methods, and StreamPeerBuffer
 	regex      tests/regex/ref/regex_ref.json: RegEx
 	random     tests/random/ref/random_ref.json: RandomNumberGenerator and the global random functions
@@ -27,6 +29,7 @@ Suites (default: all):
 	ui         tests/ui/ref/<name>_ref.json, from the cases of tests/ui/project (UI_CASES)
 	gd2luau    tests/gd2luau/ref/cases_ref.json: what `cases()` of the scripts named in LANGUAGE_CASES
 	           answers
+	skies      tests/models/ref/skies_ref.json: the skies of tests/models/project/skies.tscn, drawn in a window
 	models     tests/models/ref/models_ref.json, the binary scene tests/models/project/yard.scn
 	           (ref/make_yard.gd), and the export of the models of tests/models/project that
 	           tools/models.py makes (tests/models/port/generated/models)
@@ -163,6 +166,20 @@ def suite_math(exe: Path) -> None:
 	write(ref / "math_ref.json", record(exe, "math_ref", [ref / "gen_math_ref.gd"], "gen_math_ref.gd"))
 
 
+def suite_render3d(exe: Path) -> None:
+	ref = TESTS / "render3d" / "ref"
+	write(ref / "swarm_ref.json", record(exe, "swarm_ref", [ref / "gen_swarm_ref.gd"], "gen_swarm_ref.gd", flags=["--fixed-fps", "60"]))
+	with tempfile.TemporaryDirectory(prefix="godotblox_ref_", ignore_cleanup_errors=True) as tmp:
+		project, out = Path(tmp) / "project", Path(tmp) / "out.json"
+		project.mkdir()
+		(project / "project.godot").write_text(BARE.format(name="sprites") + QUIET, encoding="utf-8", newline="\n")
+		shutil.copy(ref / "gen_sprite_ref.gd", project)
+		done = godot_api.run_godot(exe, project, ["-s", "gen_sprite_ref.gd", "--", str(out)], window=True)
+		if done.returncode != 0 or not out.is_file():
+			raise SystemExit(f"Godot failed on the sprites: {done.stdout}{done.stderr}")
+		write(ref / "sprite_ref.json", out.read_text(encoding="utf-8").replace("\r\n", "\n") + "\n")
+
+
 def suite_bytes(exe: Path) -> None:
 	ref = TESTS / "bytes" / "ref"
 	for name in ["bytes_ref", "streams_ref"]:
@@ -270,6 +287,21 @@ def suite_models(exe: Path) -> None:
 		"--godot", str(exe), "--force"], check=True)
 
 
+def suite_skies(exe: Path) -> None:
+	folder = TESTS / "models"
+	with tempfile.TemporaryDirectory(prefix="godotblox_ref_", ignore_cleanup_errors=True) as tmp:
+		project, out = Path(tmp) / "project", Path(tmp) / "out.json"
+		project.mkdir()
+		(project / "project.godot").write_text(BARE.format(name="skies") + QUIET, encoding="utf-8", newline="\n")
+		for file in (folder / "project" / "skies.tscn", folder / "project" / "dome.png", folder / "ref" / "gen_skies_ref.gd"):
+			shutil.copy(file, project / file.name)
+		godot_api.run_godot(exe, project, ["--import"])
+		done = godot_api.run_godot(exe, project, ["-s", "gen_skies_ref.gd", "--", str(out)], window=True)
+		if done.returncode != 0 or not out.is_file():
+			raise SystemExit(f"Godot failed on the skies: {done.stdout}{done.stderr}")
+		write(folder / "ref" / "skies_ref.json", out.read_text(encoding="utf-8").replace("\r\n", "\n") + "\n")
+
+
 SUITES = {
 	"input": suite_input,
 	"files": suite_files,
@@ -283,6 +315,7 @@ SUITES = {
 	"tween": suite_tween,
 	"node3d": suite_node3d,
 	"math": suite_math,
+	"render3d": suite_render3d,
 	"bytes": suite_bytes,
 	"regex": suite_regex,
 	"random": suite_random,
@@ -290,6 +323,7 @@ SUITES = {
 	"physics3d": suite_physics3d,
 	"ui": suite_ui,
 	"gd2luau": suite_gd2luau,
+	"skies": suite_skies,
 	"models": suite_models,
 }
 

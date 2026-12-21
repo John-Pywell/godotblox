@@ -1,0 +1,71 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="Texture2D" path="res://dome.png" id="1"]
+
+[sub_resource type="ProceduralSkyMaterial" id="usual"]
+
+[sub_resource type="Sky" id="usual_sky"]
+sky_material = SubResource("usual")
+
+[sub_resource type="Environment" id="usual_env"]
+background_mode = 2
+sky = SubResource("usual_sky")
+
+[sub_resource type="ProceduralSkyMaterial" id="coloured"]
+sky_top_color = Color(0.1, 0.2, 0.9, 1)
+sky_horizon_color = Color(0.9, 0.6, 0.3, 1)
+sky_curve = 0.4
+sky_energy_multiplier = 0.5
+ground_bottom_color = Color(0.3, 0.1, 0, 1)
+ground_curve = 0.2
+energy_multiplier = 1.5
+
+[sub_resource type="Sky" id="coloured_sky"]
+sky_material = SubResource("coloured")
+
+[sub_resource type="Environment" id="coloured_env"]
+background_mode = 2
+sky = SubResource("coloured_sky")
+
+[sub_resource type="PhysicalSkyMaterial" id="physical"]
+
+[sub_resource type="Sky" id="physical_sky"]
+sky_material = SubResource("physical")
+
+[sub_resource type="Environment" id="physical_env"]
+background_mode = 2
+sky = SubResource("physical_sky")
+
+[sub_resource type="PanoramaSkyMaterial" id="picture"]
+panorama = ExtResource("1")
+
+[sub_resource type="Sky" id="picture_sky"]
+sky_material = SubResource("picture")
+
+[sub_resource type="Environment" id="picture_env"]
+background_mode = 2
+sky = SubResource("picture_sky")
+
+[sub_resource type="Environment" id="plain_env"]
+background_mode = 1
+background_color = Color(0.2, 0.4, 0.6, 1)
+
+[node name="Skies" type="Node3D"]
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.321394, 0.383022, 0, 0.766044, 0.642788, -0.5, -0.55667, 0.663414, 0, 5, 0)
+
+[node name="Usual" type="WorldEnvironment" parent="."]
+environment = SubResource("usual_env")
+
+[node name="Coloured" type="WorldEnvironment" parent="."]
+environment = SubResource("coloured_env")
+
+[node name="Physical" type="WorldEnvironment" parent="."]
+environment = SubResource("physical_env")
+
+[node name="Picture" type="WorldEnvironment" parent="."]
+environment = SubResource("picture_env")
+
+[node name="Plain" type="WorldEnvironment" parent="."]
+environment = SubResource("plain_env")

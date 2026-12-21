@@ -1,6 +1,13 @@
 --!nonstrict
--- CPUParticles3D and GPUParticles3D: when they emit, when a burst is over, and their settings.
--- Nothing is drawn: a CPUParticles3D keeps no more of its particles than how long each one lives.
+-- CPUParticles3D, GPUParticles3D and ParticleProcessMaterial: when the nodes emit, when a burst is
+-- over, and their settings. What their particles look like and where they are is worked out by what
+-- draws them (render3d/Particles.luau); a CPUParticles3D keeps no more of its particles than how
+-- long each one lives.
+--
+-- The nodes tell it through `Node3D.world.changed(node, what)`:
+--   "emitter"    a setting got another value (many a frame may come)
+--   "emitting"   `emitting` was written        "restart"   `restart()` was called
+-- and the material through `Materials.world.changed(material, name)`, as other materials do.
 -- Ported from scene/3d/cpu_particles_3d.cpp and scene/3d/gpu_particles_3d.cpp (Godot 4.5).
 
 local Class = require("../core/Class")
@@ -11,8 +18,10 @@ local Variant = require("../core/Variant")
 local Node = require("./Node")
 local ObjectModule = require("./Object")
 local Node3DModule = require("./Node3D")
+local Materials = require("./graphics/Materials")
 
 local GeometryInstance3D = Node3DModule.GeometryInstance3D
+local world = Node3DModule.world
 local emit = ObjectModule.Object._emit
 local setProcess = Node.set_process_internal
 local float32 = Random.float32
@@ -21,7 +30,35 @@ local PREPARED_STEP = 1 / 30 -- of the time that passes at once, unless fixed_fp
 local LONGEST_FRAME = 0.1 -- what fixed_fps makes up for
 local SHORTEST_FRAME = 0.001
 
+local function tell(self, what: string)
+	local hook = world.changed
+	if hook and self._tree then
+		hook(self, what)
+	end
+end
+
+-- The least and the greatest value of a range: the one that is written takes the other along.
+local function keepOrder(self, name: string, value)
+	local range, which = string.match(name, "^(.+)_(m[ia][nx])$")
+	if range == nil or type(value) ~= "number" then
+		return
+	end
+	local other = range .. (if which == "min" then "_max" else "_min")
+	local bound = self[other]
+	if bound and (if which == "min" then value > bound else value < bound) then
+		self["set_" .. other](self, value)
+	end
+end
+
+local function told(self, name: string, before)
+	keepOrder(self, name, self[name])
+	if before ~= self[name] then
+		tell(self, "emitter")
+	end
+end
+
 local function define(C)
+	C._told = told
 	Class.signal(C, "finished")
 	Class.prop(C, "amount", 8, function(self, amount)
 		if amount < 1 then
@@ -29,17 +66,22 @@ local function define(C)
 		end
 		self.amount = amount
 		self._alive = {}
+		tell(self, "emitter")
 	end)
 	Class.prop(C, "lifetime", 1, function(self, seconds)
 		if seconds <= 0 then
 			return Platform.warn("ERROR: Particles lifetime must be greater than 0.")
 		end
 		self.lifetime = seconds
+		tell(self, "emitter")
 	end)
-	Class.prop(C, "explosiveness", 0)
-	Class.prop(C, "randomness", 0)
-	Class.prop(C, "speed_scale", 1)
-	Class.prop(C, "preprocess", 0)
+	for name, default in { explosiveness = 0, randomness = 0, speed_scale = 1, preprocess = 0 } do
+		Class.prop(C, name, default, function(self, value)
+			local before = self[name]
+			self[name] = value
+			told(self, name, before)
+		end)
+	end
 	Class.prop(C, "seed", 0)
 	Class.prop(C, "use_fixed_seed", false)
 	C.is_emitting = function(self): boolean
@@ -52,11 +94,12 @@ end
 ---------------------------------------------------------------------------------------------
 local CPUParticles3D = Class.native("CPUParticles3D", GeometryInstance3D)
 define(CPUParticles3D)
-Class.prop(CPUParticles3D, "one_shot", false)
+Class.prop(CPUParticles3D, "one_shot", false, function(self, on)
+	self.one_shot = on
+	tell(self, "emitter")
+end)
 Class.prop(CPUParticles3D, "lifetime_randomness", 0)
 Class.prop(CPUParticles3D, "fixed_fps", 0)
-Class.prop(CPUParticles3D, "color_initial_ramp", nil)
-Class.prop(CPUParticles3D, "particle_flag_disable_z", false)
 
 function CPUParticles3D.__init(self)
 	self.seed = Variant.randi()
@@ -211,6 +254,7 @@ Class.prop(CPUParticles3D, "emitting", true, function(self, on)
 	if on then
 		begin(self)
 	end
+	tell(self, "emitting")
 end)
 
 function CPUParticles3D.restart(self, keepSeed: boolean?)
@@ -221,6 +265,7 @@ function CPUParticles3D.restart(self, keepSeed: boolean?)
 	end
 	self.emitting = true
 	begin(self)
+	tell(self, "restart")
 end
 
 function CPUParticles3D.request_particles_process(self, seconds: number)
@@ -266,6 +311,7 @@ end
 Class.prop(GPUParticles3D, "one_shot", false, function(self, on)
 	self.one_shot = on
 	tick(self, self._ticking)
+	tell(self, "emitter")
 end)
 
 Class.prop(GPUParticles3D, "emitting", true, function(self, on)
@@ -285,6 +331,7 @@ Class.prop(GPUParticles3D, "emitting", true, function(self, on)
 	end
 	self.emitting = on
 	tick(self, on or self.one_shot)
+	tell(self, "emitting")
 end)
 
 function GPUParticles3D.restart(self, keepSeed: boolean?)
@@ -298,6 +345,7 @@ function GPUParticles3D.restart(self, keepSeed: boolean?)
 	self._emissionTime = self.lifetime * (1 - self.explosiveness)
 	self._activeTime = self.lifetime * (2 - self.explosiveness)
 	tick(self, true)
+	tell(self, "restart")
 end
 
 function GPUParticles3D.request_particles_process(_self, _seconds: number) end
@@ -328,4 +376,17 @@ function GPUParticles3D._internal_process(self, delta: number)
 	end
 end
 
-return { CPUParticles3D = CPUParticles3D, GPUParticles3D = GPUParticles3D }
+---------------------------------------------------------------------------------------------
+-- ParticleProcessMaterial
+---------------------------------------------------------------------------------------------
+local ParticleProcessMaterial = Class.native("ParticleProcessMaterial", Materials.Material)
+
+function ParticleProcessMaterial._told(self, name: string, before)
+	keepOrder(self, name, self[name])
+	local hook = Materials.world.changed
+	if hook and before ~= self[name] then
+		hook(self, name)
+	end
+end
+
+return { CPUParticles3D = CPUParticles3D, GPUParticles3D = GPUParticles3D, ParticleProcessMaterial = ParticleProcessMaterial }

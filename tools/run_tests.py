@@ -47,7 +47,7 @@ SCRIPTED = {
 AFTERWARDS = ({
 	Path("tests") / "models": (("assets.py", "images", "--no-copy"), ("assets.py", "meshes", "--no-copy"), ("assets.py", "audio", "--no-copy")),
 }, {
-	Path("tests") / "models": (("assets.py", "surfaces", "--no-copy"),),
+	Path("tests") / "models": (("assets.py", "surfaces", "--no-copy"), ("assets.py", "skies", "--no-copy")),
 })
 
 

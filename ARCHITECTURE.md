@@ -380,6 +380,31 @@ is one that keeps what it is told, for tests and for counting what a level needs
   tint, a glow, how alpha is used (`render3d/Looks.luau`). A shader is a program that nothing can be
   read off, so the game says what it looks like (`Hooks.looks`). A look also has the size that a
   texel should have on the surface: the build makes coarser copies of the pictures for that.
+* **Particles** (`render3d/Particles.luau`). A CPUParticles3D or GPUParticles3D whose particles are
+  pictures that face the camera, or little plain balls, is drawn by emitters of the platform: what the node
+  and its material say is put under one set of names (`Recipe.luau`) and turned into the few terms
+  an emitter has (`Spray.luau`: the comment at the top of `Stage.luau` lists them). A steady one is told its
+  rate once; a burst is told how many to let out, when Godot would. Other meshes, and few particles
+  with forces that no emitter has, are worked out one by one (`Swarm.luau`, the steps of
+  Godot's CPUParticles3D, compared with it in `tests/render3d/swarm_test.luau`) and shown as a part each,
+  `Particles.most` at once. A node without particles costs nothing.
+* **Decals** (`render3d/Decals.luau`) are one flat picture each, laid on what a ray along the axis of the
+  decal meets among the collision shapes, or in the middle of the decal's box if it meets nothing.
+* **Pictures of viewports** (`render3d/Panels.luau`). A material whose `albedo_texture` or
+  `emission_texture` is the texture of a SubViewport is shown by a panel, a flat rectangle where the
+  picture lies on the surface (a SurfaceGui in Roblox). The 2D renderer draws the viewport off the
+  screen, by its `render_target_update_mode`: a viewport that is updated once costs nothing until
+  the next time, one that is always updated is drawn by scripts every frame, so give it few pixels.
+* **Skies.** Roblox shows a cube of six pictures. The build draws them for the environments of the scene
+  files, as Godot's sky materials do (`tools/assets_skies.py`), and an environment finds its own by its
+  settings (`render3d/Skies.luau`, `src/roblox/Sky.luau`). Their average colour is the light that
+  comes from the sky. A game draws the pictures of a sky shader itself (`Hooks.surroundings`).
+* **Sprites.** A Sprite3D or AnimatedSprite3D is a rectangle with a material (`scene/Sprite3D.luau`). What
+  scripts draw takes the platform a moment to make, so a node shows its old parts until the new ones
+  are ready, and each picture of an animation is made once.
+* **Ranges.** `visibility_range_*` hides and fades nodes by their distance to the camera as Godot does
+  (`render3d/Ranges.luau`); `visibility_parent` has no effect. A world in which nothing happens costs
+  next to nothing: `tests/render3d/ranges_test.luau` measures 4000 still nodes.
 * **Views.** The world of the root viewport is behind the interface. A SubViewport with a world of
   its own is a ViewportFrame, shown where the interface draws its texture. The picture of a
   viewport whose camera looks into the main world is the main world: nothing is drawn for it.
@@ -536,8 +561,7 @@ To be verified in Studio, since tests only have stand-ins for Roblox's instances
 ## Known limits
 
 * The 3D world on Roblox has only been checked against Lune's instances, not in Studio. Not drawn:
-  the size of scaled bones, particles, decals, skies, reflections, and the
-  picture of a SubViewport on a model. 3D navigation is a stub. What the 3D classes tell a back end
+  the size of scaled bones, and reflections. 3D navigation is a stub. What the 3D classes tell a back end
   is listed at the top of `scene/Node3D.luau`, `scene/MeshInstance3D.luau`,
   `scene/Skeleton3D.luau`, `scene/graphics/Materials.luau` and `scene/Label3D.luau`.
 * Rigid bodies on Roblox's engine have been tested against stand-ins for its instances, not in
@@ -584,8 +608,21 @@ To be verified in Studio, since tests only have stand-ins for Roblox's instances
 * A class of Godot's that the runtime does not implement still exists, with its constants,
   property defaults and signals (`scene/Natives.luau`): its properties can be set and read, and
   a method of it that nothing implements warns once and returns the default of its return type.
-* `CPUParticles3D` and `GPUParticles3D` keep their properties and their time (`emitting`,
-  `finished`), but have no particles to draw or to ask for.
+* A Decal does not bend round edges, reaches past the end of what it lies on, stays where it is when what it
+  lies on moves, and has no normal or ORM picture, `cull_mask` or fading with distance.
+* The picture of a SubViewport shows on flat rectangles (a quad, a plane, one side of a box) in the main
+  world, not on round shapes, instances of a MultiMesh, skinned meshes or in a ViewportFrame: they
+  have the plain colour of the material. It has at most 1024 pixels along a side, cannot be added to
+  what is behind it, and shows no 3D world.
+* A sky is a still picture: settings that only a script gives it have none (a warning names them), and the sun in
+  it stays where its scene file puts it. Tonemapping, fog and `sky_custom_fov` leave it as it is.
+* `fixed_size`, `no_depth_test` and `render_priority` of materials, sprites and labels have no effect.
+* 3D particles have no trails, sub-emitters, attractors, collisions, turbulence, inherited velocity
+  or `emit_particle`, and a GPUParticles3D has none of the velocities that a CPUParticles3D lacks. In
+  a ParticleEmitter, `preprocess` does nothing, curves of the speed and of the turning count with one
+  value, every particle has the same hue, damping slows by a share of the speed (over a life it comes
+  as far), points and wide rings are eight places, the picture must be a file, and no particle lives
+  longer than 20 seconds. ViewportFrames show no emitters: there each particle is a part.
 * `FastNoiseLite` ignores domain warp, and there is no `get_seamless_image_3d` or
   `NoiseTexture3D`.
 * `RegEx` knows what most patterns need of PCRE2; the header of `core/Regex.luau` lists what it

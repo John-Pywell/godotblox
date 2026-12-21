@@ -12,6 +12,7 @@ map, a JSON file that the game's owner keeps:
       "sfx/low.wav": {"id": 1234567893, "start": 0, "end": 2, "rate": 0.5},   ... played at a rate
       "_meshes/0a1b2c.mesh": 1234567894,           the mesh of a model's surface (Mesh, not Model)
       "_surfaces/0a1b2c.png": 1234567895,          a picture on models, in one of its sizes
+      "_skies/0a1b2c.png": 1234567896,             a side of a sky
       "art/blank.png": {"transparent": true} }     an image with no visible pixel: nothing to upload
 
     python tools/cloud_assets.py [--port DIR]               write build/asset-map.template.json
@@ -64,6 +65,9 @@ def required_paths(port: project.Port) -> list[str]:
         paths.update(f"_meshes/{name}.mesh" for files in held.values() for f in files for name in (f[0], *f[8:]))
     if surfaces.is_file():
         paths.update(name for entry in json.loads(surfaces.read_text(encoding="utf-8")).values() for name in entry["files"])
+    skies = port.assets / "skies.json"
+    if skies.is_file():
+        paths.update(name for entry in json.loads(skies.read_text(encoding="utf-8")).values() for face, name in entry.items() if face != "light")
     return sorted(paths)
 
 

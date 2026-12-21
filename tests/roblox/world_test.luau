@@ -25,10 +25,16 @@ local warnings = {}
 Platform.warn = function(message)
 	table.insert(warnings, message)
 end
+Platform.contentUri = function(path: string)
+	return "rbxasset://game/" .. path
+end
 local loadAsset = Platform.loadAsset
 Platform.loadAsset = function(name: string)
 	if name == "meshes" then
 		return { studsPerMetre = 4, meshes = { ["crate.mesh0#0"] = { { "crate", 0.5, 1, 0, 1, 2, 3, 0.25 } } } }
+	elseif name == "skies" then
+		return { ["color 1.000 0.300,0.300,0.300"] = { bk = "_skies/b.png", dn = "_skies/d.png", ft = "_skies/f.png", lf = "_skies/l.png",
+			rt = "_skies/r.png", up = "_skies/u.png", light = { 0.3, 0.3, 0.3 } } }
 	elseif name == "surfaces" then
 		return { ["res://bricks.png"] = { 512, 512, 0, { "bricks.png", "_surfaces/half.png", "_surfaces/quarter.png" } } }
 	end
@@ -172,7 +178,8 @@ local function asVector3(v)
 	return if type(v) == "vector" then Vector3.new(v.x, v.y, v.z) else v
 end
 local newInstance = Instance.new
-local environment = {
+local environment
+environment = {
 	game = { GetService = function(_, name: string)
 		return services[name]
 	end },
@@ -192,7 +199,13 @@ local environment = {
 		return { uri = uri }
 	end },
 	task = task,
+	NumberRange = roblox.NumberRange, NumberSequence = roblox.NumberSequence, NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
+	ColorSequence = roblox.ColorSequence, ColorSequenceKeypoint = roblox.ColorSequenceKeypoint,
 	require = function(path: string)
+		if string.sub(path, 1, 2) == "./" then
+			local name = string.sub(path, 3)
+			return luau.load(fs.readFile(`src/roblox/{name}.luau`), { debugName = name, environment = environment })()
+		end
 		return (require)("../../src/" .. string.gsub(path, "^%.%./", ""))
 	end,
 }
@@ -210,6 +223,10 @@ local interface = { seeThrough = nil, placed = {} }
 Platform.render = {
 	setSeeThrough = function(on: boolean)
 		interface.seeThrough = on
+	end,
+	content = function(image)
+		image.content = image.content or roblox.Content.fromUri("rbxasset://drawn")
+		return image.content
 	end,
 	place = function(slot, x, y, w, h)
 		interface.placed[slot.label] = { x, y, w, h }
@@ -377,6 +394,117 @@ do
 	T.eq(#source.template:GetChildren(), 2, "it has the same bones")
 end
 
+T.section("particles")
+do
+	local calls = { Emit = 0, Clear = 0 }
+	for name in { Emit = true, Clear = true } do
+		roblox.implementMethod("ParticleEmitter", name, function(_emitter, count: number?)
+			calls[name] += count or 1
+		end)
+	end
+	local function emitters()
+		local out = {}
+		for _, item in world:GetDescendants() do
+			if item:IsA("ParticleEmitter") then
+				table.insert(out, item)
+			end
+		end
+		return out
+	end
+	local material = make("StandardMaterial3D", { billboard_mode = 3, blend_mode = 1, particles_anim_h_frames = 2, particles_anim_v_frames = 2 })
+	local node = add("CPUParticles3D", { mesh = make("QuadMesh", { size = V(1, 4, 0), material = material }), amount = 20, lifetime = 2,
+		initial_velocity_max = 3, damping_min = 1, damping_max = 1, anim_speed_max = 2, position = V(0, 1, 0), emission_shape = 3, emission_box_extents = V(1, 1, 1) })
+	frame()
+	local emitter = emitters()[1]
+	T.ok(emitter.Enabled and emitter.Rate == 10)
+	T.ok(near(emitter.Parent.CFrame.Position, V(0, 4, 0)) and near(emitter.Parent.Size, V(8, 8, 8)) and emitter.Parent.Transparency == 1)
+	T.eq(emitter.Speed.Max, 12)
+	T.ok(near(emitter.Acceleration, V(0, -9.8 * 4, 0)))
+	T.eq(emitter.Size.Keypoints[1].Value, 8, "the side of a square as big as the picture")
+	T.eq(emitter.Squash.Keypoints[1].Value, 1, "twice as high, half as wide")
+	T.eq(emitter.LightEmission, 1)
+	T.ok(emitter.Drag > 0)
+	T.ok(emitter.FlipbookLayout == Enum.ParticleFlipbookLayout.Custom and emitter.FlipbookSizeX == 2)
+	node:set_visible(false)
+	frame()
+	T.eq(#emitters(), 0)
+	node:set_visible(true)
+	node:set_one_shot(true)
+	node:set_explosiveness(1)
+	node:restart()
+	frame()
+	T.eq(emitters()[1].Enabled, false)
+	T.eq(calls.Emit, 20)
+	T.ok(calls.Clear > 0)
+	node:free()
+
+	-- a part for each
+	local plain = make("StandardMaterial3D", { transparency = 1, vertex_color_use_as_albedo = true, vertex_color_is_srgb = true })
+	local bricks = make("ImageTexture")
+	bricks.resource_path = "res://bricks.png"
+	local pictured = make("StandardMaterial3D", { albedo_texture = bricks, vertex_color_use_as_albedo = true, vertex_color_is_srgb = true })
+	for _, look in { plain, pictured } do
+		node = add("CPUParticles3D", { mesh = make("BoxMesh", { material = look }), amount = 3, explosiveness = 1, color = Color.new(1, 0, 0, 0.5) })
+		frame()
+		frame()
+		T.eq(#parts(), 3)
+		local skin = parts()[1]:FindFirstChildOfClass("SurfaceAppearance")
+		T.eq((skin or parts()[1]).Color, roblox.Color3.new(1, 0, 0))
+		T.eq(parts()[1].Transparency, if skin then 0 else 0.5)
+		node:free()
+	end
+	clean()
+	T.eq(#world:FindFirstChild("World"):GetChildren(), 0, "nothing is left")
+end
+
+T.section("a picture that scripts draw, on a surface")
+do
+	local part = driver.panel({ folder = world })
+	local look = { color = V(1, 0.5, 0), unshaded = true, doubleSided = false, nearest = true, mode = "solid" }
+	driver.panelLook(part, look, 1, { 0, 0, 1, 0.5 }, false)
+	local image = {}
+	driver.picture(part, image, 200, 100)
+	local gui = part:FindFirstChildOfClass("SurfaceGui")
+	local label = gui:FindFirstChildOfClass("ImageLabel")
+	T.eq(gui.Face, Enum.NormalId.Back)
+	T.eq(gui.LightInfluence, 0)
+	T.eq(gui.CanvasSize, roblox.Vector2.new(200, 50))
+	T.eq(label.ImageRectSize, roblox.Vector2.new(200, 50))
+	T.eq(label.ImageColor3, roblox.Color3.new(1, 0.5, 0))
+	T.eq(label.ResampleMode, Enum.ResamplerMode.Pixelated)
+	T.eq(label.BackgroundTransparency, 0)
+	look = { color = V(1, 1, 1), glow = V(0, 1, 0), glowEnergy = 3, doubleSided = true, nearest = false, mode = "blend" }
+	driver.panelLook(part, look, 0.5, { 0, 0, 1, 1 }, true)
+	T.eq(#part:GetChildren(), 2, "seen from behind too")
+	local behind = part:GetChildren()[2]
+	T.eq(behind.Face, Enum.NormalId.Front)
+	T.eq(behind:FindFirstChildOfClass("ImageLabel").ImageRectSize, roblox.Vector2.new(-200, 100), "mirrored")
+	T.eq(behind:FindFirstChildOfClass("ImageLabel").ImageRectOffset, roblox.Vector2.new(200, 0))
+	T.eq(gui.Brightness, 3)
+	T.eq(label.ImageTransparency, 0.5)
+	driver.free(part)
+end
+
+T.section("a decal")
+do
+	local bricks = make("ImageTexture")
+	bricks.resource_path = "res://bricks.png"
+	local decal = add("Decal", { texture_albedo = bricks, modulate = Color.new(1, 0, 0, 0.5), size = V(2, 1, 2) })
+	frame()
+	frame()
+	local part = parts()[1]
+	local skin = part:FindFirstChildOfClass("SurfaceAppearance")
+	T.ok(near(part.Size, V(8, 0.001, 8)))
+	T.eq(part.Transparency, 0.5)
+	T.eq(skin.Color, roblox.Color3.new(1, 0, 0))
+	T.eq(skin.AlphaMode, Enum.AlphaMode.Transparency)
+	decal:set_modulate(Color.new(1, 1, 1, 0.25))
+	frame()
+	T.eq(part:FindFirstChildOfClass("SurfaceAppearance"), skin, "the same, with another colour")
+	T.eq(part.Transparency, 0.75)
+	clean()
+end
+
 T.section("lights and camera")
 do
 	add("OmniLight3D", { omni_range = 100, light_energy = 3 })
@@ -407,6 +535,34 @@ do
 		end
 	end
 	T.eq(found, 0)
+end
+
+T.section("the sky")
+do
+	local Hooks = require("../../src/engine/core/Hooks")
+	local lighting = services.Lighting
+	local other = Instance.new("Sky")
+	other.Parent = lighting
+	local environment3d = make("Environment")
+	add("WorldEnvironment", { environment = environment3d })
+	Hooks.surroundings = function()
+		return { sky = "art/evening", ambient = V(0, 0, 1) }
+	end
+	environment3d:set_sky_rotation(V(0, math.pi / 2, 0))
+	frame()
+	local sky = lighting:FindFirstChildOfClass("Sky")
+	T.ok(sky ~= other and not sky.CelestialBodiesShown)
+	T.eq(sky.SkyboxFt, Platform.contentUri("art/evening_ft.png"), "the pictures that the game names")
+	T.eq(lighting.Ambient, roblox.Color3.new(0, 0, 1))
+	T.ok(math.abs(sky.SkyboxOrientation.Y - 90) < 1e-3)
+	Hooks.surroundings = nil
+	frame()
+	T.eq(sky.SkyboxLf, Platform.contentUri("_skies/l.png"), "those of the build")
+	T.ok(math.abs(lighting.Ambient.R - 0.3) < 1e-6)
+	environment3d:set_background_mode(2)
+	frame()
+	T.eq(lighting:FindFirstChildOfClass("Sky"), nil, "a sky that nobody drew")
+	clean()
 end
 
 T.section("the interface over the world, and views in it")
