@@ -23,6 +23,7 @@
 --     own                true if it comes from the font's own file and not from a fallback
 --     source             equal for glyphs of one file, between which kerning applies
 
+local Class = require("../../core/Class")
 local Platform = require("../../core/Platform")
 local Hooks = require("../../core/Hooks")
 local Renderer = require("../../render/Renderer")
@@ -74,7 +75,11 @@ local function page(data, id: number, hard: boolean)
 	local tex = pages[key]
 	if tex == nil then
 		local source = Renderer.fileSource("assets://fonts/" .. name)
-		tex = if source then { _rsrc = source, _nearest = hard } else false
+		tex = false
+		if source then
+			tex = Class.instantiate(Class.byName.Texture2D)
+			tex._rsrc, tex._nearest, tex._w, tex._h = source, hard, source.w, source.h
+		end
 		pages[key] = tex
 	end
 	return tex

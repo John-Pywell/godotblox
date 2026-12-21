@@ -694,6 +694,16 @@ function M.has(node, kind: string, name: string, type: string): boolean
 	return search(node, kind, name, typesOf(node, type)) ~= nil
 end
 
+-- The font of what has no theme of its own: the project's for a class, or the default font.
+function M.fontOf(class: string)
+	for _, theme in globals(M.db) do
+		if theme:has_font("font", class) then
+			return theme:get_font("font", class)
+		end
+	end
+	return ThemeDB.get_default_theme(M.db):get_font("font", "")
+end
+
 function M.defaultOf(node, field: string)
 	local owner = ownerOf(node)
 	while owner do

@@ -146,26 +146,13 @@ end
 
 function TextServer.font_get_glyph_texture_size(_self, rid, size, index: number)
 	local texture = pictureOf(rid, size, index)
-	return if texture then vcreate(texture._rsrc.w, texture._rsrc.h, 0) else ZERO
+	return if texture then texture:get_size() else ZERO
 end
 
 -- The texture's RID, for RenderingServer.canvas_item_add_texture_rect_region.
-local textures = Draw.textures
-local ridOf = {}
-local nextTexture = 2 ^ 41
 function TextServer.font_get_glyph_texture_rid(_self, rid, size, index: number): number
 	local texture = pictureOf(rid, size, index)
-	if not texture then
-		return 0
-	end
-	local id = ridOf[texture]
-	if not id then
-		nextTexture += 1
-		id = nextTexture
-		ridOf[texture] = id
-		textures[id] = texture
-	end
-	return id
+	return if texture then texture:get_rid() else 0
 end
 
 function TextServer.font_get_texture_count(_self, rid, size): number
@@ -178,7 +165,7 @@ function TextServer.font_render_range(_self, _rid, _size, _from: number, _to: nu
 
 -- Draws a region of a texture, of glyphs or a Texture2D's, on the item that is being drawn.
 function Singletons.RenderingServer.canvas_item_add_texture_rect_region(canvas, rect, texture, region, color, transpose: boolean?, _clip)
-	local tex = textures[texture]
+	local tex = Draw.textures[texture]
 	if tex and Draw.target(canvas) then
 		local at, size, from, part = rect.position, rect.size, region.position, region.size
 		Draw.textureRegion(tex, at.x, at.y, size.x, size.y, from.x, from.y, part.x, part.y, color or white, transpose or false)
