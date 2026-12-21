@@ -66,6 +66,13 @@ tree:_set_root(root)`; then `root:add_child(x)` and `tree:_iterate(1/60)` per fr
 of the toolkit need no game: one that needs project settings or fonts supplies them itself
 (`tests/input/common.luau`, the synthetic font in `tests/core/port_fixes_test.luau`).
 
+A whole game as several machines, without Roblox: a test of the port's own starts one process for
+the server and one for each player. Each makes its session in the `prepare` option of
+`Runner.run` (`LiveSession.server(port, {max_players = n})`, `LiveSession.client(port, {user = 11,
+name = "Ann"})`), calls `session.pump()` in its `frame` option, where it also does what its player
+does, and sets `live = true` so that the frames leave time for the sockets. The headers of
+`src/headless/LiveSession.luau` and `Runner.luau` have the details.
+
 ## Hooks (`core/Hooks.luau`)
 
 The one place where a game adjusts the runtime. Every field is optional and documented in the

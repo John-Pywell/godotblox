@@ -51,6 +51,20 @@ local function instantiateAutoload(name: string, path: string)
 	return node
 end
 
+-- The classes and singletons of the engine, ready for use. Main.boot does it; a platform that makes
+-- objects before that (Session.luau of src/roblox) calls it first, once Platform.loadModule works.
+local prepared = false
+function Main.prepare()
+	if prepared then
+		return
+	end
+	prepared = true
+	Classes.load()
+	Natives.install()
+	Singletons.install()
+	Natives.singletons(GD.G)
+end
+
 -- opts: { mainScene = "res://...tscn" (default: project setting), autoloads = false to skip,
 --         skipAutoloads = { name = true },
 --         windowSize = the size of the player's window, as a vector (see Main.resize),
@@ -67,10 +81,7 @@ function Main.boot(opts)
 	else
 		Variant.randomize()
 	end
-	Classes.load()
-	Natives.install()
-	Singletons.install()
-	Natives.singletons(GD.G)
+	Main.prepare()
 	local index = Platform.loadModule("res://_index")
 	if type(index) == "table" then
 		GD.setIndex(index)

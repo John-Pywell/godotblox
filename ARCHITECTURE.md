@@ -301,6 +301,9 @@ Godot would use ENet or Steam. That peer works over any link the platform gives 
   peer 1, and every player's client links to it; clients reach each other through it.
 * Headless (`src/headless/Loopback.luau`) it is a network in memory, one server and any number
   of clients in one process: how the tests run a session.
+* Headless with a whole game (`src/headless/LiveSession.luau`) the server and each client are a
+  process of their own. Session.luau, Net.luau and Api.luau of `src/roblox` run as they do on
+  Roblox, against stand-ins for its services and remotes that talk over a local WebSocket.
 
 So on Roblox no player hosts. The same generated game boots on the server and on every client
 (`Session.server`, `Session.client` in `src/roblox/Session.luau`, before `Main.boot`), and the

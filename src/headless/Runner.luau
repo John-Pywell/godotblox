@@ -18,10 +18,13 @@
 -- A game with Luau of its own (hooks, singleton adjustments) starts from its port directory's
 -- src/Main.headless.luau instead, which loads that code and then calls Runner.main.
 local process = require("@lune/process")
+local task = require("@lune/task")
 local Headless = require("./Platform")
 local Signal = require("../engine/core/Signal")
 
 local Runner = {}
+
+local STEP = 1 / 60
 
 -- How many different script errors a run prints in full (the summary line counts them all).
 local MAX_ERRORS_SHOWN = 60
@@ -79,7 +82,12 @@ function Runner.parse(args)
 end
 
 -- Boots the port and runs o.frames frames. `boot` is merged into the options of Main.boot
--- (beforeTree, skipAutoloads, ...). Returns the tree and the number of script errors.
+-- (beforeTree, skipAutoloads, ...), and may have
+--   prepare()           called when the platform is set up, before the game boots
+--   frame(tree, n)      called before each frame; returns true to end the run
+--   live = true         frames take the time they stand for, and leave room for other threads
+--                       (a session over sockets: LiveSession.luau)
+-- Returns the tree and the number of script errors.
 function Runner.run(o, boot)
 	Headless.install(o.port or process.cwd)
 	Headless.setQuiet(o.quiet == true)
@@ -129,8 +137,12 @@ function Runner.run(o, boot)
 	if o.noAutoloads then
 		options.autoloads = false
 	end
-	for k, v in boot or {} do
+	boot = boot or {}
+	for k, v in boot do
 		options[k] = v
+	end
+	if boot.prepare then
+		boot.prepare()
 	end
 
 	local Main = require("../engine/Main")
@@ -141,7 +153,13 @@ function Runner.run(o, boot)
 	local Renderer = require("../engine/render/Renderer")
 	local ran = 0
 	for f = 1, o.frames do
-		Main.frame(1 / 60)
+		if boot.frame and boot.frame(tree, f) then
+			break
+		end
+		if boot.live then
+			task.wait(math.max(t1 + (f - 1) * STEP - os.clock(), 0))
+		end
+		Main.frame(STEP)
 		ran = f
 		if tree:has_quit() then
 			break

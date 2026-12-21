@@ -2,11 +2,12 @@
 -- GDScript coroutine semantics.
 --
 -- A GDScript function containing `await` is compiled to
---     function C.name(self, ...) return Co.run(function() ... end) end
+--     function C.name(self, ...) return Co.run(function() ... end, self) end
 -- Co.run starts the body in a fresh coroutine and runs it up to its first suspension:
 --   * if the body finished synchronously, its return value is returned directly
 --   * otherwise a FunctionState is returned; `await state` resumes when the body completes
 --     (state.completed is a Signal emitted with the return value)
+--   * once `self` is freed, a suspended body never goes on, and nor does what waits for it
 -- `await x` is compiled to Co.await(x).
 
 local Signal = require("./Signal")
@@ -18,6 +19,14 @@ local FunctionState = {}
 FunctionState.__index = FunctionState
 FunctionState.__type = "GDScriptFunctionState"
 Co.FunctionState = FunctionState
+
+-- coroutine -> the object whose method it runs, for those that have one
+local owners = setmetatable({}, { __mode = "k" })
+
+local function gone(co): boolean
+	local owner = owners[co]
+	return owner ~= nil and owner._freed == true
+end
 
 local function report(co, err)
 	Signal.reportError(err, debug.traceback(co))
@@ -34,6 +43,9 @@ local function finish(state, ...)
 	if waiters then
 		state.waiters = nil
 		for _, co in waiters do
+			if gone(co) then
+				continue
+			end
 			local ok, err = coroutine.resume(co, ...)
 			if not ok then
 				report(co, err)
@@ -55,7 +67,7 @@ function FunctionState.is_valid(self): boolean
 	return not self.done
 end
 
-function Co.run(body)
+function Co.run(body, owner)
 	local state
 	local co
 	co = coroutine.create(function()
@@ -75,6 +87,9 @@ function Co.run(body)
 		end
 		return result
 	end)
+	if type(owner) == "table" then
+		owners[co] = owner
+	end
 	local ok, result = coroutine.resume(co)
 	if not ok then
 		report(co, result)
@@ -103,7 +118,7 @@ function Co.await(x)
 		local co = coroutine.running()
 		local resumed = false
 		Signal.once(x, function(...)
-			if resumed then
+			if resumed or gone(co) then
 				return
 			end
 			resumed = true

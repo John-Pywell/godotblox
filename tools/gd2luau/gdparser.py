@@ -565,6 +565,7 @@ class Accessor(Node):
     func: Optional[str] = None      # `set = func` / `get = func`
     param: Optional[Param] = None   # the value parameter of an inline setter
     body: Optional[List[Any]] = None
+    decl: Any = None                # the function an inline accessor is written as
 
 
 @dataclass

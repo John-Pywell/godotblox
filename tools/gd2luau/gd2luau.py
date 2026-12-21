@@ -60,6 +60,8 @@ P_OR, P_AND, P_CMP, P_CONCAT, P_ADD, P_MUL, P_UNARY, P_POW, P_ATOM, P_PREFIX = 1
 
 NUM = ("int", "float", "num")
 UNSET = "<unset>"
+FREE_PASSES = 3      # passes over the scripts in which the type of a declaration may still narrow
+REPORT_PLACES = 12   # places the report names for each entry
 
 VALUE_COMPONENTS = {
     "Vector2": {"x": "float", "y": "float"},
@@ -302,6 +304,9 @@ class Local:
         self.assigned = None  # the packed array type the assignment above gave it
 
 
+SIGNAL_METHODS = {"connect", "disconnect", "is_connected", "emit", "get_connections", "has_connections"}
+
+
 class Program:
     def __init__(self, root, api: Api):
         self.root = root
@@ -311,7 +316,8 @@ class Program:
         self.autoloads: Dict[str, Optional[str]] = {}       # name -> script res path (or None)
         self.autoload_order: List[tuple] = []
         self.soft: Dict[int, Any] = {}
-        self.acc: Dict[int, Any] = {}
+        self.acc: Dict[int, Any] = {}     # what the script being written says about declarations
+        self.reads: set = set()           # the declarations whose soft type it asked for
         self.vars_by_name: Dict[str, List[Member]] = {}
         self.funcs_by_name: Dict[str, List[Member]] = {}
         self.script_signals: set = set()
@@ -327,7 +333,6 @@ class Program:
         self.report: Dict[str, Any] = {}
         self.overrides: Dict[str, str] = {}
         self.decisions: Dict[str, str] = {}
-        self.final = False
         self.constant_maps = False  # a script asks for a script's constants by name
 
     # -------------------------------------------------------------------------- loading
@@ -406,6 +411,27 @@ class Program:
         # method names needing dynamic dispatch (receivers that may be strings / vectors / callables)
         for b in ("String", "StringName", "Vector2", "Vector2i", "Vector3", "Vector3i", "Callable", "NodePath"):
             self.m_names.update(api.builtins[b].methods.keys())
+
+    def used_as_signal(self) -> set:
+        out = set()
+
+        def look(node):
+            if isinstance(node, (list, tuple)):
+                for item in node:
+                    look(item)
+            elif isinstance(node, dict):
+                look(list(node.values()))
+            elif isinstance(node, P.Node):
+                if isinstance(node, P.Call) and isinstance(node.func, P.Attr) and node.func.name in SIGNAL_METHODS \
+                        and isinstance(node.func.obj, P.Attr):
+                    out.add(node.func.obj.name)
+                elif isinstance(node, P.Await) and isinstance(node.expr, P.Attr):
+                    out.add(node.expr.name)
+                look(list(vars(node).values()))
+
+        for sc in self.by_path.values():
+            look(sc.ast)
+        return out
 
     def inferred_value_type(self, d):
         """The type `var x := Ctor(...)` fixes, when Ctor is a value type's constructor."""
@@ -529,6 +555,12 @@ class Program:
                 self.native_signal_names.add(sn)
             for mn in c.methods:
                 self.native_method_names.add(mn)
+        # signals of objects that neither the scripts nor the Godot classes in use declare (a
+        # platform's singleton): what is connected to, emitted or awaited by a name of its own
+        for name in self.used_as_signal():
+            if not (name in self.vars_by_name or name in self.funcs_by_name or name in self.native_prop_names
+                    or name in self.native_method_names):
+                self.native_signal_names.add(name)
         for pn, ts in by_name.items():
             if len(ts) == 1 and pn not in self.vars_by_name:
                 self.prop_type_by_name[pn] = next(iter(ts))
@@ -615,6 +647,7 @@ class Program:
                 self.note(m.decl, t)
 
     def soft_type(self, decl):
+        self.reads.add(id(decl))
         t = self.soft.get(id(decl), UNSET)
         if t == UNSET or t == "nil":
             return None
@@ -635,11 +668,9 @@ class Program:
         return self.soft_type(m.decl)
 
     def rep(self, category, key, where=None):
-        if not self.final:
-            return
         d = self.report.setdefault(category, {})
         lst = d.setdefault(key, [])
-        if where and len(lst) < 12:
+        if where and len(lst) < REPORT_PLACES:
             lst.append(where)
 
 
@@ -914,9 +945,10 @@ class Emitter:
                 params = []
                 if kind == "set":
                     params = [acc.param or P.Param(line=acc.line, name="value")]
-                f = P.FuncDecl(line=acc.line, name=f"@{d.name}_{kind}ter", params=params, body=acc.body,
-                               rettype=d.type if kind == "get" else None)
-                self.emit_func(f, target=target, raw={d.name})
+                if acc.decl is None:  # one for all passes: types are kept by declaration
+                    acc.decl = P.FuncDecl(line=acc.line, name=f"@{d.name}_{kind}ter", params=params, body=acc.body,
+                                          rettype=d.type if kind == "get" else None)
+                self.emit_func(acc.decl, target=target, raw={d.name})
 
     def emit_rpcs(self, ast):
         """`GD.rpcs(C, {name = {mode, sync, transfer, channel}})` for the class's @rpc methods."""
@@ -1136,7 +1168,7 @@ class Emitter:
         self.block(f.body, new_scope=False)
         if f.is_coroutine:
             self.ind -= 1
-            self.line("end)")
+            self.line("end, self)" if not getattr(self.func_stack[0], "static", True) else "end)")
         self.func_stack.pop()
         self.ind -= 1
         self.line("end")
@@ -2158,7 +2190,7 @@ class Emitter:
         self.block(n.body, new_scope=False)
         if is_co:
             self.ind -= 1
-            self.line("end)")
+            self.line("end, self)" if not getattr(self.func_stack[0], "static", True) else "end)")
         self.func_stack.pop()
         body = self.out
         self.out, self.ind = saved_out, saved_ind
@@ -3072,32 +3104,41 @@ def main(argv):
 
     targets = [sc for sc in prog.by_path.values() if sc.outer is None]  # inner classes go with their file
     outputs: Dict[str, str] = {}
+    # Each pass writes the scripts again that read a type the pass before changed, until none changes.
+    said: Dict[str, Dict[int, Any]] = {}
+    read: Dict[str, set] = {}
+    reports: Dict[str, Dict[str, Any]] = {}
+    pending = targets
     npass = 0
     while True:
         npass += 1
-        prog.acc = {}
-        outputs = {}
-        for sc in targets:
+        for sc in pending:
+            prog.acc, prog.reads, prog.report = said[sc.path], read[sc.path], reports[sc.path] = {}, set(), {}
             outputs[sc.path] = Emitter(prog, sc).emit_class()
-        if prog.final:
+        types: Dict[int, Any] = {}
+        for sc in targets:
+            for k, t in said[sc.path].items():
+                types[k] = join(types.get(k, UNSET), t)
+        changed = set()
+        for k in set(types) | set(prog.soft):
+            old, new = prog.soft.get(k, UNSET), types.get(k, UNSET)
+            if npass > FREE_PASSES:  # from here on types only widen, so that the passes come to an end
+                new = join(old, new)
+            if new != old:
+                changed.add(k)
+                prog.soft[k] = new
+        print(f"pass {npass}: {len(pending)} scripts, {len(changed)} type changes", file=sys.stderr)
+        if not changed:
             break
-        changed = 0
-        if npass <= 3:
-            for k in set(prog.acc) | set(prog.soft):
-                nv = prog.acc.get(k, UNSET)
-                if prog.soft.get(k, UNSET) != nv:
-                    changed += 1
-                    prog.soft[k] = nv
-        else:
-            for k, nv in prog.acc.items():
-                old = prog.soft.get(k, UNSET)
-                j = join(old, nv) if old != UNSET else nv
-                if j != old:
-                    changed += 1
-                    prog.soft[k] = j
-        print(f"pass {npass}: {changed} type changes", file=sys.stderr)
-        if changed == 0 or npass >= 12:
-            prog.final = True  # one more pass with reporting enabled; types are stable
+        pending = [sc for sc in targets if not changed.isdisjoint(read[sc.path])]
+
+    prog.report = {}
+    for sc in targets:
+        for category, entries in reports[sc.path].items():
+            merged = prog.report.setdefault(category, {})
+            for key, places in entries.items():
+                lst = merged.setdefault(key, [])
+                lst.extend(places[:REPORT_PLACES - len(lst)])
 
     n = 0
     for sc in targets:

@@ -4,7 +4,8 @@
 --
 --     server:  local session = Session.server(folder, {prefix = "", max_players = n})
 --     client:  local session = Session.client(folder)
--- before `Main.boot`, and `session.pump()` once a frame before `Main.frame`.
+-- before `Main.boot` (and after Platform.loadModule is set), and `session.pump()` once a frame
+-- before `Main.frame`.
 --
 -- Either call gives the game's scripts their network (`Platform.net`: Net.luau) and the
 -- `Roblox` singleton (Api.luau). The server's also keeps the lobby registered with the other
@@ -42,6 +43,7 @@ end
 
 function Session.server(folder: Instance, options)
 	options = options or {}
+	require("../engine/Main").prepare()
 	local Lobbies = require("./Lobbies")
 	local LobbyServices = require("./LobbyServices")
 	local lobbies = Lobbies.new(LobbyServices.pick(options.prefix or ""), options.lobbies)
@@ -171,6 +173,7 @@ function Session.server(folder: Instance, options)
 end
 
 function Session.client(folder: Instance)
+	require("../engine/Main").prepare()
 	local service = folder:WaitForChild(SERVICE, FOLDER_WAIT)
 	local api = Api.client({
 		multiplayer = multiplayer,

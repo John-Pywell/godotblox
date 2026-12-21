@@ -24,13 +24,13 @@ local function host(script: Script, options, root: Instance, tag: string)
 	local Platform = require("../engine/core/Platform")
 	local Main = require("../engine/Main")
 	local Place = require("./Place")
-	-- (first of all: clients wait for the events it makes)
-	local session = require("./Session").server(root, { prefix = options.prefix, max_players = options.max_players })
 	Platform.headless = true
 	if options.setup then
 		options.setup()
 	end
 	local errors = Place.install(root, tag)
+	-- (soon: clients wait for the events it makes)
+	local session = require("./Session").server(root, { prefix = options.prefix, max_players = options.max_players })
 	-- What the server's own game writes to user:// lasts as long as the server does.
 	local files = {}
 	Platform.storageLoad = function()
