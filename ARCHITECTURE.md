@@ -525,3 +525,5 @@ vehicles  vehicle_set(body, vehicle?)  vehicle_update(body, dt)
   untinted `draw_texture*` calls only.
 * Shear, shaders that read the screen, some blend modes, some particle parameters and audio
   effects differ from Godot.
+* An `AudioStreamPlayer3D` is heard with Godot's volume and pan of two loudspeakers. Its attenuation
+  filter, doppler tracking and the buses and reverbs of areas are kept and do nothing.

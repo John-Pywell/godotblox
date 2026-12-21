@@ -426,7 +426,7 @@ do
 end
 
 T.section("animation audio keys and direct player pitch")
-for _, playerClass in { C.AudioStreamPlayer, C.AudioStreamPlayer2D } do
+for _, playerClass in { C.AudioStreamPlayer, C.AudioStreamPlayer2D, C.AudioStreamPlayer3D } do
 	local tree, main, _, _, ap = makeTree()
 	local player = playerClass.new()
 	player.name = "Voice"

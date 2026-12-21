@@ -90,6 +90,7 @@ function Classes.load()
 	add("Text", require("./Text"))
 	add("Particles", require("./Particles"))
 	add("Audio", require("./Audio"))
+	add("Audio3D", require("./Audio3D"))
 	add("Renderer", require("../render/Renderer"))
 end
 

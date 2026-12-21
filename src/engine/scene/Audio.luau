@@ -2,6 +2,7 @@
 --!native
 -- Audio: AudioServer singleton (buses, effects), AudioStream resources (WAV / Ogg Vorbis / MP3),
 -- AudioStreamPlayer, AudioStreamPlayer2D, AudioListener2D, AudioBusLayout, effect resources.
+-- (AudioStreamPlayer3D and AudioListener3D are in Audio3D.luau, on the players of this file.)
 --
 -- The engine simulates every voice itself: positions advance at the end of each rendered frame
 -- (`endFrame`, where Godot's movie-writer / driver mix would happen) by `dt * pitch_scale *
@@ -45,7 +46,8 @@
 -- gain with mute / solo); `pan` in -1..1; per-channel gains are L = volume * (1 - pan),
 -- R = volume * (1 + pan) (a mono back end can use max(L, R)). An AudioStreamPlayer has pan 0
 -- (L = R = volume); Godot mixes an AudioStreamPlayer2D as (1 - p, p) x attenuation with
--- p = 0.5 at the centre, so its `volume` is half its attenuated level. `pitch` = pitch_scale x
+-- p = 0.5 at the centre, so its `volume` is half its attenuated level, and an
+-- AudioStreamPlayer3D as (sqrt((1 - p) / 2), sqrt((1 + p) / 2)) x attenuation. `pitch` = pitch_scale x
 -- AudioServer.playback_speed_scale. `bus` = name of an existing bus (unknown names -> "Master").
 -- ============================================================================================
 --
@@ -69,7 +71,7 @@ local Singletons = require("./Singletons")
 
 local Object = ObjectModule.Object
 local Resource = ObjectModule.Resource
-local Node2D = CanvasItemModule.Node2D
+local Node2D, Viewport = CanvasItemModule.Node2D, CanvasItemModule.Viewport
 local CanvasItem = CanvasItemModule.CanvasItem
 local Transform2D = Types.Transform2D
 local ProjectSettings = Singletons.ProjectSettings
@@ -95,6 +97,7 @@ end
 local server = {
 	mixRate = 44100,
 	panning2D = 0.5, -- audio/general/2d_panning_strength
+	panning3D = 0.5, -- audio/general/3d_panning_strength
 	speed = 1, -- playback_speed_scale
 	buses = {}, -- 1-based list of bus records
 	busMap = {}, -- name -> bus
@@ -1405,7 +1408,7 @@ end
 
 local function setActive(self, on: boolean)
 	self._active = on
-	if self._is2D then
+	if self._positional then
 		Node.set_physics_process_internal(self, on)
 	else
 		Node.set_process_internal(self, on)
@@ -1439,7 +1442,7 @@ local function stopBasic(self)
 end
 
 local function stop(self)
-	if self._is2D then
+	if self._positional then
 		self._setplay = -1
 		self._setplayback = nil
 	end
@@ -1448,7 +1451,7 @@ end
 
 local function isPlaying(self): boolean
 	syncPause(self)
-	if self._is2D and self._setplay >= 0 then
+	if self._positional and self._setplay >= 0 then
 		return true -- play() was called this frame, the playback starts at the next physics step
 	end
 	return isPlayingInternal(self)
@@ -1607,12 +1610,37 @@ local function predelete(self)
 	server.players[self] = nil
 end
 
-local function duplicated(copy, node)
-	-- properties without a stored field
-	copy.bus = node.bus
+-- Godot's AnimationMixer plays independent voices through AudioStreamPolyphonic.
+-- Each key starts at its own default rate, even when the parent player's
+-- pitch_scale is animated. Global playback speed still applies in finalParams/mix.
+local function playAnimationClip(self, stream, from, limit)
+	if not self._tree then return nil end
+	syncPause(self)
+	local list = self._voices
+	local count = 0
+	for _, voice in list do
+		if voice.animationClip and voice.state ~= 0 then count += 1 end
+	end
+	if count >= limit then return nil end
+	local v = newVoice(self, stream)
+	v.animationClip = true
+	if self._positional then
+		v.vol, v.pan = 0, 0
+		local vol, pan = self:_heard()
+		if vol then
+			v.vol, v.pan = vol, pan
+		end
+	else
+		v.vol = playerVolume(self)
+	end
+	list[#list + 1] = v
+	setActive(self, true)
+	startVoice(v, self.bus, from, 1)
+	return v
 end
 
-for _, C in { AudioStreamPlayer, AudioStreamPlayer2D } do
+-- What every player has, whatever its place.
+local function definePlayer(C)
 	Class.signal(C, "finished")
 	Class.prop(C, "stream", nil, setStream)
 	Class.prop(C, "volume_db", 0)
@@ -1648,12 +1676,18 @@ for _, C in { AudioStreamPlayer, AudioStreamPlayer2D } do
 		err("get_stream_playback() is not supported by this port")
 		return nil
 	end
-	C._duplicated = duplicated
+	C._playAnimationClip = playAnimationClip
+	C._stopAnimationClip = function(self, v)
+		if v.player == self then
+			removeVoice(v)
+		end
+	end
 end
+definePlayer(AudioStreamPlayer)
 
 -- AudioStreamPlayer -------------------------------------------------------------------------
 Class.prop(AudioStreamPlayer, "mix_target", 0)
-AudioStreamPlayer._is2D = false
+AudioStreamPlayer._positional = false
 
 function AudioStreamPlayer.__init(self)
 	commonInit(self)
@@ -1711,6 +1745,7 @@ function AudioStreamPlayer._refresh(self)
 end
 
 -- AudioStreamPlayer2D -----------------------------------------------------------------------
+definePlayer(AudioStreamPlayer2D)
 Class.prop(AudioStreamPlayer2D, "max_distance", 2000, function(self, v)
 	if v <= 0 then
 		err("Condition \"p_pixels <= 0.0\" is true. (AudioStreamPlayer2D.set_max_distance)")
@@ -1721,30 +1756,12 @@ end)
 Class.prop(AudioStreamPlayer2D, "attenuation", 1)
 Class.prop(AudioStreamPlayer2D, "panning_strength", 1)
 Class.prop(AudioStreamPlayer2D, "area_mask", 1)
-AudioStreamPlayer2D._is2D = true
-
-function AudioStreamPlayer2D.__init(self)
-	commonInit(self)
-	self._setplay = -1
-	self._setplayback = nil
-	self._vol2D = 0
-	self._pan2D = 0
-end
-
--- is this viewport an audio listener (the root window is: SceneTree sets it)
-local function isListenerViewport(self, vp): boolean
-	if vp == nil then
-		return false
-	end
-	local tree = self._tree
-	return (tree ~= nil and vp == tree.root) or vp.audio_listener_enable_2d == true
-end
 
 -- AudioStreamPlayer2D::_update_panning -> volume (see header convention) and pan
 -- Cache listener world position & viewport transform once per physics frame per viewport.
 local function compute2D(self)
 	local vp = Node.get_viewport(self)
-	if not isListenerViewport(self, vp) then
+	if vp == nil or not vp.audio_listener_enable_2d then
 		return 0, 0
 	end
 	if self._xd then
@@ -1813,46 +1830,15 @@ local function compute2D(self)
 	-- l = (1 - pan) * mult, r = pan * mult  ->  volume = (l + r) / 2, pan = (r - l) / (l + r)
 	return mult * 0.5, pan * 2 - 1
 end
-AudioStreamPlayer2D._compute2D = compute2D
-
--- Godot's AnimationMixer plays independent voices through AudioStreamPolyphonic.
--- Each key starts at its own default rate, even when the parent player's
--- pitch_scale is animated. Global playback speed still applies in finalParams/mix.
-local function playAnimationClip(self, stream, from, limit)
-	if not self._tree then return nil end
-	syncPause(self)
-	local list = self._voices
-	local count = 0
-	for _, voice in list do
-		if voice.animationClip and voice.state ~= 0 then count += 1 end
-	end
-	if count >= limit then return nil end
-	local v = newVoice(self, stream)
-	v.animationClip = true
-	if self._is2D then
-		v.vol, v.pan = compute2D(self)
-	else
-		v.vol = playerVolume(self)
-	end
-	list[#list + 1] = v
-	setActive(self, true)
-	startVoice(v, self.bus, from, 1)
-	return v
-end
-
-for _, C in { AudioStreamPlayer, AudioStreamPlayer2D } do
-	C._playAnimationClip = playAnimationClip
-	C._stopAnimationClip = function(self, v)
-		if v.player == self then removeVoice(v) end
-	end
-end
 
 local function updatePanning(self)
 	if not self._active then
 		return
 	end
-	local vol, pan = compute2D(self)
-	self._vol2D, self._pan2D = vol, pan
+	local vol, pan = self:_heard()
+	if vol == nil then
+		return
+	end
 	local bus = self.bus
 	local pitch = self.pitch_scale
 	local list = self._voices
@@ -1865,67 +1851,82 @@ local function updatePanning(self)
 	end
 end
 
--- AudioStreamPlayer2D::play
-function AudioStreamPlayer2D.play(self, from: number?)
-	local v = playBasic(self)
-	if v == nil then
-		return
-	end
-	self._setplayback = v
-	self._setplay = from or 0
-end
+-- A player at a place, of a class below `Base`. Its playbacks start, and hear where they are, in
+-- the physics step: all of them once in `every` steps. `heard(self)` gives the volume and the pan,
+-- or nil when nobody listens, which leaves them as they are.
+local function definePositional(C, Base, every: number, heard)
+	C._positional = true
+	C._heard = heard
 
-function AudioStreamPlayer2D.get_playback_position(self): number
-	syncPause(self)
-	if self._setplay >= 0 then
-		return self._setplay
-	end
-	return getPlaybackPositionInternal(self)
-end
-
--- NOTIFICATION_INTERNAL_PHYSICS_PROCESS
-function AudioStreamPlayer2D._internal_physics_process(self, _delta)
-	if not self._active and self._setplayback == nil and #self._voices == 0 then
-		return
-	end
-	syncPause(self)
-	local pb = self._setplayback
-	local tree = self._tree
-	if pb ~= nil or not tree or (self._id % 4) == (tree._physFrames % 4) then
-		updatePanning(self)
-	end
-	if pb ~= nil and self._setplay >= 0 then
-		self._active = true
-		pb.vol, pb.pan = self._vol2D, self._pan2D
-		startVoice(pb, self.bus, self._setplay, self.pitch_scale)
-		self._setplayback = nil
+	function C.__init(self)
+		commonInit(self)
 		self._setplay = -1
+		self._setplayback = nil
 	end
-	if #self._voices > 0 and self._active then
-		processVoices(self)
+
+	function C.play(self, from: number?)
+		local v = playBasic(self)
+		if v == nil then
+			return
+		end
+		v.vol = 0
+		self._setplayback = v
+		self._setplay = from or 0
 	end
-	ensurePlaybackLimit(self)
-end
 
-function AudioStreamPlayer2D._enter_native(self)
-	Node2D._enter_native(self)
-	enterTree(self)
-end
+	function C.get_playback_position(self): number
+		syncPause(self)
+		if self._setplay >= 0 then
+			return self._setplay
+		end
+		return getPlaybackPositionInternal(self)
+	end
 
-function AudioStreamPlayer2D._exit_native(self)
-	exitTree(self)
-	Node2D._exit_native(self)
-end
+	-- NOTIFICATION_INTERNAL_PHYSICS_PROCESS
+	function C._internal_physics_process(self, _delta)
+		if not self._active and self._setplayback == nil and #self._voices == 0 then
+			return
+		end
+		syncPause(self)
+		local pb = self._setplayback
+		local tree = self._tree
+		if pb ~= nil or not tree or (self._id % every) == (tree._physFrames % every) then
+			updatePanning(self)
+		end
+		if pb ~= nil and self._setplay >= 0 then
+			self._active = true
+			startVoice(pb, self.bus, self._setplay, self.pitch_scale)
+			self._setplayback = nil
+			self._setplay = -1
+		end
+		if #self._voices > 0 and self._active then
+			processVoices(self)
+		end
+		ensurePlaybackLimit(self)
+	end
 
-function AudioStreamPlayer2D._predelete(self)
-	predelete(self)
-	local base = Node2D._predelete
-	if base then
-		base(self)
+	function C._enter_native(self)
+		Base._enter_native(self)
+		enterTree(self)
+	end
+
+	function C._exit_native(self)
+		exitTree(self)
+		local base = Base._exit_native
+		if base then
+			base(self)
+		end
+	end
+
+	function C._predelete(self)
+		predelete(self)
+		local base = Base._predelete
+		if base then
+			base(self)
+		end
 	end
 end
-
-function AudioStreamPlayer2D._refresh(_self) end
+definePositional(AudioStreamPlayer2D, Node2D, 4, compute2D)
 
 ---------------------------------------------------------------------------------------------
 -- AudioListener2D (scene/2d/audio_listener_2d.cpp)
@@ -2107,7 +2108,7 @@ function Audio.endFrame(_tree, dt: number)
 			players[p] = nil
 		else
 			syncPause(p)
-			if not p._is2D then
+			if not p._positional then
 				p:_refresh()
 			end
 		end
@@ -2139,6 +2140,7 @@ end
 function Audio.reset()
 	server.mixRate = tonumber(ProjectSettings.get_setting("audio/driver/mix_rate", 44100)) or 44100
 	server.panning2D = tonumber(ProjectSettings.get_setting("audio/general/2d_panning_strength", 0.5)) or 0.5
+	server.panning3D = tonumber(ProjectSettings.get_setting("audio/general/3d_panning_strength", 0.5)) or 0.5
 	server.speed = 1
 	AudioServer.playback_speed_scale = 1
 	for i = server.nvoices, 1, -1 do
@@ -2167,8 +2169,10 @@ function Audio.setup(_project)
 	install()
 end
 
-function Audio.attach(tree, _root)
+function Audio.attach(tree, root)
 	server.tree = tree
+	Viewport.set_as_audio_listener_2d(root, true)
+	Viewport.set_as_audio_listener_3d(root, true)
 	ResourceLoader.registerExtension("wav", loadAudio)
 	ResourceLoader.registerExtension("ogg", loadAudio)
 	ResourceLoader.registerExtension("mp3", loadAudio)
@@ -2192,6 +2196,8 @@ Audio.AudioBusLayout = AudioBusLayout
 Audio.AudioEffect = AudioEffect
 Audio.AudioEffectReverb = AudioEffectReverb
 Audio.makeStream = makeStream
+Audio.definePlayer = definePlayer
+Audio.definePositional = definePositional
 Audio.MIX_BLOCK = MIX_BLOCK
 Audio.RESAMPLE_LEAD = RESAMPLE_LEAD
 
