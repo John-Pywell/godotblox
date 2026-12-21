@@ -4,6 +4,9 @@
     python tools/run_tests.py render         only tests whose path contains "render"
     python tools/run_tests.py --port DIR     the tests of one game's port directory
     python tools/run_tests.py --jobs 4
+    python tools/run_tests.py --jit          natively compiled, as code marked --!native runs in Roblox
+
+Tests run in Luau's interpreter, as the game does on most players' machines.
 
 A test passes when its process exits with 0. The last non-empty output line is shown. Tests
 run with the directory that holds `tests/` as the working directory: the toolkit for its own,
@@ -14,6 +17,7 @@ own: the folder's project/ is transpiled and converted into its port/generated f
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 import time
@@ -37,10 +41,11 @@ SCRIPTED = {
 }
 
 
-def run(lune: Path, root: Path, test: Path, timeout: int):
+def run(lune: Path, root: Path, test: Path, timeout: int, jit: bool):
 	start = time.time()
 	try:
 		p = subprocess.run([str(lune), "run", test.relative_to(root).as_posix()], cwd=root,
+			env=dict(os.environ, LUNE_LUAU_JIT="true" if jit else "false"),
 			capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
 		out = (p.stdout or "") + (p.stderr or "")
 		code = p.returncode
@@ -79,6 +84,7 @@ def main(argv=None) -> int:
 	ap.add_argument("--jobs", type=int, default=3)
 	ap.add_argument("--timeout", type=int, default=600)
 	ap.add_argument("--verbose", action="store_true", help="print the full output of failing tests")
+	ap.add_argument("--jit", action="store_true", help="run native code, which takes seconds to compile, instead of the interpreter")
 	args = ap.parse_args(argv)
 	root = project.TOOLKIT
 	if args.port:
@@ -98,14 +104,14 @@ def main(argv=None) -> int:
 	with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
 		# The build steps of the scripted folders share the pool with the tests that need none.
 		builds = [(f, step, pool.submit(build, root / f, step)) for f in folders for step in SCRIPTED[f]]
-		runs = {t: pool.submit(run, lune, root, t, args.timeout) for t in tests if t not in scripted}
+		runs = {t: pool.submit(run, lune, root, t, args.timeout, args.jit) for t in tests if t not in scripted}
 		for folder, step, future in builds:
 			error = future.result()
 			if error is not None:
 				print(f"FAIL {step[0]} on {folder.as_posix()}/project:\n{error}")
 				pool.shutdown(cancel_futures=True)
 				return 1
-		runs.update({t: pool.submit(run, lune, root, t, args.timeout) for t in scripted})
+		runs.update({t: pool.submit(run, lune, root, t, args.timeout, args.jit) for t in scripted})
 		for test in tests:
 			_test, code, last, secs, out = runs[test].result()
 			rel = test.relative_to(root / "tests").as_posix()
