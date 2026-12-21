@@ -286,4 +286,22 @@ function Keys.findKeycode(s: string): number
 	return code
 end
 
+-- The character a key types on a US keyboard, 0 for a key that types none: `code` is the keycode,
+-- which for such keys is the character without Shift, letters as capitals.
+local SHIFTED = {}
+do
+	local plain, shifted = "`1234567890-=[]\\;',./", "~!@#$%^&*()_+{}|:\"<>?"
+	for i = 1, #plain do
+		SHIFTED[string.byte(plain, i)] = string.byte(shifted, i)
+	end
+end
+function Keys.typed(code: number, shift: boolean): number
+	if code < 32 or code > 126 then
+		return 0
+	elseif code >= 65 and code <= 90 then
+		return if shift then code else code + 32
+	end
+	return shift and SHIFTED[code] or code
+end
+
 return Keys

@@ -1,0 +1,16 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+
+[deps]
+
+files=["res://words.en.translation", "res://words.fr.translation"]
+
+source_file="res://words.csv"
+dest_files=["res://words.en.translation", "res://words.fr.translation"]
+
+[params]
+
+compress=true
+delimiter=0

@@ -298,6 +298,15 @@ collect(vecMethods, "vector", {})
 collect(Array, Array, ARRAY_SKIP)
 collect(dictMethods, Dictionary, {})
 collect(Callable, "function", CALLABLE_SKIP)
+-- An RID is a number, 0 for one of nothing.
+collect({
+	is_valid = function(rid: number): boolean
+		return rid ~= 0
+	end,
+	get_id = function(rid: number): number
+		return rid
+	end,
+}, "number", {})
 
 for name, methods in implementations do
 	M[name] = build(name, methods)

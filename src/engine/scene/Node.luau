@@ -11,11 +11,11 @@
 --   _rn (ready notified), _rd (ready done once), _qfree (queued for deletion)
 --
 -- Native subclasses hook into the lifecycle by overriding `_enter_native`, `_ready_native`,
--- `_exit_native`, `_parented`, `_unparented`, `_predelete`, `_internal_process(delta)` and
--- `_internal_physics_process(delta)`, and `_post_enter_native`, which is called each time a node
--- and its children have entered the tree, just before `_ready` when that is due. An override
--- must call the parent's version explicitly (`Node2D._enter_native(self)`): classes are flat, so
--- there is no automatic chaining.
+-- `_exit_native`, `_parented`, `_added` (to a parent, and in its tree if it has one),
+-- `_unparented`, `_predelete`, `_internal_process(delta)` and `_internal_physics_process(delta)`,
+-- and `_post_enter_native`, which is called each time a node and its children have entered the
+-- tree, just before `_ready` when that is due. An override must call the parent's version
+-- explicitly (`Node2D._enter_native(self)`): classes are flat, so there is no automatic chaining.
 
 local Class = require("../core/Class")
 local Signal = require("../core/Signal")
@@ -98,10 +98,14 @@ local function emit(self, name, ...)
 end
 
 local noop = function() end
+local TRANSLATION_CHANGED = 2010 -- MainLoop.NOTIFICATION_TRANSLATION_CHANGED
+Node._front = 0
+Node._back = 0
 Node._enter_native = noop
 Node._ready_native = noop
 Node._exit_native = noop
 Node._parented = noop
+Node._added = noop
 Node._unparented = noop
 
 ---------------------------------------------------------------------------------------------
@@ -186,7 +190,39 @@ Class.prop(Node, "process_physics_priority", 0, function(self, p)
 	end
 end)
 Class.prop(Node, "editor_description", "")
-Class.prop(Node, "auto_translate_mode", 0)
+
+-- AutoTranslateMode: whether the engine translates what the node shows. INHERIT asks the nodes
+-- above, and the tree's root always translates.
+Class.prop(Node, "auto_translate_mode", 0, function(self, mode)
+	if self.auto_translate_mode ~= mode then
+		self.auto_translate_mode = mode
+		Node.propagate_notification(self, TRANSLATION_CHANGED)
+	end
+end)
+
+function Node.can_auto_translate(self): boolean
+	local n = self
+	while n do
+		local mode = n.auto_translate_mode
+		if mode ~= 0 then
+			return mode == 1
+		end
+		n = n._parent
+	end
+	return true
+end
+
+function Node.atr(self, message, context)
+	return if Node.can_auto_translate(self) then self:tr(message, context) else message
+end
+
+function Node.atr_n(self, message, plural, n: number, context)
+	if Node.can_auto_translate(self) then
+		return self:tr_n(message, plural, n, context)
+	end
+	return if n == 1 then message else plural
+end
+
 Class.prop(Node, "physics_interpolation_mode", 0)
 
 local function resolveProcessMode(node)
@@ -390,6 +426,10 @@ function Node.is_physics_processing_internal(self): boolean
 	return self._ipproc
 end
 
+function Node.is_processing_shortcut_input(self): boolean
+	return self._sinp
+end
+
 function Node.is_processing_input(self): boolean
 	return self._inp
 end
@@ -488,6 +528,9 @@ local function propagateReady(node)
 	while i <= #ch do
 		propagateReady(ch[i])
 		i += 1
+	end
+	if (node._ctl or node._notification) and node.auto_translate_mode ~= 2 then
+		Object.notification(node, TRANSLATION_CHANGED)
 	end
 	local entered = node._post_enter_native
 	if entered then
@@ -604,7 +647,9 @@ function Node._invalidateBounds(node)
 	end
 end
 
-function Node.add_child(self, child, _force_readable_name, _internal)
+-- `internal` (InternalMode) puts a child a class makes for itself in front of (1) or behind (2) the
+-- children scripts see: `_front` and `_back` count them.
+function Node.add_child(self, child, _force_readable_name, internal)
 	if child == nil then
 		error("add_child: child is null", 2)
 	end
@@ -636,8 +681,21 @@ function Node.add_child(self, child, _force_readable_name, _internal)
 	end
 	local children = self._children
 	local n = #children + 1
-	children[n] = child
-	child._idx = n
+	if internal == 1 or internal == 2 then
+		child._internal = internal
+		if internal == 1 then
+			self._front += 1
+			n = self._front
+		else
+			self._back += 1
+		end
+	else
+		n -= self._back
+	end
+	table.insert(children, n, child)
+	for i = n, #children do
+		children[i]._idx = i
+	end
 	cmap[name] = child
 	child._parent = self
 	if rawget(child, "show_behind_parent") then
@@ -655,7 +713,11 @@ function Node.add_child(self, child, _force_readable_name, _internal)
 	local dc = self._drawChildren
 	if dc then
 		child._pruned = nil
-		dc[#dc + 1] = child
+		if n == #children then
+			dc[#dc + 1] = child
+		else
+			self._drawChildren = nil
+		end
 	end
 	Node._invalidateBounds(if self._is_canvas_item then self else self._parent)
 	child:_parented()
@@ -671,13 +733,14 @@ function Node.add_child(self, child, _force_readable_name, _internal)
 		end
 		tree._attaching -= 1
 	end
+	child:_added()
 	emit(self, "child_order_changed")
 end
 
 function Node.add_sibling(self, sibling, force_readable_name)
 	local parent = self._parent
 	Node.add_child(parent, sibling, force_readable_name)
-	Node.move_child(parent, sibling, self._idx) -- right after self (0-based index == self._idx)
+	Node.move_child(parent, sibling, Node.get_index(self) + 1)
 end
 
 function Node.remove_child(self, child)
@@ -713,6 +776,15 @@ function Node.remove_child(self, child)
 	for i = idx, #children do
 		children[i]._idx = i
 	end
+	local internal = child._internal
+	if internal then
+		if internal == 1 then
+			self._front -= 1
+		else
+			self._back -= 1
+		end
+		child._internal = nil
+	end
 	local cmap = self._cmap
 	if cmap[child.name] == child then
 		cmap[child.name] = nil
@@ -737,11 +809,14 @@ end
 function Node.move_child(self, child, to_index: number)
 	self._drawChildren = nil
 	local children = self._children
-	local n = #children
+	-- the children the index counts: those scripts see, or the internal ones on the child's side
+	local internal = child._internal
+	local first = if internal == 1 then 0 elseif internal == 2 then #children - self._back else self._front
+	local n = if internal == 1 then self._front elseif internal == 2 then self._back else #children - self._front - self._back
 	if to_index < 0 then
 		to_index = n + to_index
 	end
-	local target = math.clamp(to_index + 1, 1, n)
+	local target = first + math.clamp(to_index + 1, 1, n)
 	local from = child._idx
 	if from == target then
 		return
@@ -774,24 +849,28 @@ function Node.move_to_front(self)
 	end
 end
 
-function Node.get_child_count(self, _include_internal): number
-	return #self._children
+function Node.get_child_count(self, include_internal): number
+	local n = #self._children
+	return if include_internal then n else n - self._front - self._back
 end
 
-function Node.get_child(self, index: number, _include_internal)
+function Node.get_child(self, index: number, include_internal)
 	local children = self._children
+	local first = if include_internal then 0 else self._front
+	local n = if include_internal then #children else #children - first - self._back
 	if index < 0 then
-		index = #children + index
+		index = n + index
 	end
-	return children[index + 1]
+	return if index >= 0 and index < n then children[first + index + 1] else nil
 end
 
-function Node.get_children(self, _include_internal)
+function Node.get_children(self, include_internal)
 	local children = self._children
-	local n = #children
+	local first = if include_internal then 0 else self._front
+	local n = if include_internal then #children else #children - first - self._back
 	local out = table.create(n)
 	for i = 1, n do
-		out[i - 1] = children[i]
+		out[i - 1] = children[first + i]
 	end
 	out.n = n
 	return Array.wrap(out)
@@ -801,8 +880,12 @@ function Node.get_parent(self)
 	return self._parent
 end
 
-function Node.get_index(self, _include_internal): number
-	return self._idx - 1
+function Node.get_index(self, include_internal): number
+	local p = self._parent
+	if include_internal or not p or self._internal then
+		return self._idx - 1
+	end
+	return self._idx - 1 - p._front
 end
 
 function Node.get_tree(self)
@@ -1281,6 +1364,13 @@ function Node.get_viewport(self)
 end
 
 function Node.get_window(self)
+	local n = self
+	while n do
+		if n._is_window then
+			return n
+		end
+		n = n._parent
+	end
 	local tree = self._tree or Node._theTree
 	return tree and tree.root
 end
@@ -1417,7 +1507,7 @@ function Node.duplicate(self, flags: number?)
 			end
 		end
 		for _, c in node._children do
-			if not c._internal_child then
+			if not c._internal then
 				local cc = dup(c)
 				Node.add_child(copy, cc)
 			end

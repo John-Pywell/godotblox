@@ -111,21 +111,29 @@ T.eq(calls, 4, "with one redraw")
 T.section("memory")
 step(10)
 collectgarbage("count")
-local function garbage(frames: number): number
-	local total, last = 0, gcinfo()
-	for _ = 1, frames do
-		Main.frame(1 / 60)
-		local now = gcinfo()
-		total += math.max(0, now - last)
-		last = now
+local FRAMES, SAMPLES = 200, 10
+local SLACK = 4 -- KB: less than one small table a frame
+-- KB allocated in FRAMES frames. A collection that runs inside a frame hides what the frame
+-- allocated, never the other way round, so the largest of several samples is the truest.
+local function garbage(): number
+	local most = 0
+	for _ = 1, SAMPLES do
+		local total, last = 0, gcinfo()
+		for _ = 1, FRAMES do
+			Main.frame(1 / 60)
+			local now = gcinfo()
+			total += math.max(0, now - last)
+			last = now
+		end
+		most = math.max(most, total)
 	end
-	return total
+	return most
 end
-local with = garbage(400)
+local with = garbage()
 probe:queue_free()
 step(2)
-local without = garbage(400)
-T.ok(with <= without + 8, `an unchanged item allocates nothing per frame: {with} KB in 400 frames, {without} KB without it`)
+local without = garbage()
+T.ok(with <= without + SLACK, `an unchanged item allocates nothing per frame: {with} KB in {FRAMES} frames, {without} KB without it`)
 
 T.eq(#errors, 0, "script errors")
 T.finish("replay_test")

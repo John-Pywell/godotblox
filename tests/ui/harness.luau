@@ -46,12 +46,33 @@ function H.run(name: string): { string }
 	while waits and not state.done do
 		Main.frame(1 / 60)
 		frames += 1
-		assert(frames < 5000, name .. " does not end")
+		if frames == 5000 then -- what it said until then shows where it stopped
+			Array.append(case.lines, "(does not end)")
+			break
+		end
 	end
 	local lines = Array.to_list(case.lines)
 	case:free()
 	Main.frame(1 / 60)
 	return lines
+end
+
+-- Whether two lines say the same: what stands between their numbers exactly, and the numbers up
+-- to the rounding of 32-bit floats, which depends on the order in which the engine adds.
+local NUMBER = "%-?%d+%.%d+"
+function H.same(want: string?, got: string?): boolean
+	if want == got then
+		return true
+	elseif not want or not got or string.gsub(want, NUMBER, "#") ~= string.gsub(got, NUMBER, "#") then
+		return false
+	end
+	local numbers = string.gmatch(got, NUMBER)
+	for number in string.gmatch(want, NUMBER) do
+		if math.abs(tonumber(number) - tonumber(numbers())) > 0.0001 then
+			return false
+		end
+	end
+	return true
 end
 
 function H.compare(suite: string)
@@ -65,8 +86,9 @@ function H.compare(suite: string)
 		T.section(name)
 		local want, got = ref[name], H.run(name)
 		for i = 1, math.max(#want, #got) do
-			T.eq(got[i], want[i], `line {i}`)
-			if got[i] ~= want[i] then
+			local same = H.same(want[i], got[i])
+			T.eq(if same then want[i] else got[i], want[i], `line {i}`)
+			if not same then
 				-- what follows is off as well: show the place, not every line after it
 				for k = math.max(1, i - 6), i + 6 do
 					print(`    {if k == i then ">" else " "} {k}  Godot: {want[k] or "-"}    here: {got[k] or "-"}`)

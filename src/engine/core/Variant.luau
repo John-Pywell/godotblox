@@ -134,9 +134,20 @@ Variant.less = less
 ---------------------------------------------------------------------------------------------
 local str
 
+local C_ESCAPES = {
+	["\\"] = "\\\\", ["\a"] = "\\a", ["\b"] = "\\b", ["\f"] = "\\f", ["\n"] = "\\n", ["\r"] = "\\r",
+	["\t"] = "\\t", ["\v"] = "\\v", ["'"] = "\\'", ['"'] = '\\"',
+}
+
+-- (String::c_escape)
+function Variant.escape(s: string): string
+	return (string.gsub(s, "[\\\a\b\f\n\r\t\v'\"]", C_ESCAPES))
+end
+
+-- A value inside an array or a dictionary.
 local function repr(x): string
 	if type(x) == "string" then
-		return '"' .. x .. '"'
+		return '"' .. Variant.escape(x) .. '"'
 	end
 	return str(x)
 end

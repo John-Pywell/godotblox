@@ -2210,14 +2210,7 @@ end
 ---------------------------------------------------------------------------------------------
 -- Escaping
 ---------------------------------------------------------------------------------------------
-local C_ESCAPES = {
-	["\\"] = "\\\\", ["\a"] = "\\a", ["\b"] = "\\b", ["\f"] = "\\f", ["\n"] = "\\n", ["\r"] = "\\r",
-	["\t"] = "\\t", ["\v"] = "\\v", ["'"] = "\\'", ['"'] = '\\"',
-}
-
-function Str.c_escape(s: string): string
-	return (sgsub(s, "[\\\a\b\f\n\r\t\v'\"]", C_ESCAPES))
-end
+Str.c_escape = Variant.escape
 
 -- Godot applies these replacements one after the other (so "\\\\n" becomes a backslash
 -- followed by a newline); the same order is kept here.

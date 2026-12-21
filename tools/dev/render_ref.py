@@ -172,6 +172,7 @@ def main(argv=None) -> int:
     ap.add_argument("--scenes", help="folder of test scenes (default: <port>/tests/render)")
     ap.add_argument("--no-godot", action="store_true")
     ap.add_argument("--no-port", action="store_true")
+    ap.add_argument("--convert", action="store_true", help="only make <scenes>/gen, for tests that draw the scenes themselves")
     ap.add_argument("--tolerance", type=int, default=0)
     args = ap.parse_args(argv)
     port = project.load(args.port)
@@ -199,6 +200,8 @@ def main(argv=None) -> int:
     copy_closure(port, scratch, [text, *texts.values(), *scripts.values()])
     if scripts and not args.no_port:
         transpile(out, tests / "gen")
+    if args.convert:
+        return 0
 
     failed = 0
     if not args.no_godot:

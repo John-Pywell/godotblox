@@ -148,6 +148,7 @@ uses; `docs/ENGINE_GUIDE.md` is the guide to adding it.
 | `src`, `overrides`, `overlay`, `generated`, `build` | same names | Where those folders are, relative to the port directory |
 | `assets.light_textures` | `[]` | Folders and files of 2D light textures (`docs/ASSETS.md`) |
 | `assets.page_width` | `{}` | Page width for images larger than 1,024 pixels, by folder or file |
+| `fonts.use` | `[]` | Fonts, sizes, outlines and rendering settings that scripts set: `[{"font": "res://ui/body.ttf", "sizes": [15, 30], "outlines": [4], "antialiasing": 0}]` (`docs/ASSETS.md`, Fonts) |
 | `fonts.extra`, `fonts.single_phase`, `fonts.system_fallback` | none | Fonts that the scan of the scenes does not find (`docs/ASSETS.md`, Fonts) |
 | `parity.probe`, `parity.exclude`, `parity.ignore`, `parity.frames` | see `tools/dev/parity.py` | Comparison with Godot |
 

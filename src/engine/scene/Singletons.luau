@@ -527,8 +527,13 @@ function DisplayServer.get_name(): string
 	return "roblox"
 end
 
-function DisplayServer.has_feature(_f): boolean
-	return false
+local FEATURE_CLIPBOARD, FEATURE_VIRTUAL_KEYBOARD = 5, 6
+function DisplayServer.has_feature(feature: number): boolean
+	if feature == FEATURE_VIRTUAL_KEYBOARD then
+		local i = Platform.input
+		return i ~= nil and i.showKeyboard ~= nil
+	end
+	return feature == FEATURE_CLIPBOARD
 end
 
 function DisplayServer.is_touchscreen_available(): boolean
@@ -536,15 +541,36 @@ function DisplayServer.is_touchscreen_available(): boolean
 	return i ~= nil and i.touch == true
 end
 
-function DisplayServer.clipboard_set(_text) end
+-- A clipboard of the game's own: Roblox gives scripts no access to the player's.
+local clipboard = ""
 
-function DisplayServer.clipboard_get(): string
-	return ""
+function DisplayServer.clipboard_set(text: string)
+	clipboard = text
 end
 
-function DisplayServer.virtual_keyboard_show(...) end
+function DisplayServer.clipboard_get(): string
+	return clipboard
+end
 
-function DisplayServer.virtual_keyboard_hide() end
+function DisplayServer.clipboard_has(): boolean
+	return clipboard ~= ""
+end
+
+-- virtual_keyboard_show(existing_text = "", position = Rect2(), type = DEFAULT, max_length = -1,
+-- cursor_start = -1, cursor_end = -1)
+function DisplayServer.virtual_keyboard_show(text: string?, rect: any?, kind: number?, maxLength: number?, from: number?, to: number?)
+	local i = Platform.input
+	if i and i.showKeyboard then
+		i.showKeyboard(text or "", rect, kind or 0, maxLength or -1, from or -1, to or -1)
+	end
+end
+
+function DisplayServer.virtual_keyboard_hide()
+	local i = Platform.input
+	if i and i.hideKeyboard then
+		i.hideKeyboard()
+	end
+end
 
 function DisplayServer.tts_is_speaking(): boolean
 	return false
@@ -828,17 +854,21 @@ end
 
 -- translate(message, context = ""): the message's text in the language in use, else in the
 -- fallback language, else the message itself.
-function TranslationServer.translate(message, _context)
+local function found(message)
 	if type(message) ~= "string" or message == "" then
-		return message
+		return nil
 	end
 	local d = data()
-	local name = current()
-	return lookup(d.locales, name, message) or lookup(d.locales, d.fallback, message) or message
+	return lookup(d.locales, current(), message) or lookup(d.locales, d.fallback, message)
 end
 
-function TranslationServer.translate_plural(message, plural, n: number, context)
-	return TranslationServer.translate(if n == 1 then message else plural, context)
+function TranslationServer.translate(message, _context)
+	return found(message) or message
+end
+
+-- A CSV file has one text per key, whatever the number; without one the message says itself.
+function TranslationServer.translate_plural(message, plural, n: number, _context)
+	return found(message) or if n == 1 then message else plural
 end
 
 function TranslationServer.get_loaded_locales()
@@ -859,6 +889,7 @@ function S.install()
 	G.TranslationServer = TranslationServer
 	G.WorkerThreadPool = Threads.WorkerThreadPool
 	ObjectModule.translation.translate = TranslationServer.translate
+	ObjectModule.translation.plural = TranslationServer.translate_plural
 	G.Engine = Engine
 	G.OS = OS
 	G.Time = Time

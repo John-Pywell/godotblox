@@ -45,36 +45,41 @@ function Headless.install(root: string)
 	local generated = join(root, config.generated or "generated")
 	local resDir = generated .. "res/"
 	local overrideDir = join(root, config.overrides or "overrides")
+	local assetDir = generated .. "assets/"
 	local stats = { modules = 0, bytes = 0, seconds = 0 }
 	Headless.stats = stats
 
 	-- Lune's filesystem calls yield, which Luau forbids inside a metamethod, and a script can
 	-- load from inside one (a class name looked up in the script globals). Headless.prime()
-	-- reads the source of every generated module up front; after it, modules load from memory.
-	local sources
+	-- reads the source of every generated module and asset manifest up front; after it, they
+	-- load from memory, and a script that needs one goes on within its frame.
+	local sources, manifests
 	function Headless.prime()
-		sources = {}
-		local function collect(rootDir, dir)
+		sources, manifests = {}, {}
+		local function collect(rootDir, dir, into)
 			for _, name in fs.readDir(rootDir .. dir) do
 				local rel = dir .. name
 				if string.sub(rel, -5) == ".luau" then
-					sources[string.sub(rel, 1, -6)] = fs.readFile(rootDir .. rel)
+					into[string.sub(rel, 1, -6)] = fs.readFile(rootDir .. rel)
 				elseif fs.isDir(rootDir .. rel) then
-					collect(rootDir, rel .. "/")
+					collect(rootDir, rel .. "/", into)
 				end
 			end
 		end
 		-- the directory searched first is read last, so its modules win
 		for i = #Headless.extraResDirs, 1, -1 do
 			if fs.isDir(Headless.extraResDirs[i]) then
-				collect(Headless.extraResDirs[i], "")
+				collect(Headless.extraResDirs[i], "", sources)
 			end
 		end
 		if fs.isDir(resDir) then
-			collect(resDir, "")
+			collect(resDir, "", sources)
 		end
 		if fs.isDir(overrideDir) then
-			collect(overrideDir, "")
+			collect(overrideDir, "", sources)
+		end
+		if fs.isDir(assetDir) then
+			collect(assetDir, "", manifests)
 		end
 	end
 	function Platform.loadModule(resPath: string)
@@ -135,7 +140,6 @@ function Headless.install(root: string)
 		print("WARNING: " .. tostring(msg))
 	end
 	-- generated asset manifests: generated/assets/<name>.luau
-	local assetDir = generated .. "assets/"
 	local assetCache = {}
 	function Platform.loadAsset(name: string)
 		local cached = assetCache[name]
@@ -144,8 +148,14 @@ function Headless.install(root: string)
 		end
 		local file = assetDir .. name .. ".luau"
 		local result = false
-		if fs.isFile(file) then
-			local bytecode = luau.compile(fs.readFile(file), { optimizationLevel = 1, debugLevel = 1 })
+		local source
+		if manifests then
+			source = manifests[name]
+		elseif fs.isFile(file) then
+			source = fs.readFile(file)
+		end
+		if source then
+			local bytecode = luau.compile(source, { optimizationLevel = 1, debugLevel = 1 })
 			result = luau.load(bytecode, { debugName = "assets/" .. name })() or false
 		end
 		assetCache[name] = result

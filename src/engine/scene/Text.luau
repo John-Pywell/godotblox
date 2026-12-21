@@ -2,50 +2,15 @@
 -- Font metrics and atlas regions come from the Godot import settings. Layout is
 -- cached independently of the label transform and of dialogue character reveal.
 local Class = require("../core/Class")
-local Platform = require("../core/Platform")
-local Hooks = require("../core/Hooks")
 local Types = require("../core/Types")
 local Color = Types.Color
-local Resource = require("./Object").Resource
 local Loader = require("./ResourceLoader")
 local Control = require("./Control").Control
-local Renderer = require("../render/Renderer")
-local Font = Class.native("Font",Resource)
-local FontFile = Class.native("FontFile",Font)
-local Variation = Class.native("FontVariation",Font)
+local Themes = require("./Theme")
+local Faces = require("./text/Faces")
 local Rich = Class.native("RichTextLabel",Control)
-local fonts, atlases, pages = nil, {}, {}
 local white = Color.new(1,1,1,1)
-local function atlas(name)
-	local cached = atlases[name]
-	if not cached then
-		cached = assert(Platform.loadAsset("fonts/" .. name),name)
-		atlases[name] = cached
-	end
-	return cached
-end
--- The font that stands in for one the asset build made no pages for: Hooks.fallbackFont,
--- else the default font of the index, else its first font. false when there is no font at all.
-local fallback
-local function fallbackFont()
-	if fallback == nil then
-		local index = Platform.loadAsset("fonts/index")
-		local path = Hooks.fallbackFont or (index and index.default)
-		local desc = path and fonts[path]
-		if not (desc and desc.sizes) then
-			desc = nil
-			local first
-			for p,d in fonts do
-				if d.sizes and (first == nil or p < first) then first,desc = p,d end
-			end
-		end
-		if not desc then
-			Platform.warn("the asset build has no font pages: text is measured as empty and not drawn (see docs/ASSETS.md, Fonts)")
-		end
-		fallback = desc or false
-	end
-	return fallback
-end
+local page = function(data,id) return Faces.page(data,id,false) or nil end
 -- Metrics of a font without glyphs, for a game that has no font pages.
 local blanks = {}
 local function blank(size)
@@ -58,15 +23,9 @@ local function blank(size)
 	end
 	return data
 end
+-- The atlas of a font at a size, or at the nearest size that has one.
 local function fontData(font,size)
-	if not fonts then
-		local index = Platform.loadAsset("fonts/index")
-		fonts = index and index.fonts or {}
-	end
-	local base = font
-	while base and base.base_font do base = base.base_font end
-	local desc = base and fonts[base.resource_path]
-	if not desc or not desc.sizes then desc = fallbackFont() end
+	local desc = Faces.entryOf(font)
 	if not desc then return blank(size),nil end
 	local n = desc.sizes[size]
 	if not n then
@@ -75,7 +34,7 @@ local function fontData(font,size)
 			if math.abs(px-size) < dist then n,dist = k,math.abs(px-size) end
 		end
 	end
-	local data = atlas(n)
+	local data = Faces.module(n)
 	local fallback = desc.system_fallback and desc.system_fallback[data.size]
 	return data,fallback
 end
@@ -84,22 +43,11 @@ local function glyph(data,fallback,cp)
 	if g then return g,data end
 	if fallback then
 		for _,name in fallback do
-			local f = atlas(name)
+			local f = Faces.module(name)
 			if f.glyphs[cp] then return f.glyphs[cp],f end
 		end
 	end
 	return data.glyphs[63],data
-end
-local function page(data,id)
-	local name = data.pages[id]
-	local tex = pages[name]
-	if not tex then
-		local source = Renderer.fileSource("assets://fonts/" .. name)
-		if not source then return nil end
-		tex = {_rsrc=source}
-		pages[name] = tex
-	end
-	return tex
 end
 -- Godot adds a font's extra spacing to the glyphs of the font's own file: its
 -- space spacing to a space if it has any, its glyph spacing to every other
@@ -111,33 +59,13 @@ end
 -- spacing, which this does not follow.)
 local function spacing(font)
 	if not font then return 0,0,true end
-	if not fonts then
-		local index = Platform.loadAsset("fonts/index")
-		fonts = index and index.fonts or {}
-	end
-	local base = font
-	while base.base_font do base = base.base_font end
-	local desc = fonts[base.resource_path]
+	local desc = Faces.entryOf(font)
 	return font.spacing_space or 0,font.spacing_glyph or 0,not (desc and desc.empty_primary)
 end
 local function advanceOf(g,cp,space,extra,own)
 	if cp == 32 and space ~= 0 then return if own then g[8]+space else space end
 	if own then return g[8]+extra end
 	return if cp == 32 and extra ~= 0 then extra else g[8]
-end
-function Font.get_string_size(self,text,_,width,size)
-	local data,fallback = fontData(self,size or 16)
-	local space,extra,own = spacing(self)
-	local x = 0
-	for _,cp in utf8.codes(text) do
-		local g = glyph(data,fallback,cp)
-		if g then x += advanceOf(g,cp,space,extra,own) end
-	end
-	if width and width >= 0 then x = math.min(width,x) end
-	return vector.create(x,data.line_height+(self.spacing_top or 0)+(self.spacing_bottom or 0),0)
-end
-function Font.get_height(self,size)
-	return self:get_string_size("",0,-1,size).y
 end
 
 local function runs(self)
@@ -183,6 +111,14 @@ local function runs(self)
 	end
 	return table.concat(result),colors,alignment,images
 end
+Themes.bind(Rich,{
+	default_color="color",font_shadow_color="color",font_outline_color="color",outline_size="constant",
+	shadow_offset_x="constant",shadow_offset_y="constant",shadow_outline_size="constant",
+})
+function Rich._on_note(self,what)
+	Control._on_note(self,what)
+	if what==45 then self._layout = nil end -- THEME_CHANGED
+end
 function Rich.get_parsed_text(self)
 	local text = runs(self)
 	return text
@@ -218,7 +154,7 @@ local function shape(self,width)
 	local step = lineHeight + self:get_theme_constant("line_separation")
 	local index,x,y,first,brk,longest = 0,0,0,1,0,0
 	local list = {}
-	local default = self["theme_override_colors/default_color"] or white
+	local default = Themes.items(self).default_color
 	local color = default
 	local function finish(last,length)
 		local shift = alignment==1 and math.floor((width-length)/2) or alignment==2 and width-length or 0
@@ -330,8 +266,6 @@ local function layout(self)
 end
 function Rich.get_content_height(self) return layout(self).h end
 function Rich.get_content_width(self) return layout(self).w end
--- Labels with a scroll bar, for the mouse (Rich._gui_input).
-local scrollers = setmetatable({},{__mode="k"})
 -- Credits scroll this Range directly. Allocate it only for labels that
 -- actually request scrolling, and keep the glyph layout in content space.
 function Rich.get_v_scroll_bar(self)
@@ -342,7 +276,6 @@ function Rich.get_v_scroll_bar(self)
 		bar.visible=false
 		self:add_child(bar)
 		self._vscroll=bar
-		scrollers[self]=true
 	end
 	bar.max_value=math.max(0,layout(self).h-self.size.y)
 	if bar.value>bar.max_value then bar:set_value(bar.max_value) end
@@ -430,88 +363,52 @@ local function scrollBy(self,amount)
 	-- Range rounds to its step of 1.
 	bar:set_value(math.round(bar.value+amount))
 end
--- The GUI stage of Godot's input for these labels, which nothing else in the port has: the
--- wheel over the text scrolls page*factor/16 (RichTextLabel::gui_input), over the bar page/4,
--- and the bar's track and grabber work as in ScrollBar::gui_input. Returns true when used.
-local dragging
-local function hit(label,event)
-	if label._freed or not label._tree or not label:is_visible_in_tree() then return nil end
-	local p = Types.Transform2D.xform(Types.Transform2D.affine_inverse(label:get_global_transform_with_canvas()),event.position)
-	if p.x<0 or p.y<0 or p.x>=label.size.x or p.y>=label.size.y then return nil end
-	return p
-end
-function Rich._gui_input(tree,event)
-	local MouseButton,MouseMotion = Class.byName.InputEventMouseButton,Class.byName.InputEventMouseMotion
-	if dragging then
-		local label = dragging.label
-		if label._freed or not label._tree or not label:is_visible_in_tree() then
-			label._dragging,dragging = nil,nil
-		elseif Class.isInstance(event,MouseMotion) then
-			local p = Types.Transform2D.xform(Types.Transform2D.affine_inverse(label:get_global_transform_with_canvas()),event.position)
-			local _,_,_,_,area,content = grabber(label)
-			if area and area>0 then
-				local bar = label:get_v_scroll_bar()
-				bar:set_value(math.round((dragging.ratio+(p.y-dragging.at)/area)*content))
-			end
-			return true
-		elseif Class.isInstance(event,MouseButton) and event.button_index==1 and not event.pressed then
-			label._dragging,dragging = nil,nil
-			return true
+-- The wheel over the text scrolls page*factor/16 (RichTextLabel::gui_input), over the bar page/4,
+-- and the bar's track and grabber work as in ScrollBar::gui_input.
+function Rich._gui_native(self,event)
+	local kind,p = event._kind,event.position
+	local x,_,top,size,area,content = grabber(self)
+	if kind=="motion" then
+		local drag = self._dragging
+		if drag and area and area>0 then
+			self:get_v_scroll_bar():set_value(math.round((drag.ratio+(p.y-drag.at)/area)*content))
 		end
-	end
-	if not Class.isInstance(event,MouseButton) or not event.pressed then return false end
-	for label in scrollers do
-		if label._tree~=tree then continue end
-		local p = hit(label,event)
-		if not p then continue end
-		local x,_,top,size,_,content = grabber(label)
-		if not x then continue end
-		local onBar = p.x>=x
+	elseif kind=="button" then
 		local index = event.button_index
-		if index==4 or index==5 then
+		if index==1 and not event.pressed then
+			self._dragging = nil
+		elseif not event.pressed or not x then
+			return
+		elseif index==4 or index==5 then
 			local sign = if index==4 then -1 else 1
-			scrollBy(label,sign*(if onBar then label.size.y/4 else label.size.y*(event.factor or 1)/16))
-			return true
-		elseif index==1 and onBar then
+			scrollBy(self,sign*(if p.x>=x then self.size.y/4 else self.size.y*(event.factor or 1)/16))
+			self:accept_event()
+		elseif index==1 and p.x>=x then
 			if p.y<top then
-				scrollBy(label,-label.size.y)
+				scrollBy(self,-self.size.y)
 			elseif p.y<top+size then
-				label._dragging = true
-				dragging = {label=label,at=p.y,ratio=label._vscroll.value/content}
+				self._dragging = {at=p.y,ratio=self._vscroll.value/content}
 			else
-				scrollBy(label,label.size.y)
+				scrollBy(self,self.size.y)
 			end
-			return true
 		end
 	end
-	return false
 end
-require("./SceneTree")._gui_input_hook = Rich._gui_input
 Rich._drawable = true
 function Rich._draw_item(self,R)
 	if self.text=="" or self.size.x<=0 or self.size.y<=0 then return end
 	local list = layout(self).list
 	if self._vscroll then self:get_v_scroll_bar() end
-	local shadow = self["theme_override_colors/font_shadow_color"]
-	if shadow and shadow.a>0 then
-		-- Godot draws the shadow's stroke (the default theme's shadow_outline_size is 1),
-		-- then its fill, both at the shadow offset.
-		local ox = self["theme_override_constants/shadow_offset_x"] or 1
-		local oy = self["theme_override_constants/shadow_offset_y"] or 1
-		local stroke = self["theme_override_constants/shadow_outline_size"] or 1
+	local items = Themes.items(self)
+	local shadow = items.font_shadow_color
+	if shadow.a>0 then
+		-- Godot draws the shadow's stroke, then its fill, both at the shadow offset.
+		local ox,oy,stroke = items.shadow_offset_x,items.shadow_offset_y,items.shadow_outline_size
 		if stroke>0 then drawRun(self,R,list,stroke,shadow,ox,oy) end
 		drawRun(self,R,list,0,shadow,ox,oy)
 	end
-	local outline = self:get_theme_constant("outline_size")
-	if outline>0 then drawRun(self,R,list,outline,self:get_theme_color("font_outline_color"),0,0) end
+	if items.outline_size>0 then drawRun(self,R,list,items.outline_size,items.font_outline_color,0,0) end
 	drawRun(self,R,list,0,nil,0,0)
 	drawBar(self,R)
 end
-local function setup()
-	Loader.registerExtension("ttf",function(path)
-		local f = Class.instantiate(FontFile)
-		f.resource_path = path
-		return f
-	end)
-end
-return {setup=setup,Font=Font,FontFile=FontFile,FontVariation=Variation,RichTextLabel=Rich}
+return {RichTextLabel=Rich}

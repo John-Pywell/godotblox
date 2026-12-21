@@ -2198,8 +2198,13 @@ function Renderer._installReplay()
 				if handler and rawequal(color, WHITE) then
 					handler(m, curItem, tex, list[i + 2], list[i + 3], list[i + 4], list[i + 5], list[i + 6], list[i + 7], list[i + 8], list[i + 9], list[i + 10], list[i + 11])
 				else
+					local smooth = LIN
+					if smooth and tex._nearest then
+						LIN = false
+					end
 					drawTexture(tex, list[i + 2], list[i + 3], list[i + 4], list[i + 5], list[i + 6], list[i + 7], list[i + 8], list[i + 9], list[i + 10], list[i + 11],
 						MR * color.r, MG * color.g, MB * color.b, MA * color.a)
+					LIN = smooth
 				end
 				i += 13
 			elseif op == 3 then -- shape: shape, x, y, colour
@@ -3444,14 +3449,14 @@ function cull(ci, pr, pg, pb, pa, z, tf, ysorted)
 	end
 	local n = #ch
 	local isCtl = rawget(ci, "_ctl")
-	if n == 0 and not (isCtl and rawget(ci, "clip_contents")) then
+	if n == 0 and not (isCtl and rawget(ci, "_clips")) then
 		if rawget(ci, "_drawable") then
 			attach(ci, r, g, b, a, z, tf)
 		end
 		return
 	end
 	local ox,oy,ex,ey,oldClip
-	if isCtl and rawget(ci, "clip_contents") then
+	if isCtl and rawget(ci, "_clips") then
 		if ci._xd then updateGlobal(ci) end
 		if ci._gb==0 and ci._gc==0 and KB==0 and KC==0 then
 			ox,oy,ex,ey,oldClip=CX0,CY0,CX1,CY1,CLIP
@@ -3768,6 +3773,15 @@ function Renderer.layerTransform(layer)
 	return a, b, c, d, tx, ty
 end
 
+-- What a window shows ends at its edges; every other canvas ends at those of the target.
+local function clipCanvas(node, w: number, h: number)
+	CX0, CY0, CX1, CY1, CLIP = 0, 0, w, h, false
+	if node and node._is_window then
+		local x, y, size = node.offset.x, node.offset.y, node._windowSize
+		CX0, CY0, CX1, CY1, CLIP = max(0, x), max(0, y), min(w, x + size.x), min(h, y + size.y), true
+	end
+end
+
 local function canvasLess(x, y)
 	if x.layer ~= y.layer then
 		return x.layer < y.layer
@@ -4054,6 +4068,7 @@ local function renderViewport(vp, target, w: number, h: number, clear)
 		else
 			setCanvasTransform(Renderer.layerTransform(node))
 		end
+		clipCanvas(node, w, h)
 		viewLeft = nil
 		if screenPass and not node and KB == 0 and KC == 0 and KA > 0 and KD > 0 then
 			viewLeft,viewTop,viewRight,viewBottom = -KX/KA,-KY/KD,(w-KX)/KA,(h-KY)/KD
@@ -4328,6 +4343,7 @@ function Renderer.scanOnly(dt: number)
 		else
 			setCanvasTransform(Renderer.layerTransform(node))
 		end
+		clipCanvas(node, VW, VH)
 		viewLeft = nil
 		if not node and KB == 0 and KC == 0 and KA > 0 and KD > 0 then
 			viewLeft,viewTop,viewRight,viewBottom = -KX/KA,-KY/KD,(VW-KX)/KA,(VH-KY)/KD

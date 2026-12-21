@@ -61,6 +61,7 @@ local ModuleInput = {}
 -- InputEvent hierarchy (core/input/input_event.cpp)
 ---------------------------------------------------------------------------------------------
 local InputEvent = Class.native("InputEvent", Resource)
+InputEvent._kind = "" -- which of the classes below it is, for a quick look
 InputEvent.DEVICE_ID_EMULATION = -1
 InputEvent.DEVICE_ID_INTERNAL = -2
 Class.prop(InputEvent, "device", 0)
@@ -130,8 +131,19 @@ function InputEvent.accumulate(_self, _event): boolean
 	return false
 end
 
-function InputEvent.xformed_by(self, _xform, _ofs)
-	return self
+-- A copy with its position, and its motion, taken through a transform; events without one stay.
+function InputEvent.xformed_by(self, xform, offset)
+	local position = self.position
+	if position == nil then
+		return self
+	end
+	local copy = table.clone(self)
+	copy.position = Types.Transform2D.xform(xform, if offset then position + offset else position)
+	if self.relative then
+		copy.relative = Types.Transform2D.basis_xform(xform, self.relative)
+		copy.velocity = Types.Transform2D.basis_xform(xform, self.velocity)
+	end
+	return copy
 end
 
 -- action_match(self, event, exact, deadzone) -> match, pressed, strength, raw
@@ -216,6 +228,7 @@ end
 
 -- InputEventKey -------------------------------------------------------------------------------
 local InputEventKey = Class.native("InputEventKey", InputEventWithModifiers)
+InputEventKey._kind = "key"
 Class.prop(InputEventKey, "pressed", false)
 Class.prop(InputEventKey, "keycode", 0)
 Class.prop(InputEventKey, "physical_keycode", 0)
@@ -369,6 +382,7 @@ Class.prop(InputEventMouse, "position", ZERO)
 Class.prop(InputEventMouse, "global_position", ZERO)
 
 local InputEventMouseButton = Class.native("InputEventMouseButton", InputEventMouse)
+InputEventMouseButton._kind = "button"
 Class.prop(InputEventMouseButton, "factor", 1)
 Class.prop(InputEventMouseButton, "button_index", 0)
 Class.prop(InputEventMouseButton, "canceled", false)
@@ -428,6 +442,7 @@ function InputEventMouseButton.as_text(self): string
 end
 
 local InputEventMouseMotion = Class.native("InputEventMouseMotion", InputEventMouse)
+InputEventMouseMotion._kind = "motion"
 Class.prop(InputEventMouseMotion, "tilt", ZERO)
 Class.prop(InputEventMouseMotion, "pressure", 0)
 Class.prop(InputEventMouseMotion, "pen_inverted", false)
@@ -464,6 +479,7 @@ end
 
 -- InputEventJoypadMotion / JoypadButton ------------------------------------------------------
 local InputEventJoypadMotion = Class.native("InputEventJoypadMotion", InputEvent)
+InputEventJoypadMotion._kind = "joyaxis"
 Class.prop(InputEventJoypadMotion, "axis", 0)
 Class.prop(InputEventJoypadMotion, "axis_value", 0, function(self, v) v = f32(v) self.axis_value = v self.pressed = abs(v) >= DEFAULT_TOGGLE_DEADZONE end)
 
@@ -517,6 +533,7 @@ function InputEventJoypadMotion.as_text(self): string
 end
 
 local InputEventJoypadButton = Class.native("InputEventJoypadButton", InputEvent)
+InputEventJoypadButton._kind = "joybutton"
 Class.prop(InputEventJoypadButton, "button_index", 0)
 Class.prop(InputEventJoypadButton, "pressure", 0)
 Class.prop(InputEventJoypadButton, "pressed", false)
@@ -557,6 +574,7 @@ end
 
 -- InputEventAction ----------------------------------------------------------------------------
 local InputEventAction = Class.native("InputEventAction", InputEvent)
+InputEventAction._kind = "action"
 Class.prop(InputEventAction, "action", "")
 Class.prop(InputEventAction, "pressed", false)
 Class.prop(InputEventAction, "strength", 1)
@@ -614,6 +632,7 @@ end
 
 -- Screen touch / drag (minimal: nothing feeds them on this platform yet) ---------------------
 local InputEventScreenTouch = Class.native("InputEventScreenTouch", InputEventFromWindow)
+InputEventScreenTouch._kind = "touch"
 Class.prop(InputEventScreenTouch, "index", 0)
 Class.prop(InputEventScreenTouch, "position", ZERO)
 Class.prop(InputEventScreenTouch, "canceled", false)
@@ -626,6 +645,7 @@ function InputEventScreenTouch.as_text(self): string
 end
 
 local InputEventScreenDrag = Class.native("InputEventScreenDrag", InputEventFromWindow)
+InputEventScreenDrag._kind = "drag"
 Class.prop(InputEventScreenDrag, "index", 0)
 Class.prop(InputEventScreenDrag, "tilt", ZERO)
 Class.prop(InputEventScreenDrag, "pressure", 0)

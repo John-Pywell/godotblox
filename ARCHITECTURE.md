@@ -339,13 +339,30 @@ servers against one simulated store (`tests/roblox/`).
 * Shaders are not translated. A `ShaderMaterial` draws its texture unchanged unless the port
   registers a Luau version of the shader in `Hooks.shaders`.
 
+## User interface
+
+* The controls are ported from Godot's source: layout and containers (`scene/Control.luau`,
+  `scene/gui/Containers.luau`), theme items (`scene/Theme.luau`), focus and the mouse
+  (`scene/gui/Focus.luau`, `Gui.luau`), and a module under `scene/gui/` for each family of
+  controls. Ranges, buttons, `LineEdit`, `SpinBox`, `TextEdit`, `OptionButton` and
+  `ScrollContainer` do what they do in Godot with the mouse, the keys and code.
+* Text is shaped and broken into lines by `scene/text/Shaped.luau` with the metrics and glyph
+  pictures of `scene/text/Faces.luau`, which the asset build makes. `Font`, `TextLine`,
+  `TextParagraph`, `TextServer` and every control with text work on these two.
+* `Window`, `Popup`, `PopupPanel` and `PopupMenu` (`scene/gui/Windows.luau`, `Popups.luau`,
+  `PopupMenu.luau`) are shown inside the main window, as Godot does with embedded subwindows:
+  drawn above all canvases and cut off at their edges. The focused one takes every event.
+* A `Label3D` (`scene/Label3D.luau`) is a mesh of glyphs with materials like any other mesh of
+  the 3D world, and also plain rectangles (`label._sheets`) for a back end that draws glyphs in
+  its own way.
+
 ## Known limits
 
 * Nothing draws or simulates 3D yet: the 3D classes hold and compute data (transforms, meshes
   and their arrays, materials, curves and paths, skeletons and their poses). What they tell a
   back end is listed at the top of `scene/Node3D.luau`, `scene/MeshInstance3D.luau`,
-  `scene/Skeleton3D.luau` and `scene/graphics/Materials.luau`. 3D physics, lights, cameras that
-  draw and navigation are stubs.
+  `scene/Skeleton3D.luau` and `scene/graphics/Materials.luau`, and for texts at the top of
+  `scene/Label3D.luau`. 3D physics, lights, cameras that draw and navigation are stubs.
 * `AnimationPlayer` plays capture tracks as continuous ones and ignores bezier and
   animation-playback tracks, does not make sounds quieter while their animation fades, and does
   not read compressed tracks. There is no `AnimationTree`, no `SkeletonIK3D`, and no
@@ -372,8 +389,25 @@ servers against one simulated store (`tests/roblox/`).
 * A class of Godot's that the runtime does not implement still exists, with its constants,
   property defaults and signals (`scene/Natives.luau`): its properties can be set and read, and
   a method of it that nothing implements warns once and returns the default of its return type.
-* Text is drawn for `RichTextLabel` only. `Label`, `Button` text, `LineEdit` and the other
-  text controls exist as stubs, so their text is not shown.
+* Text runs from left to right; a character is one glyph, apart from the font's standard
+  ligatures, so a letter and a combining mark take the room of two. A character no font of the
+  game has is drawn as `?`.
+* `TabContainer`, `TabBar`, `Tree`, `ItemList`, `MenuButton`, `ColorPicker`, `GraphEdit`,
+  `CodeEdit` and the dialogs are stubs. A `RichTextLabel` shows its BBCode text; the calls that build a text (`push_*`, `add_image`,
+  `newline`, `pop`), that count or measure its lines and paragraphs, and its selection are not
+  there. Controls do not drag and drop data.
+* Windows have no title bar, no border and nothing the player could move or resize them with, and
+  `exclusive` does not keep other windows from getting events. A `PopupMenu` has no submenus.
+* `LineEdit` and `TextEdit` have no input methods, no context menu and no dragging of a selected
+  text. `TextEdit` has one caret, and no gutters, minimap, syntax highlighting, search, hidden
+  lines, block caret or marks for tabs and spaces. Copied text stays inside the game where the
+  platform has no clipboard.
+* Keys given to a `SubViewport` with `push_input` go to the control that has the focus in the
+  main window.
+* `TextServer` does not change fonts (`font_set_*`; the `Font` does that) or make glyphs, and the
+  place of a glyph in its texture is not Godot's. A size no atlas was built for is drawn from
+  another size, with a warning that names what to add to `godotblox.json`.
+* A theme item read in the frame it was set in is the new one, where Godot may still give the old.
 * Drawing into another item by its RID (`Texture2D.draw`, `StyleBox.draw`, `Font.draw_string`
   with a `get_canvas_item()`) works only while that item is being drawn. `draw_multimesh`,
   `draw_animation_slice` and `clip_uv` do nothing. A material of an item applies to its

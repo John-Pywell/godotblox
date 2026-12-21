@@ -95,7 +95,7 @@ function Main.boot(opts)
 	-- The root viewport has the project's base size, which the platform scales to the screen.
 	local display = project and project.sections.display or {}
 	local size = vector.create(display["window/size/viewport_width"] or 1152, display["window/size/viewport_height"] or 648, 0)
-	root._size = size
+	root._size, root._isMain = size, true
 	root.content_scale_size = size
 	local rendering = project and project.sections.rendering or {}
 	root.canvas_item_default_texture_filter = rendering["textures/canvas_textures/default_texture_filter"] or 1

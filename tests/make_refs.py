@@ -58,6 +58,8 @@ def record(exe: Path, name: str, files: list[Path], script: str, args: list[str]
 		for file in files:
 			shutil.copy(file, project / file.name)
 		out = Path(tmp) / "out.json"
+		if any(file.suffix in (".ttf", ".png", ".csv") for file in files):
+			godot_api.run_godot(exe, project, ["--import"])
 		done = godot_api.run_godot(exe, project, [*(flags or []), "-s", script, "--", *(args or []), str(out)])
 		if done.returncode != 0 or not out.is_file():
 			sys.stderr.write(done.stdout + done.stderr)
@@ -147,12 +149,12 @@ def suite_random(exe: Path) -> None:
 	write(ref / "random_ref.json", record(exe, "random_ref", [ref / "gen_random_ref.gd"], "gen_random_ref.gd"))
 
 
-def suite_resources3d(exe: Path, only: str = "") -> None:
+def suite_resources3d(exe: Path, only: list[str]) -> None:
 	project = TESTS / "resources3d" / "project"
 	helpers = ("record", "scenario")
 	files = sorted(f for f in project.iterdir() if f.name != "project.godot")
 	for script in files:
-		if script.suffix == ".gd" and script.stem not in helpers and not script.stem.startswith("part_") and only in script.stem:
+		if script.suffix == ".gd" and script.stem not in helpers and not script.stem.startswith("part_") and (not only or any(o in script.stem for o in only)):
 			write(TESTS / "resources3d" / "ref" / f"{script.stem}_ref.json",
 				record(exe, "resources3d", files, "record.gd", [script.stem], flags=["--fixed-fps", "60", "--quit-after", "2000"]) + "\n")
 
@@ -160,14 +162,30 @@ def suite_resources3d(exe: Path, only: str = "") -> None:
 # The cases of tests/ui/project that each reference file holds.
 UI_CASES = {
 	"drawing": ["redraw_order"],
+	"text": ["text_metrics", "text_lines", "text_server"],
+	"layout": ["layout", "containers"],
+	"theme": ["themes", "boxes"],
+	"ranges": ["ranges"],
+	"labels": ["labels", "label_words"],
+	"buttons": ["buttons"],
+	"input": ["routes", "order", "focus", "pressing"],
+	"line_edit": ["typing"],
+	"text_edit": ["editing"],
+	"spin_box": ["spins"],
+	"label3d": ["label3d"],
+	"popups": ["popups", "choosing", "bars"],
 }
+
+
+ui_only: list[str] = []  # the references of UI_CASES to record; none named: all
 
 
 def suite_ui(exe: Path) -> None:
 	project = TESTS / "ui" / "project"
 	ref = TESTS / "ui" / "ref"
 	files = [ref / "record.gd", *(p for p in sorted(project.iterdir()) if p.suffix != ".godot")]
-	for name, cases in UI_CASES.items():
+	for name in ui_only or UI_CASES:
+		cases = UI_CASES[name]
 		write(ref / f"{name}_ref.json", record(exe, "ui_ref", files, "record.gd", cases,
 			flags=["--fixed-fps", "60"], project_file=project / "project.godot"))
 
@@ -214,8 +232,10 @@ def main() -> int:
 	ap = argparse.ArgumentParser(description="Record the reference data of the tests in Godot.")
 	ap.add_argument("suites", nargs="*", choices=[*SUITES, []], help="suites to record (default: all)")
 	ap.add_argument("--godot", help="Godot console executable (default: $GODOTBLOX_GODOT or a usual install folder)")
-	ap.add_argument("--only", default="", help="of resources3d, only the scenarios with this in their name")
+	ap.add_argument("--only", nargs="+", default=[], help="of the ui suite, the references to record; "
+		"of resources3d, the scenarios with one of these in their name")
 	args = ap.parse_args()
+	ui_only.extend(args.only)
 	exe = godot_api.find_godot(args.godot)
 	if exe is None:
 		raise SystemExit(f"Godot {godot_api.GODOT_VERSION} not found. Set GODOTBLOX_GODOT to its console executable.")
