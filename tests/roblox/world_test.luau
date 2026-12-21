@@ -148,9 +148,13 @@ local services = {
 		end,
 		CreateMeshPartAsync = function(_self, content, options)
 			task.wait()
-			assert(content.fixed and content.fixed.gone, "a mesh is fixed, and makes room for others, before it is shown")
+			assert(content.uri or (content.fixed and content.fixed.gone), "a mesh is fixed, and makes room for others, before it is shown")
 			assert(options.CollisionFidelity == Enum.CollisionFidelity.Box)
-			return Instance.new("MeshPart")
+			local part = Instance.new("MeshPart")
+			if content.uri then
+				made.skinned = content.uri
+			end
+			return part
 		end,
 		CreateSurfaceAppearanceAsync = function(_self, maps)
 			task.wait()
@@ -413,7 +417,20 @@ end
 
 T.section("bones")
 do
-	local arm = driver.part(driver.file("arm"), driver.stage({}, true))
+	local ready = Stage.sourceReady
+	local told = nil
+	Stage.sourceReady = function(source)
+		told = source
+	end
+	local held = driver.file("arm")
+	T.eq(held.ready, false, "a mesh with bones that the place holds unskinned is made again")
+	T.ok(driver.file("crate").ready == nil, "one without bones is used as it is")
+	task.wait(0.05)
+	Stage.sourceReady = ready
+	T.ok(told == held and held.ready == true, "made in the background")
+	T.ok(held.template ~= place.Meshes.arm and made.skinned == place.Meshes.arm.MeshId, "from the same mesh")
+	T.eq(#held.template:GetChildren(), 2, "with the same bones")
+	local arm = driver.part(held, driver.stage({}, true))
 	local rests = { V(0, 1, 0), V(0, 3, 0) }
 	local turned = driver.frame(V(2, 3, 0), V(0, 1, 0), V(-1, 0, 0), V(0, 0, 1))
 	driver.pose(arm, rests, { driver.frame(V(0, 1, 0), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)), turned }, 2)

@@ -124,6 +124,15 @@ local function boot(script: LocalScript, options, status: ScreenGui)
 	Platform.headless = false
 	Platform.render = Display
 	Display.guiName = Config.name
+	-- The game's picture stays clear of Roblox's top bar, whose buttons would cover it.
+	local function topbar()
+		local ok, height = pcall(function()
+			return math.max(GuiService.TopbarInset.Height, GuiService:GetGuiInset().Y)
+		end)
+		Display.setTopInset(if ok then height else 0)
+	end
+	topbar()
+	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(topbar)
 	Platform.locale = player.LocaleId
 	if options.setup then
 		options.setup()

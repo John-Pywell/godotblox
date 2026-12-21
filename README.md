@@ -209,6 +209,8 @@ Godot.
 | `godot_api.py` | finds Godot; dumps and caches `extension_api.json`, class instances and the default font |
 | `assets.py` | images, audio, fonts (`docs/ASSETS.md`) |
 | `cloud_assets.py` | the list of files a published build needs as Roblox assets |
+| `check_pictures.py` | reads the text and codes in the pictures to upload, and flags what leads off Roblox |
+| `upload_assets.py`, `upload_meshes.py` | upload the pictures and sounds (Open Cloud) and the meshes (Studio), into an asset map |
 | `blobs.py` | compresses the long arrays of the models for the place (`docs/ASSETS.md`) |
 | `place.py` | the place file |
 | `run_headless.py` | runs a port under Lune (`--scene`, `--render`, `--shot`, `--strict`, ...) |

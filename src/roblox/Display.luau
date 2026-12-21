@@ -424,8 +424,10 @@ end
 function Gfx.succeed(new,old)
 	if retiring[old] then new.pred = old end
 end
--- Pixels at the top of the screen the picture keeps clear of, for screens
--- tapped directly that Roblox's top bar buttons would otherwise cover.
+-- Pixels at the top of the screen the picture keeps clear of: Roblox's top bar.
+-- The picture keeps as much clear at the bottom, so that its middle is the
+-- screen's, where the 3D camera's is (World.luau matches its angle to the
+-- picture). The 3D world shows only in the picture, as in the game.
 -- (Fields, not locals: this file is near Luau's limit of 200 locals.)
 Gfx._topInset = 0
 -- Name of the ScreenGui the game is drawn in.
@@ -456,8 +458,6 @@ function Gfx.screen(w,h)
 	bg.Parent = gui
 	canvas = Instance.new("Frame")
 	canvas.Name = "Game"
-	canvas.AnchorPoint = center
-	canvas.Position = U2(.5,.5)
 	canvas.BorderSizePixel = 0
 	canvas.ClipsDescendants = true
 	canvas.Parent = bg
@@ -467,14 +467,31 @@ function Gfx.screen(w,h)
 		local size, pos = canvas.AbsoluteSize, canvas.AbsolutePosition
 		if size and pos then Gfx._bx, Gfx._by, Gfx._bw, Gfx._bh = pos.X, pos.Y, size.X, size.Y end
 	end
-	-- Draw behind CoreGui. Only the display aspect ratio limits the game area,
-	-- unless a strip at the top is kept clear (Gfx.setTopInset).
+	-- Black bars over the screen outside the picture (the Letterbox frame is
+	-- see-through while the 3D world is shown).
+	local bars = {}
+	for i = 1, 4 do
+		local bar = Instance.new("Frame")
+		bar.Name = "Bar"
+		bar.BorderSizePixel = 0
+		bar.BackgroundColor3 = Color3.new(0,0,0)
+		bar.Parent = bg
+		bars[i] = bar
+	end
+	-- Draw behind CoreGui. The display's aspect ratio and the strips kept
+	-- clear (Gfx.setTopInset) limit the game area.
 	local function resize()
 		local size = bg.AbsoluteSize
-		local top = min(Gfx._topInset, size.Y*.4)
-		local scale = max(0,min(size.X/width,(size.Y-top)/height))
-		canvas.Size = UDim2.fromOffset(math.round(width*scale),math.round(height*scale))
-		canvas.Position = if top > 0 then UDim2.new(.5,0,.5,math.round(top/2)) else U2(.5,.5)
+		local top = min(Gfx._topInset, size.Y*.2)
+		local scale = max(0,min(size.X/width,(size.Y-2*top)/height))
+		local w,h = math.round(width*scale),math.round(height*scale)
+		local x,y = math.floor((size.X-w)/2),math.floor((size.Y-h)/2)
+		canvas.Size = UDim2.fromOffset(w,h)
+		canvas.Position = UDim2.fromOffset(x,y)
+		bars[1].Position,bars[1].Size = UDim2.fromOffset(0,0),UDim2.new(1,0,0,y)
+		bars[2].Position,bars[2].Size = UDim2.fromOffset(0,y+h),UDim2.new(1,0,1,-(y+h))
+		bars[3].Position,bars[3].Size = UDim2.fromOffset(0,y),UDim2.fromOffset(x,h)
+		bars[4].Position,bars[4].Size = UDim2.fromOffset(x+w,y),UDim2.new(1,-(x+w),0,h)
 		updateBounds()
 	end
 	Gfx._resizeScreen = resize

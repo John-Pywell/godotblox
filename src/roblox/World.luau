@@ -98,6 +98,37 @@ function World.driver(root)
 
 	local fileSources = {}
 
+	-- The bones of a mesh file are children of its MeshPart, named by the binds they stand for.
+	local function bonesOf(part)
+		local bones = {}
+		for _, child in part:GetChildren() do
+			if child:IsA("Bone") then
+				bones[#bones + 1] = child
+			end
+		end
+		return bones -- (in the order of the build's list)
+	end
+
+	-- A MeshPart that the place holds can draw its mesh unskinned, its bones moving nothing. One
+	-- made from the same mesh while the game runs is skinned: it takes the template's place.
+	local function skin(source, template)
+		source.ready = false
+		task.spawn(function()
+			local ok, part = pcall(AssetService.CreateMeshPartAsync, AssetService, Content.fromUri(template.MeshId), PART)
+			if ok then
+				part.Size = template.Size
+				for _, bone in bonesOf(template) do
+					bone:Clone().Parent = part
+				end
+				source.template = plain(part)
+			else
+				warnOnce("skin", "World: a body stays in its rest pose, its mesh cannot be skinned: " .. tostring(part))
+			end
+			source.ready = true
+			Stage.sourceReady(source)
+		end)
+	end
+
 	function driver.file(name: string)
 		local source = fileSources[name]
 		if source == nil then
@@ -109,19 +140,11 @@ function World.driver(root)
 			end
 			source = { template = plain(template) }
 			fileSources[name] = source
-		end
-		return source
-	end
-
-	-- The bones of a mesh file are children of its MeshPart, named by the binds they stand for.
-	local function bonesOf(part)
-		local bones = {}
-		for _, child in part:GetChildren() do
-			if child:IsA("Bone") then
-				bones[#bones + 1] = child
+			if template:IsA("MeshPart") and not template.HasSkinnedMesh and #bonesOf(template) > 0 then
+				skin(source, template)
 			end
 		end
-		return bones -- (in the order of the build's list)
+		return source
 	end
 
 	-- A mesh file without the triangles that some of its bones hold.
@@ -631,15 +654,33 @@ function World.driver(root)
 	------------------------------------------------------------------------------------------
 	-- Camera and surroundings
 	------------------------------------------------------------------------------------------
-	local function lens(camera, transform, into, size)
+	-- `size`: the camera's viewport; `picture`: the game's picture in its middle, which the
+	-- camera's angle is that of (the whole viewport without one).
+	local function lens(camera, transform, into, size, picture)
 		local scale = Stage.scale
 		local b = transform.basis
 		into.CFrame = CFrame.fromMatrix(transform.origin * scale, b.x, b.y, b.z)
+		picture = picture or size
 		local fov = camera.fov
 		if camera.keep_aspect == 0 then -- (the angle is that of the width)
-			fov = deg(2 * atan(tan(rad(fov) / 2) * size.Y / max(size.X, 1)))
+			fov = deg(2 * atan(tan(rad(fov) / 2) * picture.Y / max(picture.X, 1)))
+		end
+		if picture.Y > 0 and picture.Y < size.Y then
+			fov = deg(2 * atan(tan(rad(fov) / 2) * size.Y / picture.Y))
 		end
 		into.FieldOfView = clamp(fov, MIN_FOV, MAX_FOV)
+	end
+
+	-- The size of the game's picture on the screen, or nil when it fills it.
+	local function picture()
+		local render = Platform.render
+		if render and render.bounds then
+			local _, _, w, h = render.bounds()
+			if w > 0 and h > 0 then
+				return Vector2.new(w, h)
+			end
+		end
+		return nil
 	end
 
 	function driver.camera(world, camera, transform)
@@ -649,7 +690,7 @@ function World.driver(root)
 			if camera then
 				local into = workspace.CurrentCamera
 				into.CameraType = Enum.CameraType.Scriptable
-				lens(camera, transform, into, into.ViewportSize)
+				lens(camera, transform, into, into.ViewportSize, picture())
 			end
 		elseif camera then
 			lens(camera, transform, view.camera, view.size)

@@ -96,10 +96,25 @@ in the hook `draw_pictures` (`art/evening_ft.png`, `_bk`, `_lf`, `_rt`, `_up`, `
 
 ## Published builds
 
-A published game cannot read Studio's content folder: every image, page, sound and font page
-has to be a Roblox asset. `python tools/cloud_assets.py --port <port>` lists the content paths a
-build reads and writes `build/asset-map.template.json`, a map from each path to `null`. Fill in
-the asset ids (uploading is not part of the toolkit) and build with
+A published game cannot read Studio's content folder: every image, page, sound, font page and
+mesh has to be a Roblox asset. `python tools/cloud_assets.py --port <port>` lists the content
+paths a build reads and writes `build/asset-map.template.json`, a map from each path to `null`.
+The upload tools fill in an asset map of the same form:
+
+1. `python tools/check_pictures.py --port <port>` reads the text and the codes in every picture.
+   Roblox moderates the account that uploads, not only the file: one picture with a web address
+   on a sign, a QR code or a phone number can suspend it. The check lists what it finds; a flagged
+   picture is changed in the game, or, once seen to be harmless, listed in the port's
+   `godotblox.json` as `"uploads": {"reviewed": [...]}`.
+2. `python tools/upload_assets.py --port <port> --map map.json` uploads the pictures and sounds
+   through Open Cloud, with an API key that may write assets (`ROBLOX_API_KEY`, or the file
+   `~/.roblox-api-key`). It sends only pictures the check passed, one at a time with a pause, and
+   stops at the first request Roblox refuses.
+3. `python tools/upload_meshes.py --port <port> --map map.json` uploads the meshes from a Studio
+   open in Edit mode (Open Cloud takes no meshes in Roblox's own form), bones and all.
+
+Both upload tools skip what the map already names and upload a file's bytes once, so they can be
+stopped and run again. Build with
 `python tools/place.py --port <port> --assets map.json`; the place then carries the map as its
 `ContentMap` module and loads nothing from the content folder. The header of
 `tools/cloud_assets.py` shows what an entry can be: an id, a region of a longer sound, or a mark
