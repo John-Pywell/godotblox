@@ -7,6 +7,8 @@ extends SceneTree
 
 const CELLS = 8 # the ground is CELLS by CELLS squares
 const SIZE = 8.0 # metres along each side of the ground
+const FIELD = 1200.0 # metres along the two straight sides of the field, one triangle beside the ground
+const FIELD_TEXEL = 100.0 # metres of the field that its picture covers
 const DOTS = 4 # the pictures are DOTS by DOTS pixels
 
 func _initialize() -> void:
@@ -16,6 +18,8 @@ func _initialize() -> void:
 	grass.resource_name = "Grass"
 	grass.albedo_texture = ImageTexture.create_from_image(dots(false))
 	grass.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	grass.uv1_scale = Vector3(2.0, 3.0, 1.0)
+	grass.uv1_offset = Vector3(0.25, 0.5, 0.0)
 	var path := StandardMaterial3D.new()
 	path.resource_name = "Path"
 	path.albedo_color = Color(0.8, 0.7, 0.5)
@@ -44,6 +48,14 @@ func _initialize() -> void:
 	faces.name = "Faces"
 	faces.shape = ground_mesh.create_trimesh_shape()
 	body.add_child(faces)
+	var field := []
+	field.resize(Mesh.ARRAY_MAX)
+	field[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3(FIELD, 0.0, 0.0), Vector3(0.0, 0.0, FIELD)])
+	field[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP])
+	field[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2.ZERO, Vector2(FIELD, 0.0) / FIELD_TEXEL, Vector2(0.0, FIELD) / FIELD_TEXEL])
+	ground_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, field)
+	ground_mesh.surface_set_name(1, "Field")
+	ground_mesh.surface_set_material(1, grass)
 	var post := CollisionShape3D.new()
 	post.name = "Post"
 	post.position = Vector3(1.0, 0.5, 1.0)

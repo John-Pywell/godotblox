@@ -11,6 +11,7 @@ python tools/assets.py all    --port <port>
 python tools/assets.py images --port <port>
 python tools/assets.py audio  --port <port>
 python tools/assets.py fonts  --port <port>
+python tools/assets.py meshes --port <port>
 ```
 
 `tools/build.py` runs `all`. The tool reads the port's file list (see `ARCHITECTURE.md`, "The
@@ -57,6 +58,17 @@ and optional `mask`; Luau uses `{w, h, opaque, mask}` with slot 4 absent for opa
 - `light`: for the textures of 2D lights, named by folder or file in `assets.light_textures`,
   a 48 by 48 base64 grid of the texture's brightness, which the runtime samples to light a
   moving sprite at its centre.
+
+## Meshes
+
+`tools/assets_meshes.py` writes every surface of the exported models (see "Models") as a file in
+Roblox's own mesh format, `_meshes/<hash>.mesh`, and `meshes.json` and `meshes.luau` say which
+files a surface has and where they go: `["<model>.mesh<N>#<surface>"] = {{file, middle x, y, z,
+size x, y, z}, ...}` in metres. The head of the tool lists what it changes on the way: units
+(`studs_per_metre` of `godotblox.json`, 4 unless set), winding, colours, the texture transform of
+the material, and the splitting of surfaces that are too big for one part. Surfaces on a
+skeleton are left out so far. The
+meshes are not in the upload list of `cloud_assets.py` yet.
 
 ## Published builds
 

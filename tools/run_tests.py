@@ -34,7 +34,7 @@ SCRIPTED = {
 	Path("tests") / "gd2luau": CONVERT,
 	Path("tests") / "ui": CONVERT,
 	Path("tests") / "resources3d": BUILD,
-	Path("tests") / "models": (*BUILD, ("assets.py", "images", "--no-copy")),
+	Path("tests") / "models": (*BUILD, ("assets.py", "images", "--no-copy"), ("assets.py", "meshes", "--no-copy")),
 }
 
 

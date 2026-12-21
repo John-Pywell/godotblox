@@ -6,6 +6,8 @@
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5ktpf"]
 resource_name = "Grass"
 albedo_texture = ExtResource("1_dnpax")
+uv1_scale = Vector3(2, 3, 1)
+uv1_offset = Vector3(0.25, 0.5, 0)
 texture_filter = 0
 
 [sub_resource type="ArrayMesh" id="ArrayMesh_5m0sj"]
@@ -21,6 +23,14 @@ metadata/godotblox_mesh = {
 "name": "Turf",
 "primitive": 3,
 "vertices": 81
+}, {
+"aabb": AABB(0, 0, 0, 1200, 1e-05, 1200),
+"format": 34359738391,
+"indices": 0,
+"material": SubResource("StandardMaterial3D_5ktpf"),
+"name": "Field",
+"primitive": 3,
+"vertices": 3
 }]
 }
 
