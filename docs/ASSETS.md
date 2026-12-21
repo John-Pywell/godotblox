@@ -88,7 +88,7 @@ asset map stops if a page no longer matches what was uploaded.
 
 ## Audio
 
-`audio.json` and `audio.luau` list every WAV and Ogg Vorbis file by its res:// path. `file` is
+`audio.json` and `audio.luau` list every WAV, Ogg Vorbis and MP3 file by its res:// path. `file` is
 the file to play or copy, relative to the port directory when it was processed (below).
 `length`, `loop_begin` and `loop_end` are seconds to six decimals; `loop` enables looping and
 `loop_end = 0` means the end of the stream. `channels`, `rate` in Hz, `bytes` and optional notes
