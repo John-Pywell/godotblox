@@ -12,8 +12,10 @@
 --
 -- Native subclasses hook into the lifecycle by overriding `_enter_native`, `_ready_native`,
 -- `_exit_native`, `_parented`, `_unparented`, `_predelete`, `_internal_process(delta)` and
--- `_internal_physics_process(delta)`; an override must call the parent's version explicitly
--- (`Node2D._enter_native(self)`), classes are flat so there is no automatic chaining.
+-- `_internal_physics_process(delta)`, and `_post_enter_native`, which is called each time a node
+-- and its children have entered the tree, just before `_ready` when that is due. An override
+-- must call the parent's version explicitly (`Node2D._enter_native(self)`): classes are flat, so
+-- there is no automatic chaining.
 
 local Class = require("../core/Class")
 local Signal = require("../core/Signal")
@@ -486,6 +488,10 @@ local function propagateReady(node)
 	while i <= #ch do
 		propagateReady(ch[i])
 		i += 1
+	end
+	local entered = node._post_enter_native
+	if entered then
+		entered(node)
 	end
 	if not node._rd then
 		node._rd = true

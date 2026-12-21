@@ -142,9 +142,19 @@ function H.scenario(name: string)
 	assert(C, `cannot load res://{name}.gd`)
 	local scenario = C.new()
 	scenario.tree = H.tree
-	local ok, message = xpcall(scenario.play, function(e)
+	local ok, message = xpcall(function()
+		scenario:play()
+		if scenario.frames > 0 then
+			for frame = 0, scenario.frames do
+				scenario:step(frame)
+				if frame < scenario.frames then
+					Main.frame(1 / 60)
+				end
+			end
+		end
+	end, function(e)
 		return tostring(e) .. "\n" .. debug.traceback()
-	end, scenario)
+	end)
 	T.ok(ok, `{name} runs to its end: {message}`)
 	local seen = {}
 	for _, key in Dictionary.rawkeys(scenario.out) do

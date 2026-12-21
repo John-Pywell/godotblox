@@ -612,7 +612,8 @@ function Node3D.to_global(self, point)
 	return Transform3D.xform(globalTransform(self), point)
 end
 
--- Sends NOTIFICATION_TRANSFORM_CHANGED to the nodes that asked for it and have moved.
+-- Sends NOTIFICATION_TRANSFORM_CHANGED to the nodes that asked for it and have moved: to the
+-- class (`_transform_notified`), then to the script.
 local function flush()
 	local i = 1
 	while i <= pendingCount do
@@ -620,6 +621,10 @@ local function flush()
 		pending[i] = nil
 		node._xform_queued = nil
 		if node._tree and not node._freed then
+			local hook = node._transform_notified
+			if hook then
+				hook(node)
+			end
 			notify(node, Node3D.NOTIFICATION_TRANSFORM_CHANGED)
 			if node._tree and node._notify_xform then
 				globalTransform(node)

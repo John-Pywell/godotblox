@@ -117,12 +117,12 @@ def suite_node3d(exe: Path) -> None:
 	write(ref / "node3d_ref.json", record(exe, "node3d_ref", [ref / "gen_node3d_ref.gd"], "gen_node3d_ref.gd"))
 
 
-def suite_resources3d(exe: Path) -> None:
+def suite_resources3d(exe: Path, only: str = "") -> None:
 	project = TESTS / "resources3d" / "project"
 	helpers = ("record", "scenario")
 	files = sorted(f for f in project.iterdir() if f.name != "project.godot")
 	for script in files:
-		if script.suffix == ".gd" and script.stem not in helpers and not script.stem.startswith("part_"):
+		if script.suffix == ".gd" and script.stem not in helpers and not script.stem.startswith("part_") and only in script.stem:
 			write(TESTS / "resources3d" / "ref" / f"{script.stem}_ref.json",
 				record(exe, "resources3d", files, "record.gd", [script.stem], flags=["--fixed-fps", "60"]) + "\n")
 
@@ -135,12 +135,16 @@ def main() -> int:
 	ap = argparse.ArgumentParser(description="Record the reference data of the tests in Godot.")
 	ap.add_argument("suites", nargs="*", choices=[*SUITES, []], help="suites to record (default: all)")
 	ap.add_argument("--godot", help="Godot console executable (default: $GODOTBLOX_GODOT or a usual install folder)")
+	ap.add_argument("--only", default="", help="of resources3d, only the scenarios with this in their name")
 	args = ap.parse_args()
 	exe = godot_api.find_godot(args.godot)
 	if exe is None:
 		raise SystemExit(f"Godot {godot_api.GODOT_VERSION} not found. Set GODOTBLOX_GODOT to its console executable.")
 	for name in args.suites or SUITES:
-		SUITES[name](exe)
+		if name == "resources3d":
+			suite_resources3d(exe, args.only)
+		else:
+			SUITES[name](exe)
 	return 0
 
 

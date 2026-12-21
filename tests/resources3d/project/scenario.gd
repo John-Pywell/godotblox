@@ -7,15 +7,16 @@ const FORMAT_BITS := 4294967296
 
 var out := {}
 var tree: SceneTree
-
-
-func run(the_tree: SceneTree) -> Dictionary:
-	tree = the_tree
-	play()
-	return out
+# How many frames of 1/60 s run after `play`. `step` is called at the start of each one, and
+# once more after the last.
+var frames := 0
 
 
 func play() -> void:
+	pass
+
+
+func step(_frame: int) -> void:
 	pass
 
 
