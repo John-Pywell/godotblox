@@ -401,7 +401,11 @@ local function vibration(device,weak,strong)
 end
 Platform.input = {
 	touch=input.TouchEnabled,
-	setMouseMode=function(mode) input.MouseIconEnabled=mode==0 or mode==3 end,
+	setMouseMode=function(mode)
+		input.MouseIconEnabled=mode==0 or mode==3
+		-- (captured: it stays put, and only how far it moved is told)
+		input.MouseBehavior=if mode==2 then Enum.MouseBehavior.LockCenter else Enum.MouseBehavior.Default
+	end,
 	vibrate=vibration,stopVibration=function(d) vibration(d,0,0) end,
 }
 function Devices.connect()

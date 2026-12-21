@@ -102,7 +102,7 @@ asset map stops if a page no longer matches what was uploaded.
 the file to play or copy, relative to the port directory when it was processed (below).
 `length`, `loop_begin` and `loop_end` are seconds to six decimals; `loop` enables looping and
 `loop_end = 0` means the end of the stream. `channels`, `rate` in Hz, `bytes` and optional notes
-describe the file. MP3 files are not handled.
+describe the file.
 
 ### Import rules
 
@@ -351,6 +351,6 @@ them.
 
 - Complex-script shaping, language-specific OpenType substitutions, line breaking across
   scripts and the metrics of real system fonts are approximated: a character is one glyph.
-- MP3 audio is not handled (above), and text from right to left is not shaped.
+- Text from right to left is not shaped.
 - Compositing in the game, audio playback and the behaviour of uploaded assets can only be
   checked in Studio.

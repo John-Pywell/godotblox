@@ -9,12 +9,13 @@
 --     recorder.lights     the same of lights: kind, container, values, frame
 --     recorder.sources    { [source] = true } of what was built and not dropped
 --     recorder.calls      { [function] = how often }; recorder.moves: parts moved in all
+--     recorder.shownViews { [world3d] = {x, y, w, h, alpha} } that the interface showed
 --     recorder.camera, recorder.environment, recorder.sun     as of the last frame
 
 local Recorder = {}
 
 function Recorder.new()
-	local self = { parts = {}, lights = {}, sources = {}, cameras = {}, calls = {}, moves = 0, files = {} }
+	local self = { parts = {}, lights = {}, sources = {}, cameras = {}, views = {}, shownViews = {}, calls = {}, moves = 0, files = {} }
 	local driver = {}
 	self.driver = driver
 
@@ -87,7 +88,12 @@ function Recorder.new()
 	function driver.environment(_world, environment, sun)
 		self.environment, self.sun = environment, sun
 	end
-	function driver.finish() end
+	function driver.view(world, x: number, y: number, w: number, h: number, alpha: number)
+		self.views[world] = { x = x, y = y, w = w, h = h, alpha = alpha }
+	end
+	function driver.finish()
+		self.shownViews, self.views = self.views, {}
+	end
 
 	for name, fn in driver do
 		self.calls[name] = 0

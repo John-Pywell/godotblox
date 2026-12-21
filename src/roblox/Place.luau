@@ -1,0 +1,118 @@
+--!nonstrict
+-- What the client and the server of a place share: where the engine finds the game that the
+-- build put into ReplicatedStorage (tools/place.py), and how it reports errors.
+local RunService = game:GetService("RunService")
+local Platform = require("../engine/core/Platform")
+local Signal = require("../engine/core/Signal")
+
+local Place = {}
+
+-- The game runs at a fixed 60 frames a second, as Godot does with a 60 Hz display: each game
+-- frame is one physics step and one idle frame of 1/60 s.
+Place.STEP = 1 / 60
+-- Longest time that one Heartbeat is counted for.
+local LONGEST = 0.25
+
+-- Before the engine boots. `root`: ReplicatedStorage.<Name>. Returns a table whose `count` is how
+-- many errors scripts raised.
+function Place.install(root: Instance, tag: string)
+	local index = require("@place/Index")
+	local content = require("@place/ContentMap")
+	local Config = require("@place/Config")
+	Platform.name = "Roblox"
+	Platform.studio = RunService:IsStudio()
+	Platform.warn = warn
+	Platform.log = if Platform.studio then print else function() end
+	-- Images and sounds: uploaded assets in a published place, Studio's content folder
+	-- (where tools/assets.py copies them) otherwise.
+	Platform.audioRegions = content and content.audioRegions
+	Platform.audioRates = content and content.audioRates
+	Platform.contentUri = function(path, optional)
+		if not content then
+			return "rbxasset://" .. Config.content .. "/" .. path
+		end
+		if optional then
+			return content[path]
+		end
+		-- One value only: assert would also return the message as a second result.
+		return (assert(content[path], "Missing uploaded asset " .. path))
+	end
+	local modules = {}
+	local function load(group: string, key: string)
+		local path = group .. "/" .. key
+		local name = index[path]
+		if not name then
+			return nil
+		end
+		local result = modules[path]
+		if not result then
+			result = require(root[group]:WaitForChild(name))
+			modules[path] = result
+		end
+		return result
+	end
+	Platform.loadModule = function(path)
+		return load("res", string.sub(path, 7))
+	end
+	Platform.loadAsset = function(name)
+		return load("assets", name)
+	end
+
+	local errors = { count = 0 }
+	local told = {}
+	function errors.report(err, trace)
+		errors.count += 1
+		err = tostring(err)
+		if not told[err] then
+			told[err] = true
+			warn(tag .. err .. "\n" .. (trace or ""))
+		end
+	end
+	Signal.setErrorHandler(errors.report)
+
+	-- A global class lookup can occur in a Luau metamethod, where require cannot yield.
+	-- Resolve the script factories before loading scenes.
+	for _, path in Platform.loadModule("res://_index").class_names do
+		Platform.loadModule(path)
+	end
+	return errors
+end
+
+-- Calls `frame(STEP)` 60 times a second. Real time not simulated yet is kept within half a step
+-- of zero, so that uneven frame times from Roblox still give exactly one step per 60 Hz frame. A
+-- faster display skips the frames that come between; with `catchUp`, a slow machine does up to
+-- that many steps at once instead of letting the game fall behind. `after(dt, ran)` follows
+-- each Heartbeat.
+function Place.run(frame, report, after, catchUp: number?)
+	local pace = 0
+	local busy = false
+	return RunService.Heartbeat:Connect(function(dt)
+		if busy then
+			return
+		end
+		pace += math.min(dt, LONGEST)
+		local ticks = math.floor(pace / Place.STEP + 0.5)
+		if ticks < 1 then
+			return
+		end
+		local steps = math.min(ticks, catchUp or 1)
+		if ticks > steps then
+			pace = 0
+		else
+			pace -= steps * Place.STEP
+		end
+		busy = true
+		for _ = 1, steps do
+			local ok, err = xpcall(frame, debug.traceback, Place.STEP)
+			if not ok then
+				report(err)
+			end
+		end
+		busy = false
+		if after then
+			after(dt)
+		end
+	end)
+end
+
+return Place

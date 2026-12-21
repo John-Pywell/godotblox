@@ -53,6 +53,7 @@ end
 
 -- opts: { mainScene = "res://...tscn" (default: project setting), autoloads = false to skip,
 --         skipAutoloads = { name = true },
+--         windowSize = the size of the player's window, as a vector (see Main.resize),
 --         extraAutoloads = { { name = "Probe", path = "res://probe.gd" } } singletons created
 --                      after the project's own (tests, tools),
 --         beforeTree = function(root, G) called when the autoloads and the main scene exist but
@@ -93,9 +94,14 @@ function Main.boot(opts)
 	local root = Class.instantiate(Class.byName.Window)
 	root.name = "root"
 	tree.root = root
-	-- The root viewport has the project's base size, which the platform scales to the screen.
+	-- A project that stretches its picture has a root viewport of its base size, which the
+	-- platform scales to the screen. Without that, the root viewport is the window's size.
 	local display = project and project.sections.display or {}
 	local size = vector.create(display["window/size/viewport_width"] or 1152, display["window/size/viewport_height"] or 648, 0)
+	Main.stretched = (display["window/stretch/mode"] or "disabled") ~= "disabled"
+	if not Main.stretched and opts.windowSize then
+		size = opts.windowSize
+	end
 	root._size, root._isMain = size, true
 	root.content_scale_size = size
 	local rendering = project and project.sections.rendering or {}
@@ -157,6 +163,20 @@ function Main.boot(opts)
 	tree:_set_root(root)
 	Signal.flushDeferred()
 	return tree
+end
+
+-- The window has another size (whole pixels). It changes the root viewport, and with it what the
+-- controls have to fill, unless the project stretches its picture to any window.
+function Main.resize(w: number, h: number)
+	local root = Main.tree and Main.tree.root
+	if root == nil or Main.stretched or w < 1 or h < 1 or (root._size.x == w and root._size.y == h) then
+		return
+	end
+	local size = vector.create(w, h, 0)
+	Singletons.DisplayServer._windowSize = size
+	root.content_scale_size = size
+	Renderer.resize(w, h)
+	root:_resize(size)
 end
 
 -- Interleaved logic / render pipelining: odd frames run physics (at 30 Hz) and process, even

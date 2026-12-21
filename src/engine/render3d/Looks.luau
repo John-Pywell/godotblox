@@ -24,8 +24,10 @@
 -- `give`, a new look with the defaults above (`Looks.parameter(material, name, default)` reads
 -- a shader parameter). A shader without one gives its `albedo_texture`, `texture_albedo`,
 -- `albedo` or `albedo_color` where it has such parameters, and a warning. The hook is given the
--- node only if `Hooks.nodeLooks[path]` is true: its look then belongs to the one node (values of
--- `set_instance_shader_parameter`).
+-- node only if values of `set_instance_shader_parameter` tell it from the others with the
+-- material: its look then belongs to the one node (`Looks.own(node, name, default)` reads one;
+-- it takes nil for the node). A shader whose code is in a script is found by a part of that code,
+-- in `Hooks.embeddedLooks`.
 
 local Class = require("../core/Class")
 local Hooks = require("../core/Hooks")
@@ -110,6 +112,15 @@ function Looks.parameter(material, name: string, default)
 	return value
 end
 
+-- The value of a shader parameter of one node, or `default` when it has none.
+function Looks.own(node, name: string, default)
+	local value = node and node:get_instance_shader_parameter(name)
+	if value == nil then
+		return default
+	end
+	return value
+end
+
 local function ofBase(material, look)
 	look.texture = material.albedo_texture
 	look.color = rgb(material.albedo_color)
@@ -149,17 +160,36 @@ end
 
 local warned = {}
 
+-- What the game says of a shader: by its path, else by its code. false: nothing.
+local hooked = setmetatable({}, { __mode = "k" }) -- shader -> function
+local function hookOf(shader)
+	local hook = hooked[shader]
+	if hook == nil then
+		hook = Hooks.looks[shader.resource_path] or false
+		if not hook and type(shader.code) == "string" then
+			for part, other in Hooks.embeddedLooks do
+				if string.find(shader.code, part, 1, true) then
+					hook = other
+					break
+				end
+			end
+		end
+		hooked[shader] = hook
+	end
+	return hook
+end
+
 local function ofShader(material, look, node)
 	local shader = material.shader
 	if shader == nil then
 		return
 	end
-	local path = shader.resource_path
-	local hook = Hooks.looks[path]
+	local hook = hookOf(shader)
 	if hook then
-		hook(material, look, if Hooks.nodeLooks[path] then node else nil)
+		hook(material, look, node)
 		return
 	end
+	local path = shader.resource_path
 	if not warned[path] then
 		warned[path] = true
 		Platform.warn(`Looks: {path} has no entry in Hooks.looks`)
@@ -185,15 +215,14 @@ function Looks.of(material, node)
 	if material == nil then
 		return plain
 	end
-	local look = ofMaterial[material]
+	local own = node ~= nil and rawget(node, "_instance_params") ~= nil and Class.isInstance(material, ShaderMaterial)
+	local look = if own then nil else ofMaterial[material]
 	if look then
 		return look
 	end
 	look = fresh()
-	local own = false
 	if Class.isInstance(material, ShaderMaterial) then
-		ofShader(material, look, node)
-		own = material.shader ~= nil and Hooks.nodeLooks[material.shader.resource_path] == true
+		ofShader(material, look, if own then node else nil)
 	elseif Class.isInstance(material, BaseMaterial3D) then
 		ofBase(material, look)
 	end

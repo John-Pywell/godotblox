@@ -665,6 +665,12 @@ local function quad(src,sx,sy,sw,sh,x,y,ux,uy,vx,vy,flipH,flipV,r,g,b,a)
 	bk.n = n+18
 end
 
+function Renderer._view3D(_target, view)
+	if view[1] and Renderer.show3D then
+		Renderer.show3D(table.unpack(view))
+	end
+end
+
 local function drawTexture(tex, dx, dy, dw, dh, sx, sy, sw, sh, flipH, flipV, r, g, b, a)
 	if a <= 0 or sw <= 0 or sh <= 0 then
 		return
@@ -673,6 +679,15 @@ local function drawTexture(tex, dx, dy, dw, dh, sx, sy, sw, sh, flipH, flipV, r,
 	if src == nil then
 		src, sx, sy = resolveSource(tex, sx, sy)
 		if src == nil then
+			-- the picture of a 3D viewport is not made here: whoever draws 3D shows it there
+			if Renderer.show3D and tex._find_viewport and B == 0 and C == 0 then
+				local bk = cur
+				local n = bk.n
+				bk[n + 1] = OP_CALL
+				bk[n + 2] = Renderer._view3D
+				bk[n + 3] = { tex:_find_viewport(), A * dx + TX, D * dy + TY, A * dw, D * dh, a }
+				bk.n = n + 3
+			end
 			return
 		end
 	end
@@ -1525,6 +1540,10 @@ function R.mesh(_, verts, indices, colors, uvs, tex, wrap, slot, own)
 end
 
 function R.rect(_, x, y, w, h, color)
+	local own = curMat and curMat.rect
+	if own then
+		return own(curMat, curItem, x, y, w, h, color)
+	end
 	local r, g, b, a = MR * color.r, MG * color.g, MB * color.b, MA * color.a
 	if a <= 0 then
 		return
@@ -4142,6 +4161,10 @@ setmetatable(subViewports, { __mode = "k" })
 local freshTarget = false
 
 Renderer.enabled = true
+-- show3D(viewport, x, y, w, h, alpha), of render3d/Stage while it draws the 3D world: the
+-- picture of a viewport with a 3D camera is wanted here on the screen, over what was drawn
+-- before it and under what comes next.
+Renderer.show3D = nil
 
 -- Render target of a SubViewport (created on first use by ViewportTexture).
 function Renderer.viewportTarget(vp)
@@ -4515,6 +4538,18 @@ function Renderer.attach(tree, root)
 	if RenderingServer == nil then
 		local Singletons = require("../scene/Singletons")
 		RenderingServer = Singletons.RenderingServer
+	end
+end
+
+-- The root viewport has another size.
+function Renderer.resize(w: number, h: number)
+	VW, VH = w, h
+	if Gfx then
+		if Gfx.resize then
+			Gfx.resize(fb, w, h)
+		else
+			fb = (Gfx.screen or Gfx.create)(w, h)
+		end
 	end
 end
 

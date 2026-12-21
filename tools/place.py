@@ -280,8 +280,14 @@ def build(port: project.Port, output: Path | None = None, assets: Path | None = 
     # The game draws its own controls: no Roblox thumbstick, jump button or character movement.
     player = place.service("StarterPlayer", '<token name="DevTouchMovementMode">5</token>'
                            '<token name="DevComputerMovementMode">3</token>')
-    player.add(Node("StarterPlayerScripts", "StarterPlayerScripts")).add(Node(
+    scripts = player.add(Node("StarterPlayerScripts", "StarterPlayerScripts"))
+    scripts.add(Node(
         "LocalScript", name + "Client", rewrite((port.src / "Main.client.luau").read_text(encoding="utf-8"), name)))
+    # Roblox adds its camera, movement and character sounds to every place, unless something has
+    # their names. They would fight the game over the camera and the mouse.
+    scripts.add(Node("ModuleScript", "PlayerModule", "return {}\n"))
+    for default in ("PlayerScriptsLoader", "RbxCharacterSounds"):
+        scripts.add(Node("LocalScript", default, "-- (in the place of Roblox's own)\n"))
 
     hook = port.hook("place")
     if hook:

@@ -27,10 +27,12 @@ Hooks.embeddedShaders = {}
 -- The same in the 3D world, where a platform without shaders draws a picture with a tint: the
 -- path of a .gdshader file -> function(material, look, node) that fills in what a surface with
 -- this material looks like (render3d/Looks.luau lists the fields). It is asked once for each
--- change of the material. `node` tells nodes with the same material apart, for a shader with
--- values of single instances, and is given to it only if `nodeLooks[path]` is true.
+-- change of the material. `node` tells nodes with the same material apart: it is a node that has
+-- shader values of its own (`set_instance_shader_parameter`), else nil.
 Hooks.looks = {}
-Hooks.nodeLooks = {}
+
+-- The same for shaders whose code a script holds: a string that occurs in it -> the function.
+Hooks.embeddedLooks = {}
 
 -- surroundings(environment) -> {ambient = vector} | nil. The light that comes from everywhere,
 -- as an sRGB colour, where the environment takes it from a sky that a shader draws.

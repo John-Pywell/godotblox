@@ -16,12 +16,11 @@ at any time: godotblox works like an export target. The same runtime runs withou
 with Godot itself.
 
 **State.** The runtime covers 2D games for one player: the game runs in each player's client and
-the server stores that player's files. It was extracted from the finished Roblox port of
-Fountains, a 2D action game of about 650 scripts and 770 scenes. Being added for 3D and
-multiplayer games: Godot's multiplayer API over Roblox's own networking, with lobbies across
-servers (tested headless, not yet in a running experience), and the data of a 3D scene
-(transforms, meshes read from model files, materials, curves) with 3D physics in pure Luau.
-Nothing draws 3D yet. `ARCHITECTURE.md` ("Known limits") lists what else is missing.
+the server stores that player's files. It was extracted from the finished Roblox port of a 2D
+action game of about 650 scripts and 770 scenes. Being added for 3D and multiplayer games:
+Godot's multiplayer API over Roblox's own networking, with lobbies across servers; the 3D world
+drawn with Roblox's parts and lights; and 3D physics in pure Luau. These are tested headless, not
+yet in a running experience. `ARCHITECTURE.md` ("Known limits") lists what is missing.
 
 ## Requirements
 
@@ -100,8 +99,9 @@ Then create, in `roblox/`:
   ```
 
 - `src/Main.client.luau` and `src/Main.server.luau`, copied from `godotblox/templates/`. They
-  are the port's own: the places where games usually differ are marked `Game:`. Copy
-  `Main.headless.luau` too once the port has Luau of its own (hooks) that a headless run needs.
+  start the toolkit's client and server (`src/roblox/Client.luau`, `Server.luau`) with the
+  options of the game: whether it is multiplayer, and its hooks. Copy `Main.headless.luau` too
+  once the port has Luau of its own (hooks) that a headless run needs.
 - `.gitignore` with `generated/` and `build/`.
 
 Build and run:
@@ -148,6 +148,7 @@ uses; `docs/ENGINE_GUIDE.md` is the guide to adding it.
 | `src`, `overrides`, `overlay`, `generated`, `build` | same names | Where those folders are, relative to the port directory |
 | `assets.light_textures` | `[]` | Folders and files of 2D light textures (`docs/ASSETS.md`) |
 | `assets.page_width` | `{}` | Page width for images larger than 1,024 pixels, by folder or file |
+| `meshes.mirrored` | `[]` | Models that the game shows mirrored (a negative scale), as files, folders or single meshes (`"models/car.blend.mesh1"`): a part cannot be, so they get mirrored files as well (`docs/ASSETS.md`) |
 | `fonts.use` | `[]` | Fonts, sizes, outlines and rendering settings that scripts set: `[{"font": "res://ui/body.ttf", "sizes": [15, 30], "outlines": [4], "antialiasing": 0}]` (`docs/ASSETS.md`, Fonts) |
 | `fonts.extra`, `fonts.single_phase`, `fonts.system_fallback` | none | Fonts that the scan of the scenes does not find (`docs/ASSETS.md`, Fonts) |
 | `parity.probe`, `parity.exclude`, `parity.ignore`, `parity.frames` | see `tools/dev/parity.py` | Comparison with Godot |

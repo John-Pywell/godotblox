@@ -4,7 +4,7 @@
     python tools/studio_run.py [--port DIR] - < test.luau
 
 The module returns function(context) -> result, and the result is printed. `context` is what the
-port's client passes: with templates/Main.client.luau it holds Main, tree, globals (the
+port's client passes: src/roblox/Client.luau puts into it Main, tree, globals (the
 autoloads), root (ReplicatedStorage.<Name>), script, Platform, Display, Renderer and Devices of
 the running game. The client listens only in Studio.
 """

@@ -421,6 +421,9 @@ function ViewportTexture._source(self)
 	if vp == nil or Renderer.gfx() == nil then
 		return nil
 	end
+	if Renderer.show3D and rawget(vp, "_camera3d") then
+		return nil -- (the renderer says where it is wanted, and the 3D stage shows it)
+	end
 	-- not cached in _rsrc: the target is re-created when the viewport is resized
 	return Renderer.viewportTarget(vp).src
 end

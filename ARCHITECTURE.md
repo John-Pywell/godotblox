@@ -46,11 +46,13 @@ godotblox/
   src/engine/core/      language runtime: Class, Types, Array, Dictionary, Signal, Co, Variant, Str, ...
   src/engine/scene/     Object, Node, SceneTree, Node2D, physics, animation, tile map, ... (native classes)
   src/engine/render/    canvas traversal, draw commands, software compositor
+  src/engine/render3d/  the 3D world as a list of parts with looks
   src/engine/physics/   2D collision space
   src/engine/physics3d/ the interface to a simulation of 3D physics, and the headless one
   src/engine/gen/       class data taken from Godot (constants, property defaults, signals)
   src/headless/         Lune platform adapter, PNG reader, runner, in-memory network
-  src/roblox/           display back end, lighting, input devices, profile storage, network, lobbies
+  src/roblox/           client and server of a place, interface, 3D world, input devices, profile
+                        storage, network, lobbies
   templates/            Main.client.luau, Main.server.luau, Main.headless.luau to start a port from
   tools/                the Python pipeline, Studio bridge;  tools/bin = lune and luau binaries
   tests/                headless tests of the runtime (Lune)
@@ -128,15 +130,17 @@ ReplicatedStorage.<Name>
     Index                "res/<path>" and "assets/<name>" -> module name
     Config               name, content folder, autoloads to skip
     ContentMap           content path -> uploaded asset id (false in a Studio build)
+    Meshes, Surfaces     of a game with models: what the 3D world is copied from
 ServerStorage.<Name>                              the port's src/server/ modules
 ServerScriptService.<Name>Server                  the port's src/Main.server.luau
 StarterPlayer.StarterPlayerScripts.<Name>Client   the port's src/Main.client.luau
 ```
 
-With the templates the game runs in each player's client, and the server only keeps the
-player's `user://` files in a DataStore: a game for one player. A multiplayer game runs on the
-server too (see "Multiplayer"). There is no character, and the 3D world is empty: a 2D game is
-drawn as interface elements.
+`Client.luau` and `Server.luau` of `src/roblox/` run a place. The game runs in each player's
+client, and the server keeps the player's `user://` files in a DataStore (`Profiles.luau`). That
+is all of a game for one player; a multiplayer game runs on the server too (see "Multiplayer").
+There is no Roblox character, camera script or movement. A 2D game is drawn as interface elements
+over an empty world, a 3D game's world is behind them.
 
 ## Value representation
 
@@ -318,6 +322,9 @@ servers against one simulated store (`tests/roblox/`).
 * The Roblox back end (`src/roblox/Display.luau`) keeps one ImageLabel per drawn image and
   scales each image, glyph and rectangle to the display, preserving fractional positions,
   scaling and rotation. A sprite keeps showing its last loaded frame while a new sheet loads.
+* A project that stretches its picture (`display/window/stretch/mode`) keeps its base size on any
+  screen. Without that the root viewport has the size of the player's screen, and changes with it
+  (`Main.resize`).
 * The headless back end is a software framebuffer, used for pixel comparisons with Godot
   (`tools/dev/render_ref.py`) and for offscreen composition (SubViewport, canvas groups).
 * What scripts draw (`_draw`, the `draw` signal, `draw_*`) is recorded when Godot would redraw
@@ -339,6 +346,27 @@ servers against one simulated store (`tests/roblox/`).
 * A `WorldEnvironment`'s brightness and contrast adjust terrain and sprite colours.
 * Shaders are not translated. A `ShaderMaterial` draws its texture unchanged unless the port
   registers a Luau version of the shader in `Hooks.shaders`.
+
+## The 3D world
+
+Roblox runs no shaders of a game's and draws no triangles that a script hands over each frame: its
+world is made of parts. So `render3d/Stage.luau` turns the visible nodes (meshes, multimeshes,
+labels, lights, cameras) into parts, one for each surface, and after each frame tells a **driver**
+only what changed. The driver of Roblox is `src/roblox/World.luau`; `src/headless/StageRecorder.luau`
+is one that keeps what it is told, for tests and for counting what a level needs.
+
+* **Geometry.** The build writes each surface of a model as a mesh file (`tools/assets_meshes.py`),
+  and the place holds a MeshPart of each, which the driver copies. A shape that scripts or resources
+  make (a BoxMesh, an ArrayMesh, the glyphs of a Label3D) becomes an EditableMesh, shared by the
+  nodes with the same mesh.
+* **Looks.** What a material looks like is put in the few terms such a platform has: a picture, a
+  tint, a glow, how alpha is used (`render3d/Looks.luau`). A shader is a program that nothing can be
+  read off, so the game says what it looks like (`Hooks.looks`). A look also has the size that a
+  texel should have on the surface: the build makes coarser copies of the pictures for that.
+* **Views.** The world of the root viewport is behind the interface. A SubViewport with a world of
+  its own is a ViewportFrame, shown where the interface draws its texture. The picture of a
+  viewport whose camera looks into the main world is the main world: nothing is drawn for it.
+* Nothing 3D is made on the server, or headless without a driver.
 
 ## User interface
 
@@ -449,13 +477,13 @@ vehicles  vehicle_set(body, vehicle?)  vehicle_update(body, dt)
 
 ## Known limits
 
-* Nothing draws 3D yet: the 3D classes hold and compute data (transforms, meshes and their
-  arrays, materials, curves and paths, skeletons and their poses). What they tell a back end is
-  listed at the top of `scene/Node3D.luau`, `scene/MeshInstance3D.luau`, `scene/Skeleton3D.luau`
-  and `scene/graphics/Materials.luau`, and for texts at the top of `scene/Label3D.luau`. Lights, cameras that draw and 3D navigation are stubs.
+* The 3D world on Roblox has only been checked against Lune's instances, not in Studio. Not drawn:
+  skinned meshes (the nodes hold their poses), particles, decals, skies, reflections, and the
+  picture of a SubViewport on a model. 3D navigation is a stub. What the 3D classes tell a back end
+  is listed at the top of `scene/Node3D.luau`, `scene/MeshInstance3D.luau`,
+  `scene/Skeleton3D.luau`, `scene/graphics/Materials.luau` and `scene/Label3D.luau`.
 * 3D physics runs on the headless back end only, which is pure Luau. There are no soft bodies, no
-  custom shapes and no wind (an area's wind is data), `Shape3D.get_debug_mesh` is missing, and
-  `PhysicsServer3D.get_process_info` is always 0. `physics/3d/physics_engine` is not read. A
+  custom shapes and no wind (an area's wind is data), and `PhysicsServer3D.get_process_info` is always 0. `physics/3d/physics_engine` is not read. A
   query that meets a body made through `PhysicsServer3D` gives the `collider_id` that was attached
   to it, but `collider` is null.
 * The headless back end follows Godot Physics, and where Jolt gives something else a game can

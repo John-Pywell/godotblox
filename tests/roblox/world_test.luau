@@ -163,8 +163,19 @@ source = string.gsub(source, "folder%.Parent = workspace", "folder.Parent = work
 workspace.Holder = world
 local World = luau.load(source, { debugName = "World", environment = environment })()
 
-Stage.install(World.driver(place))
+local driver = World.driver(place)
+Stage.install(driver)
 local tree = Main.boot({ autoloads = false, mainScene = "" })
+-- the interface: what the driver asks of src/roblox/Display.luau
+local interface = { seeThrough = nil, placed = {} }
+Platform.render = {
+	setSeeThrough = function(on: boolean)
+		interface.seeThrough = on
+	end,
+	place = function(slot, x, y, w, h)
+		interface.placed[slot.label] = { x, y, w, h }
+	end,
+}
 local window = tree.root
 
 local function add(name: string, properties, parent)
@@ -332,6 +343,31 @@ do
 		end
 	end
 	T.eq(found, 0)
+end
+
+T.section("the interface over the world, and views in it")
+do
+	local eye = add("Camera3D")
+	local viewport = add("SubViewport", { size = V(64, 36, 0), use_own_world_3d = true })
+	add("Camera3D", { fov = 50 }, viewport)
+	add("MeshInstance3D", { mesh = Class.instantiate(Class.byName.BoxMesh) }, viewport)
+	frame()
+	T.eq(interface.seeThrough, true, "the world shows behind the interface")
+	local own = viewport:find_world_3d()
+	T.eq(next(interface.placed), nil)
+	driver.view(own, 10, 20, 300, 200, 0.75)
+	local shown = next(interface.placed)
+	T.ok(shown and shown.ClassName == "ViewportFrame" and shown.Visible and shown.ImageTransparency == 0.25)
+	T.eq(table.concat(interface.placed[shown], " "), "10 20 300 200")
+	driver.finish()
+	T.eq(shown.Visible, true)
+	driver.finish()
+	T.eq(shown.Visible, false, "hidden when nothing asked for it in a frame")
+	eye:free()
+	frame()
+	T.eq(interface.seeThrough, false, "without a camera there is nothing to see")
+	viewport:free()
+	frame()
 end
 
 T.eq(table.concat(warnings, "\n"), "", "no warnings")

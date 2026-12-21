@@ -39,6 +39,8 @@
 --   setLight(light, values)                  {color, energy, range, angle, attenuation, shadow, on}
 --   moveLight(light, frame)                  freeLight(light)
 --   camera(world3d, camera, transform)       every frame, for each world with a camera (nil: none)
+--   view(world3d, x, y, w, h, alpha)         every frame, while the interface is drawn: it shows
+--                                            the picture of a viewport with that world here
 --   environment(world3d, environment, sun)   every frame for the main world; either may be nil
 --   finish()                                 the frame is complete
 
@@ -47,6 +49,7 @@ local Types = require("../core/Types")
 local Platform = require("../core/Platform")
 local Node3DModule = require("../scene/Node3D")
 local Materials = require("../scene/graphics/Materials")
+local Renderer = require("../render/Renderer")
 local Looks = require("./Looks")
 
 local Node3D = Node3DModule.Node3D
@@ -845,6 +848,11 @@ function Stage.install(use)
 		end
 	end
 	Materials.world.changed = materialChanged
+	if use.view then
+		Renderer.show3D = function(viewport, x, y, w, h, alpha)
+			use.view(viewport:find_world_3d(), x, y, w, h, alpha)
+		end
+	end
 end
 
 -- For tests: nothing is drawn any more.
@@ -856,6 +864,7 @@ function Stage.uninstall()
 	Stage.stats = { parts = 0, lights = 0, placed = 0, unmirrored = 0 }
 	mainWorld = nil
 	world.entered, world.exited, world.moved, world.changed = nil, nil, nil, nil
+	Renderer.show3D = nil
 	Materials.world.changed = nil
 end
 

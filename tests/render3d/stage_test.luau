@@ -299,7 +299,6 @@ do
 		look.mode, look.alpha = "blend", m["shader_parameter/fade"]
 		look.color = if node then V(node:get_instance_shader_parameter("tint") or 0, 0, 0) else V(1, 1, 1)
 	end
-	Hooks.nodeLooks["res://ghost.gdshader"] = true
 	local ghost = make("ShaderMaterial", { shader = shader })
 	ghost:set_shader_parameter("fade", 0.75)
 	one:set_material_override(ghost)
@@ -322,6 +321,20 @@ do
 		end
 	end
 	T.eq(found, 1, "and what changed of it")
+	-- a shader whose code is in a script
+	Hooks.embeddedLooks["uniform float halo"] = function(_m, look)
+		look.add = true
+	end
+	local written = make("Shader", { code = "shader_type spatial; uniform float halo;" })
+	one:set_material_override(make("ShaderMaterial", { shader = written }))
+	frame()
+	found = 0
+	for part in recorder.parts do
+		if part.look.add then
+			found += 1
+		end
+	end
+	T.eq(found, 1, "a look from Hooks.embeddedLooks")
 	clean()
 end
 

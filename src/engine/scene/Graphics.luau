@@ -24,6 +24,11 @@ local function handler(draw)
 	return {begin=function(h,_,mat,R) h.mat,h.R=mat,R end,texture=draw}
 end
 Graphics.shaderHandler = handler
+-- Handlers for two shaders that need no code: `plain` draws the item as if it had none,
+-- `nothing` draws nothing of its rectangles and textures. A handler of one's own that is to
+-- draw rectangles (a ColorRect that a shader paints) has `rect(h, item, x, y, w, d, color)`.
+Graphics.plain = {}
+Graphics.nothing = {texture=function() end, rect=function() end}
 
 -- A handler for a shader that rewrites pixels: `gen(mat, src, rx, ry, w, h, t, buf, rowStart,
 -- rowEnd)` fills rows of an RGBA buffer for the source region at time `t`, `keyFn(mat)` names

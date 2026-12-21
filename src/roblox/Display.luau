@@ -462,8 +462,8 @@ function Gfx.screen(w,h)
 	local function resize()
 		local size = bg.AbsoluteSize
 		local top = min(Gfx._topInset, size.Y*.4)
-		local scale = max(0,min(size.X/w,(size.Y-top)/h))
-		canvas.Size = UDim2.fromOffset(math.round(w*scale),math.round(h*scale))
+		local scale = max(0,min(size.X/width,(size.Y-top)/height))
+		canvas.Size = UDim2.fromOffset(math.round(width*scale),math.round(height*scale))
 		canvas.Position = if top > 0 then UDim2.new(.5,0,.5,math.round(top/2)) else U2(.5,.5)
 		updateBounds()
 	end
@@ -472,8 +472,27 @@ function Gfx.screen(w,h)
 	canvas:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateBounds)
 	canvas:GetPropertyChangedSignal("AbsolutePosition"):Connect(updateBounds)
 	gui.Parent = game.Players.LocalPlayer:WaitForChild("PlayerGui")
+	Gfx._letterbox = bg
 	resize()
 	return {screen=true,w=w,h=h}
+end
+-- Whether something is behind the interface: the 3D world.
+function Gfx.setSeeThrough(on)
+	local clear = if on then 1 else 0
+	if Gfx._letterbox and Gfx._letterbox.BackgroundTransparency ~= clear then
+		Gfx._letterbox.BackgroundTransparency,canvas.BackgroundTransparency = clear,clear
+	end
+end
+-- Shows an interface object of someone else's (a ViewportFrame) as the next thing drawn, over a
+-- rectangle of the game's viewport. `slot` = {label = the object}, kept by the caller, who hides it.
+function Gfx.place(slot,x,y,w,h)
+	local label = slot.label
+	if label.Parent ~= canvas then label.Parent = canvas end
+	Gfx._z.assign(slot)
+	if slot.x~=x or slot.y~=y or slot.w~=w or slot.h~=h then
+		label.Position,label.Size = U2(x/width,y/height),U2(w/width,h/height)
+		slot.x,slot.y,slot.w,slot.h = x,y,w,h
+	end
 end
 function Gfx.pointer(point)
 	return (point.X-(Gfx._bx or 0))*width/max(1,Gfx._bw or 0),(point.Y-(Gfx._by or 0))*height/max(1,Gfx._bh or 0)
@@ -3259,6 +3278,25 @@ local function chain(slot)
 		slot = slot.nextSlot
 	end
 	return n,loaded
+end
+-- The game's viewport has another size: every label is a fraction of it, and goes elsewhere.
+function Gfx.resize(img,w,h)
+	width,height = w,h
+	img.w,img.h = w,h
+	cameraX,cameraY = nil,nil
+	local function forget(slot)
+		while slot do
+			slot.x,slot.w = nil,nil
+			slot = slot.nextSlot
+		end
+	end
+	for _,slots in {previous,current} do
+		for _,slot in slots do forget(slot) end
+	end
+	for _,slots in {free,sticky.prev,sticky.cur} do
+		for _,slot in slots do slot.x,slot.w = nil,nil end
+	end
+	Gfx._resizeScreen()
 end
 -- Runs once everything of the frame is drawn, so it takes only labels that nothing drew:
 -- those it bound before (drawn again until they load) and new ones.

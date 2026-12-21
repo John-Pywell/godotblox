@@ -13,8 +13,8 @@
 -- Shapes that no file has become EditableMeshes, and pictures that scripts paint become
 -- EditableImages. Both need "Allow Mesh / Image APIs" in the settings of a published game.
 --
--- A world other than the main one (a SubViewport with a world of its own) is a ViewportFrame,
--- `World.view(world3d)`, for the interface to show where the viewport's texture is drawn.
+-- The main world is behind the interface. Any other (a SubViewport with a world of its own) is a
+-- ViewportFrame, shown where the interface draws the viewport's texture.
 
 local AssetService = game:GetService("AssetService")
 local Lighting = game:GetService("Lighting")
@@ -68,11 +68,6 @@ function World.driver(root)
 	local views = {} -- World3D -> its container
 	local mainView = nil
 	local homes = setmetatable({}, { __mode = "k" }) -- part -> the container it is shown in
-
-	function World.view(world)
-		local view = views[world]
-		return view and view.frame
-	end
 
 	------------------------------------------------------------------------------------------
 	-- Geometry
@@ -358,10 +353,13 @@ function World.driver(root)
 			local frame = Instance.new("ViewportFrame")
 			frame.BackgroundTransparency = 1
 			frame.Size = UDim2.fromScale(1, 1)
+			frame.AnchorPoint = Vector2.zero
+			frame.Visible = false
 			local camera = Instance.new("Camera")
 			camera.Parent = frame
 			frame.CurrentCamera = camera
-			view.folder, view.frame, view.camera = frame, frame, camera
+			view.folder, view.frame, view.camera, view.slot = frame, frame, camera, { label = frame }
+			view.size = Vector2.new(1, 1)
 		end
 		views[world] = view
 		return view
@@ -462,13 +460,25 @@ function World.driver(root)
 	function driver.camera(world, camera, transform)
 		local view = views[world]
 		if view.main then
+			Platform.render.setSeeThrough(camera ~= nil)
 			if camera then
 				local into = workspace.CurrentCamera
 				into.CameraType = Enum.CameraType.Scriptable
 				lens(camera, transform, into, into.ViewportSize)
 			end
 		elseif camera then
-			lens(camera, transform, view.camera, view.frame.AbsoluteSize)
+			lens(camera, transform, view.camera, view.size)
+		end
+	end
+
+	-- The interface shows a viewport with this world here (while it is drawn).
+	function driver.view(world, x: number, y: number, w: number, h: number, alpha: number)
+		local view = views[world]
+		if view and not view.main then
+			view.wanted, view.size = true, Vector2.new(w, h)
+			view.frame.ImageTransparency = 1 - alpha
+			Platform.render.place(view.slot, x, y, w, h)
+			view.frame.Visible = true
 		end
 	end
 
@@ -526,6 +536,14 @@ function World.driver(root)
 
 	-- Pictures that scripts painted over.
 	function driver.finish()
+		for _, view in views do
+			if view.frame then
+				if not view.wanted then
+					view.frame.Visible = false
+				end
+				view.wanted = false
+			end
+		end
 		for texture, held in painted do
 			if held.version ~= texture._pixVer then
 				held.version = texture._pixVer
