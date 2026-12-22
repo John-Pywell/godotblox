@@ -111,6 +111,12 @@ func counted(kind: String) -> Dictionary:
 
 
 func search_node(node: Node) -> void:
+	if node is MeshInstance3D and node.has_meta("roblox_mesh"):
+		node.mesh = node.get_meta("roblox_mesh")
+		node.remove_meta("roblox_mesh")
+		if node.has_meta("roblox_transform"):
+			node.transform = node.get_meta("roblox_transform")
+			node.remove_meta("roblox_transform")
 	search(node)
 	for child in node.get_children(true):
 		search_node(child)
