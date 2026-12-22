@@ -57,8 +57,8 @@ POLL, PATIENCE = 2.0, 600
 TRIES, LONGEST_WAIT = 8, 120
 # Seconds between saves of the map while uploading.
 SAVE_EVERY = 15
-# Seconds between questions about one upload's moderation.
-RECHECK_PAUSE = 0.2
+# Questions about uploads' moderation asked at once.
+RECHECK_WORKERS = 5
 
 
 class Refused(RuntimeError):
@@ -141,17 +141,17 @@ def recheck(cloud: Cloud, record: dict, ids: dict) -> int:
     """Ask Roblox for the state of each upload not approved yet; 1 when it rejected any."""
     waiting = [r for r in record.values() if r.get("moderation") != "Approved"]
     print(f"Asking about {len(waiting)} uploads not approved yet.", flush=True)
-    for r in waiting:
-        r["moderation"] = cloud.moderation(r["id"])
-        time.sleep(RECHECK_PAUSE)
+    with ThreadPoolExecutor(max_workers=RECHECK_WORKERS) as pool:
+        for r, state in zip(waiting, pool.map(lambda r: cloud.moderation(r["id"]), waiting)):
+            r["moderation"] = state
     states = {}
     for r in record.values():
         states[r.get("moderation") or "?"] = states.get(r.get("moderation") or "?", 0) + 1
     print(f"States: {states}")
     rejected = {r["id"] for r in record.values() if r.get("moderation") == "Rejected"}
-    for path, held in sorted(ids.items()):
-        if held in rejected:
-            print(f"  rejected: {path} (asset {held})")
+    for asset in sorted(rejected):
+        paths = sorted(path for path, held in ids.items() if held == asset)
+        print(f"  rejected: asset {asset}, {', '.join(paths) or 'no longer in the map'}")
     return 1 if rejected else 0
 
 
