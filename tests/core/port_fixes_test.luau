@@ -52,6 +52,24 @@ local tree = Singletons.Engine._tree
 local rootNode = tree:get_root()
 local Callable = Signal.Callable
 
+-- A method looked up on a script resource takes only the explicit arguments.
+do
+	local GD = require("../../src/engine/core/GD")
+	local scriptClass = GD.class("res://static_dispatch.gd", nil, "RefCounted")
+	function scriptClass.combine(first, second)
+		return first == "a" and second == "b"
+	end
+	function scriptClass.instance(self, value)
+		return self == value
+	end
+	local object = scriptClass.new()
+	check(scriptClass:call("combine", "a", "b"), "static call")
+	check(scriptClass:callv("combine", Array.from({ "a", "b" })), "static callv")
+	check(Callable.new(scriptClass, "combine"):bind("b"):call("a"), "bound static callable")
+	check(object:call("instance", object), "instance call keeps its receiver")
+	check(scriptClass:call("has_method", "combine"), "script resource methods keep their receiver")
+end
+
 -- Control focus registers with the viewport and emits focus signals.
 do
 	local Button = Class.byName.Button

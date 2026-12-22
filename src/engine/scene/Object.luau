@@ -185,15 +185,14 @@ function Object.call(self, name: string, ...)
 	if f == nil then
 		error("Invalid call. Nonexistent function '" .. tostring(name) .. "' in base '" .. tostring(self) .. "'.", 2)
 	end
+	if Class.staticCall(self, name, f) then
+		return f(...)
+	end
 	return f(self, ...)
 end
 
 function Object.callv(self, name: string, args)
-	local f = self[name]
-	if f == nil then
-		error("Invalid call. Nonexistent function '" .. tostring(name) .. "' in base '" .. tostring(self) .. "'.", 2)
-	end
-	return f(self, table.unpack(Array.to_list(args), 1, args.n))
+	return Object.call(self, name, table.unpack(Array.to_list(args), 1, args.n))
 end
 
 function Object.call_deferred(self, name: string, ...)

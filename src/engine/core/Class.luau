@@ -320,6 +320,16 @@ function Class.nativeOf(C)
 	return nil
 end
 
+-- A script resource exposes its static functions without a receiver. Native methods
+-- inherited by the resource itself (has_method, for example) still need one.
+function Class.staticCall(obj, name, method): boolean
+	if not rawget(obj, "__script") then
+		return false
+	end
+	local native = Class.nativeOf(obj)
+	return native == nil or native[name] ~= method
+end
+
 -- A script attached to a node whose native type is more specific than the class the script
 -- extends (a `type="TileMap"` node with a script that `extends CanvasItem`): the node's class
 -- is the script's own members on top of that native class. `X.__origin` is the script; the

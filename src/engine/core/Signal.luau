@@ -5,6 +5,7 @@
 -- A GDScript Callable is either a raw Luau function (lambdas) or a Callable table
 -- {obj, method, fn, binds}. Engine code must accept both: use Callable.invoke(c, ...).
 
+local Class = require("./Class")
 local Callable = {}
 Callable.__index = Callable
 Callable.__type = "Callable"
@@ -77,7 +78,7 @@ function Callable.call(self, ...)
 	end
 	local binds = self.binds
 	local obj = self.obj
-	local f
+	local f = self.fn
 	if obj ~= nil then
 		if rawget(obj, "_freed") then
 			return nil
@@ -86,6 +87,8 @@ function Callable.call(self, ...)
 		if f == nil then
 			error("Callable: method '" .. tostring(self.method) .. "' not found on " .. tostring(obj), 2)
 		end
+	end
+	if obj ~= nil and not Class.staticCall(obj, self.method, f) then
 		if binds == nil then
 			return f(obj, ...)
 		end
@@ -99,7 +102,6 @@ function Callable.call(self, ...)
 		end
 		return f(obj, unpack(args, 1, n + binds.n))
 	end
-	f = self.fn
 	if f == nil then
 		return nil
 	end
