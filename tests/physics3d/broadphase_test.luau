@@ -23,7 +23,7 @@ local function meets(lo, hi, from, to): boolean
 end
 
 local tree = Broadphase.new()
-local things, count = {}, 0
+local things, count = {}, 0 -- in the order they were made, so that a run repeats
 
 -- A town: large ground pieces, and most things small, close together and one after the other.
 local function put(thing)
@@ -35,7 +35,7 @@ end
 local function add()
 	local thing = {}
 	put(thing)
-	things[thing] = true
+	table.insert(things, thing)
 	count += 1
 end
 
@@ -56,7 +56,7 @@ local function check(label: string)
 		for i = 1, Broadphase.cull(tree, vector.min(from, to), vector.max(from, to), boxed) do
 			boxed[boxed[i]] = true
 		end
-		for thing in things do
+		for _, thing in things do
 			if meets(thing.lo, thing.hi, from, to) then
 				n -= 1
 				if not (found[thing] and boxed[thing]) then
@@ -86,24 +86,19 @@ for _ = 1, 2000 do
 end
 check("put in")
 for _ = 1, 3 do
-	local n = 0
-	for thing in things do
-		n += 1
-		if n % 4 == 0 then
-			put(thing)
-		end
+	for i = 4, #things, 4 do
+		put(things[i])
 	end
 end
 check("moved")
-for thing in table.clone(things) do
+for i = #things, 1, -1 do
 	if between(0, 1) < 0.5 then
-		Broadphase.remove(tree, thing)
-		things[thing] = nil
+		Broadphase.remove(tree, table.remove(things, i))
 		count -= 1
 	end
 end
 check("half taken out")
-for thing in table.clone(things) do
+for _, thing in things do
 	Broadphase.remove(tree, thing)
 end
 T.eq(tree.root, 0, "none left")
