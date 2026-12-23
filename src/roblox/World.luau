@@ -37,15 +37,39 @@ local Skies = require("../engine/render3d/Skies")
 local Fog = require("../engine/render3d/Fog")
 
 local World = {
-	-- Roblox's Brightness for a Godot light_energy of 1.
-	lampBrightness = 1,
-	sunBrightness = 2,
+	-- Roblox's Brightness for a Godot light_energy of 1, and the share of a lamp's range that its
+	-- light gets to (Godot's fades out towards the end, Roblox's stops). Measured on grey cubes and
+	-- a grey floor in both.
+	lampBrightness = 0.167,
+	sunBrightness = 2.05,
+	lampReach = 0.875,
 }
+
+-- How a Godot tonemap_mode shows light. Roblox's Default bends all colours into an S; Retro keeps
+-- them, as Godot's linear and filmic modes nearly do. `gain`: how much brighter the mode makes
+-- light of up to 1 (its tonemap_white is 1).
+local TONES = {
+	[0] = { preset = Enum.TonemapperPreset.Retro, gain = 1 }, -- linear
+	[2] = { preset = Enum.TonemapperPreset.Retro, gain = 1.5 }, -- filmic
+}
+-- Metres from a lamp at which its light is as bright as Godot's whatever its attenuation: Roblox has
+-- one falloff for all.
+local LAMP_REFERENCE = 2
+local OTHER_TONES = { preset = Enum.TonemapperPreset.Default, gain = 1 }
+-- Lighting.ColorShift_Top changes the sun's light by this much of how far (linear) each of its
+-- channels is from their average.
+local SHIFT = 1.8
+
+-- Degrees that Roblox tilts the sun's way towards the pole: at noon it stands this much below the
+-- zenith at the equator.
+local TILT = 23.5
 
 -- A part cannot be thinner (studs).
 local THINNEST = 0.001
 -- Light.Range goes no further (studs).
 local FARTHEST_LIGHT = 60
+-- Frames between two looks for pictures that nothing shows any more.
+local SWEEP = 30
 -- From this Transparency on, a SurfaceAppearance blends instead of cutting holes.
 local BLENDING = 0.02
 -- Pixels a side of a picture that is not uploaded.
@@ -68,6 +92,31 @@ local round, log, sqrt = math.round, math.log, math.sqrt
 local function rgb(v): Color3
 	return Color3.new(clamp(v.x, 0, 1), clamp(v.y, 0, 1), clamp(v.z, 0, 1))
 end
+
+local function toLinear(v: number): number
+	return if v <= 0.04045 then v / 12.92 else ((v + 0.055) / 1.055) ^ 2.4
+end
+local function toSrgb(v: number): number
+	return if v <= 0.0031308 then v * 12.92 else 1.055 * v ^ (1 / 2.4) - 0.055
+end
+local function linear(color)
+	return vector.create(toLinear(color.x), toLinear(color.y), toLinear(color.z))
+end
+
+-- What Lighting needs for a sun of this colour (sRGB). -> ColorShift_Top, factor of the Brightness
+local function sunColor(color)
+	local light = linear(color)
+	local mean = (light.x + light.y + light.z) / 3
+	if mean <= 0 then
+		return Color3.new(0, 0, 0), 0
+	end
+	local most = max(light.x, light.y, light.z)
+	local function channel(v: number): number
+		return toSrgb(max(1 - (most - v) / (mean * SHIFT), 0))
+	end
+	return Color3.new(channel(light.x), channel(light.y), channel(light.z)), mean
+end
+World.sunColor = sunColor
 
 local warned = {}
 local function warnOnce(key: string, text: string)
@@ -93,6 +142,7 @@ function World.driver(root)
 	local mainView = nil
 	local homes = setmetatable({}, { __mode = "k" }) -- part -> the container it is shown in
 	local tinting = setmetatable({}, { __mode = "k" }) -- the parts whose meshes have colours
+	local stains = setmetatable({}, { __mode = "k" }) -- part -> the colour and alpha of all of its shape
 
 	------------------------------------------------------------------------------------------
 	-- Geometry
@@ -108,7 +158,11 @@ function World.driver(root)
 
 	local fileSources = {}
 
-	-- The bones of a mesh file are children of its MeshPart, named by the binds they stand for.
+	-- The bones of a mesh file are children of its MeshPart, named by the binds they stand for. The
+	-- build lists them by rising bind. A client gets the children of a part in any order.
+	local function byBind(a, b): boolean
+		return tonumber(a.Name) < tonumber(b.Name)
+	end
 	local function bonesOf(part)
 		local bones = {}
 		for _, child in part:GetChildren() do
@@ -116,7 +170,8 @@ function World.driver(root)
 				bones[#bones + 1] = child
 			end
 		end
-		return bones -- (in the order of the build's list)
+		table.sort(bones, byBind)
+		return bones
 	end
 
 	-- A skinned MeshPart of a mesh file. Studio's renderer crashes on one made straight from a file
@@ -170,7 +225,8 @@ function World.driver(root)
 		return source
 	end
 
-	-- A mesh file without the triangles that some of its bones hold.
+	-- A mesh file without the triangles that some of its bones hold. A mesh that a running game loads
+	-- keeps its triangles, whatever is asked for: they shrink to a point.
 	local function trimmed(template, gone)
 		local mesh = AssetService:CreateEditableMeshAsync(template.MeshContent, { FixedSize = false })
 		if mesh == nil then
@@ -197,14 +253,14 @@ function World.driver(root)
 		end
 		for _, face in mesh:GetFaces() do
 			local all = true
-			for _, vertex in mesh:GetFaceVertices(face) do
+			local corners = mesh:GetFaceVertices(face)
+			for _, vertex in corners do
 				all = all and held[vertex] == true
 			end
 			if all then
-				mesh:RemoveFace(face)
+				mesh:SetFaceVertices(face, { corners[1], corners[1], corners[1] })
 			end
 		end
-		mesh:RemoveUnused()
 		return mesh
 	end
 
@@ -300,18 +356,62 @@ function World.driver(root)
 			end
 			set("SetFaceColors", ids)
 		end
+		if shape.bones then
+			local ids = {}
+			for i, bone in shape.bones do
+				ids[i] = mesh:AddBone({ Name = tostring(bone[1]), CFrame = CFrame.new(bone[2]), ParentId = 0, Virtual = false })
+			end
+			for i, point in points do
+				pause()
+				local who = {}
+				for k, number in shape.holders[i] do
+					who[k] = ids[number]
+				end
+				mesh:SetVertexBones(point, who)
+				mesh:SetVertexBoneWeights(point, shape.weights[i])
+			end
+		end
 		return mesh
 	end
 
+	-- The colour and alpha of a shape whose vertices all have the same, else nil.
+	local function onlyColor(shape)
+		local colors, alphas = shape.colors, shape.alphas
+		if colors == nil then
+			return nil
+		end
+		local color, alpha = colors[1], alphas[1]
+		for i = 2, #colors do
+			if colors[i] ~= color or alphas[i] ~= alpha then
+				return nil
+			end
+		end
+		return { color = color, alpha = alpha }
+	end
+
 	function driver.build(shape)
-		local source = { ready = false, dropped = false, colored = shape.colors ~= nil }
+		-- (one colour, as the letters of a label have, is the part's: a mesh with colours shows its picture without holes)
+		local stain = onlyColor(shape)
+		if stain then
+			shape = table.clone(shape)
+			shape.colors, shape.alphas = nil, nil
+		end
+		local source = { ready = false, dropped = false, colored = shape.colors ~= nil, stain = stain }
 		task.spawn(function()
-			local ok, part = pcall(Editables.part, function()
-				if source.dropped then
-					error("nobody wants it any more", 0)
+			local ok, part
+			repeat
+				ok, part = pcall(Editables.part, function()
+					if source.dropped then
+						error("nobody wants it any more", 0)
+					end
+					return editable(shape)
+				end, PART)
+				-- (there may be room later, when others have had their turn)
+				local full = not ok and part == Editables.FULL and not source.dropped
+				if full then
+					warnOnce("room", "World: no memory for a mesh that a script made: it is shown when there is")
 				end
-				return editable(shape)
-			end, PART)
+			until not full
 			if source.dropped then
 				return
 			end
@@ -320,6 +420,11 @@ function World.driver(root)
 				source.empty, source.ready = true, true
 				Stage.sourceReady(source)
 				return
+			end
+			for _, bone in shape.bones or {} do
+				local made = Instance.new("Bone")
+				made.Name, made.CFrame = tostring(bone[1]), CFrame.new(bone[2])
+				made.Parent = part
 			end
 			source.template = plain(part)
 			source.ready = true
@@ -357,10 +462,12 @@ function World.driver(root)
 		local held = painted[texture]
 		if held == nil and isFile(texture) then
 			local uri = uriOf(texture)
-			local edit = uri and AssetService:CreateEditableImageAsync(Content.fromUri(uri))
-			if edit == nil then
+			if uri == nil then
 				return nil
 			end
+			local edit = Editables.patient(function()
+				return AssetService:CreateEditableImageAsync(Content.fromUri(uri))
+			end)
 			held = { edit = edit, version = texture._pixVer }
 			painted[texture] = held
 		elseif held == nil then
@@ -368,10 +475,9 @@ function World.driver(root)
 			if pixels == nil then
 				return nil
 			end
-			local edit = AssetService:CreateEditableImage({ Size = Vector2.new(w, h) })
-			if edit == nil then
-				return nil
-			end
+			local edit = Editables.patient(function()
+				return AssetService:CreateEditableImage({ Size = Vector2.new(w, h) })
+			end)
 			edit:WritePixelsBuffer(Vector2.zero, edit.Size, pixels)
 			held = { edit = edit, version = texture._pixVer }
 			painted[texture] = held
@@ -407,7 +513,9 @@ function World.driver(root)
 
 	local function whiteContent()
 		if white == nil then
-			local edit = AssetService:CreateEditableImage({ Size = Vector2.new(4, 4) })
+			local edit = Editables.patient(function()
+				return AssetService:CreateEditableImage({ Size = Vector2.new(4, 4) })
+			end)
 			edit:DrawRectangle(Vector2.zero, edit.Size, Color3.new(1, 1, 1), 0, Enum.ImageCombineType.Overwrite)
 			white = Content.fromObject(edit)
 		end
@@ -432,6 +540,20 @@ function World.driver(root)
 		return (look.unshaded or look.glow ~= nil) and homes[part] == mainView.folder
 	end
 
+	-- (Roblox multiplies the picture, tinted, by a linear colour)
+	local function glowTint(look, glow): Color3
+		return if look.unshaded then FULL_LIGHT else rgb(linear(glow))
+	end
+
+	-- A colour and an alpha of a look, on a part whose shape has a colour of its own.
+	local function stained(part, look, color, alpha: number)
+		local stain = stains[part]
+		if stain and look.vertexColors then
+			return color * stain.color, alpha * stain.alpha
+		end
+		return color, alpha
+	end
+
 	local function dress(part, look, template)
 		local old = part:FindFirstChildOfClass("SurfaceAppearance")
 		if old then
@@ -441,11 +563,11 @@ function World.driver(root)
 		-- (Roblox draws an opaque part with hard texels whole, without the holes of its picture)
 		skin.ResampleMode = if look.nearest and look.mode ~= "cut" then Enum.ResamplerMode.Pixelated else Enum.ResamplerMode.Default
 		skin.AlphaMode = if look.mode == "solid" then Enum.AlphaMode.Overlay else Enum.AlphaMode.Transparency
-		local color = worn[part].tint or look.color
+		local color = stained(part, look, worn[part].tint or look.color, 1)
 		skin.Color = rgb(color)
 		local glow = if look.unshaded then color else look.glow
 		if glow and glows(part, look) then
-			skin.EmissiveTint = rgb(glow)
+			skin.EmissiveTint = glowTint(look, glow)
 			skin.EmissiveStrength = if look.unshaded then 1 else look.glowEnergy
 		end
 		skin.Parent = part
@@ -472,23 +594,28 @@ function World.driver(root)
 				held.template = surfaces[name]
 			else
 				task.spawn(function()
-					local ok, made = pcall(function()
-						local map
-						if name then -- (only an EditableImage will do)
-							map = Content.fromObject(AssetService:CreateEditableImageAsync(Content.fromUri(Platform.contentUri(name))) or error("no memory", 0))
-						else
-							map = content(texture)
-						end
-						return AssetService:CreateSurfaceAppearanceAsync(
-							{ ColorMap = map, EmissiveMask = if glowing then whiteContent() else nil })
-					end)
+					local ok, made
+					repeat -- (there may be room for it later)
+						ok, made = pcall(function()
+							local map
+							if name then -- (only an EditableImage will do)
+								map = Content.fromObject(Editables.patient(function()
+									return AssetService:CreateEditableImageAsync(Content.fromUri(Platform.contentUri(name)))
+								end))
+							else
+								map = content(texture)
+							end
+							return AssetService:CreateSurfaceAppearanceAsync(
+								{ ColorMap = map, EmissiveMask = if glowing then whiteContent() else nil })
+						end)
+					until ok or made ~= Editables.FULL
 					if not ok then
 						warnOnce(key, "World: a picture cannot be shown: " .. tostring(made))
 						return
 					end
 					held.template = made
 					for waiting, want in held.waiting do
-						if want.skin == key then
+						if want.skin == key and worn[waiting] == want then -- (it may be gone by now)
 							dress(waiting, want.look, made)
 						end
 					end
@@ -532,6 +659,25 @@ function World.driver(root)
 		end
 	end
 
+	-- The line round what a part shows.
+	local function outline(part, look, alpha: number)
+		local line = part:FindFirstChildOfClass("Highlight")
+		if look.outline == nil then
+			if line then
+				line:Destroy()
+			end
+			return
+		end
+		if line == nil then
+			line = Instance.new("Highlight")
+			line.DepthMode = Enum.HighlightDepthMode.Occluded
+			line.FillTransparency = 1
+			line.Parent = part
+		end
+		line.OutlineColor = rgb(look.outline)
+		line.OutlineTransparency = 1 - alpha
+	end
+
 	function driver.look(part, look, alpha: number, shadow: boolean, density: number)
 		local wear = worn[part]
 		if wear == nil then
@@ -539,10 +685,13 @@ function World.driver(root)
 			worn[part] = wear
 		end
 		wear.look, wear.tint = look, nil
+		outline(part, look, alpha)
+		local color = nil
+		color, alpha = stained(part, look, look.color, alpha)
 		part.DoubleSided = look.doubleSided
 		part.CastShadow = shadow and look.mode ~= "blend"
 		part.Transparency = if look.mode == "blend" then max(1 - alpha, BLENDING) else 1 - alpha
-		if tinting[part] and look.texture then
+		if tinting[part] and look.vertexColors and look.texture then
 			undress(part, wear)
 			part.Color = rgb(look.color)
 			part.Material = Enum.Material.SmoothPlastic
@@ -550,7 +699,7 @@ function World.driver(root)
 			return
 		end
 		if look.texture or look.glowTexture then
-			part.Color = rgb(look.color)
+			part.Color = rgb(look.under or color)
 			part.Material = Enum.Material.SmoothPlastic
 			local key, held = appearance(part, look, density)
 			wear.skin = key
@@ -566,21 +715,19 @@ function World.driver(root)
 			part.TextureContent = Content.none
 		end
 		part.Material = if look.unshaded or look.glow then Enum.Material.Neon else Enum.Material.SmoothPlastic
-		part.Color = plainColor(look, look.color)
+		part.Color = plainColor(look, color)
 	end
 
 	function driver.tint(part, color, alpha: number)
 		local wear = worn[part]
 		local look = wear.look
 		wear.tint = color
+		color, alpha = stained(part, look, color, alpha)
 		part.Transparency = if look.mode == "blend" then max(1 - alpha, BLENDING) else 1 - alpha
 		if wear.skin then
 			local skin = part:FindFirstChildOfClass("SurfaceAppearance")
 			if skin then
 				skin.Color = rgb(color)
-				if look.unshaded and glows(part, look) then
-					skin.EmissiveTint = rgb(color)
-				end
 			end
 		else
 			part.Color = plainColor(look, color)
@@ -613,7 +760,10 @@ function World.driver(root)
 			local camera = Instance.new("Camera")
 			camera.Parent = frame
 			frame.CurrentCamera = camera
-			view.folder, view.frame, view.window, view.camera, view.slot = frame, frame, window, camera, { label = window }
+			-- (bones move nothing in a ViewportFrame but in a WorldModel)
+			local model = Instance.new("WorldModel")
+			model.Parent = frame
+			view.folder, view.frame, view.window, view.camera, view.slot = model, frame, window, camera, { label = window }
 			view.size = Vector2.new(1, 1)
 		end
 		views[world] = view
@@ -632,10 +782,12 @@ function World.driver(root)
 		local part = source.template:Clone()
 		homes[part] = view.folder
 		tinting[part] = if source.colored then true else nil
+		stains[part] = source.stain
 		return part
 	end
 
 	function driver.free(part)
+		worn[part] = nil
 		part:Destroy()
 	end
 
@@ -706,8 +858,8 @@ function World.driver(root)
 		if lamp then
 			lamp.Enabled = values.on
 			lamp.Color = rgb(values.color)
-			lamp.Brightness = values.energy * World.lampBrightness
-			lamp.Range = min(values.range, FARTHEST_LIGHT)
+			lamp.Brightness = values.energy * World.lampBrightness * LAMP_REFERENCE ^ (1 - values.attenuation)
+			lamp.Range = min(values.range * World.lampReach, FARTHEST_LIGHT)
 			lamp.Shadows = values.shadow
 			if light.kind == "spot" then
 				lamp.Angle = min(values.angle * 2, 180) -- (Godot counts from the axis)
@@ -821,9 +973,9 @@ function World.driver(root)
 	end
 
 	-- The hour and the latitude at which Roblox's sun stands in a direction. At latitude L the
-	-- sun goes round the axis that is tilted by L from north to up.
+	-- sun goes round the axis that is tilted by L from north to up, TILT nearer to its lower end.
 	local function sunTime(toSun): (number, number)
-		local latitude = deg(math.asin(clamp(toSun.z, -1, 1)))
+		local latitude = deg(math.asin(clamp(toSun.z, -1, 1))) + TILT
 		local hour = 12 - deg(math.atan2(toSun.x, toSun.y)) / 15
 		return hour % 24, latitude
 	end
@@ -843,18 +995,23 @@ function World.driver(root)
 		return faces
 	end
 
+	local grade = nil
+
 	function driver.environment(_world, environment, sun)
+		local power = 0
 		if sun then
 			local toSun = sun:get_global_transform().basis.z
 			local hour, latitude = sunTime(toSun)
 			set(Lighting, "ClockTime", hour)
 			set(Lighting, "GeographicLatitude", latitude)
-			set(Lighting, "ColorShift_Top", rgb(vector.create(sun.light_color.r, sun.light_color.g, sun.light_color.b)))
+			local shift, share = sunColor(vector.create(sun.light_color.r, sun.light_color.g, sun.light_color.b))
+			set(Lighting, "ColorShift_Top", shift)
+			power = sun.light_energy * share * World.sunBrightness
 			set(Lighting, "GlobalShadows", sun.shadow_enabled)
 		end
-		set(Lighting, "Brightness", if sun then sun.light_energy * World.sunBrightness else 0)
 		-- a game whose sky is a shader says what light it gives and which pictures show it
 		local say = environment and Hooks.surroundings and Hooks.surroundings(environment)
+		set(Lighting, "Brightness", power * (say and say.sun or 1))
 		local drawn, turn = nil, nil
 		if say and say.sky then
 			drawn, turn = named(say.sky), environment.sky_rotation
@@ -874,10 +1031,45 @@ function World.driver(root)
 			else
 				set(Lighting, "FogEnd", 1e5)
 			end
-			set(Lighting, "ExposureCompensation", math.log(max(environment.tonemap_exposure, 1e-3), 2))
+			local tone = TONES[environment.tonemap_mode] or OTHER_TONES
+			if grade == nil then
+				grade = Instance.new("ColorGradingEffect")
+				grade.Parent = Lighting
+			end
+			set(grade, "TonemapperPreset", tone.preset)
+			set(Lighting, "ExposureCompensation", log(max(environment.tonemap_exposure * tone.gain, 1e-3), 2))
 		else
 			set(Lighting, "Ambient", DARK_BACKGROUND)
 			set(Lighting, "OutdoorAmbient", DARK_BACKGROUND)
+		end
+	end
+
+	-- Frees what Roblox holds of the baked pictures that no part wears any more: there is little room, and
+	-- the garbage collector takes its time. (One that is shown again is made again, of its own pixels.)
+	local frames = 0
+	local function sweep()
+		local kept = {} -- keys of appearances
+		for _, wear in worn do
+			if wear.skin then
+				kept[wear.skin] = true
+			end
+		end
+		for texture, held in painted do
+			local shelf = texture._refresh and ofPainted[texture]
+			if not shelf then
+				continue
+			end
+			local free = true
+			for key, look in shelf do
+				free = free and look.template ~= nil and not kept[key]
+			end
+			if free then
+				for _, look in shelf do
+					look.template:Destroy()
+				end
+				held.edit:Destroy()
+				painted[texture], ofPainted[texture] = nil, nil
+			end
 		end
 	end
 
@@ -909,6 +1101,10 @@ function World.driver(root)
 					warnOnce("painted", "World: a picture on a surface cannot change its size")
 				end
 			end
+		end
+		frames += 1
+		if frames % SWEEP == 0 then
+			sweep()
 		end
 	end
 

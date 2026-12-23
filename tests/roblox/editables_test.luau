@@ -53,3 +53,36 @@ while nextIndex <= #pending do
 end
 assert(finished == REQUESTS, "mesh requests stranded")
 print("editables_test: all requests finished")
+
+-- Requests that come while others are served, till most of the queue was served, all get their turn.
+do
+	pending, depth, finished = {}, 0, 0
+	local asked = 0
+	local function request()
+		asked += 1
+		resume(coroutine.create(function()
+			pcall(editables.part, function()
+				env.task.wait()
+				error("mesh refused", 0)
+			end, {})
+			finished += 1
+		end))
+	end
+	env.task.wait = function()
+		table.insert(pending, { coroutine.running(), 0 })
+		coroutine.yield()
+	end
+	for _ = 1, 40 do
+		request()
+	end
+	local at = 1
+	while at <= #pending do
+		resume(pending[at][1])
+		at += 1
+		if asked < REQUESTS and at % 3 == 0 then
+			request()
+		end
+	end
+	assert(finished == asked, `{asked - finished} of {asked} requests that came one by one are stranded`)
+end
+print("editables_test: requests that come while others are served finish too")

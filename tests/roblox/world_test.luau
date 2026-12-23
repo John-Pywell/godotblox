@@ -60,7 +60,7 @@ end
 template("Meshes", "MeshPart", "crate")
 template("Meshes", "MeshPart", "arm")
 template("Meshes", "MeshPart", "sign")
-for _, bind in { "0", "3" } do
+for _, bind in { "10", "3" } do -- (a client gets children in any order)
 	local bone = Instance.new("Bone")
 	bone.Name = bind
 	bone.Parent = place.Meshes.arm
@@ -104,12 +104,25 @@ local services = {
 			function mesh:SetFaceColors(_face, ids)
 				assert(#ids == 3)
 			end
+			function mesh:AddBone(bone)
+				assert(bone.Virtual == false and bone.ParentId == 0, "Roblox asks for each of these")
+				self.bones = self.bones or {}
+				table.insert(self.bones, bone)
+				return 70 + #self.bones
+			end
+			function mesh:SetVertexBones(vertex, ids)
+				self.holders = self.holders or {}
+				self.holders[vertex] = ids
+			end
+			function mesh:SetVertexBoneWeights(vertex, weights)
+				assert(#weights == #self.holders[vertex])
+			end
 			function mesh:Destroy()
 				self.gone = true
 			end
 			return mesh
 		end,
-		-- two triangles: one held by bone 71 ("0"), one mostly by bone 72 ("3")
+		-- two triangles: one held by bone 71 ("3"), one mostly by bone 72 ("10")
 		CreateEditableMeshAsync = function(_self, _content, options)
 			assert(options.FixedSize == false)
 			local mesh = { faces = { [1] = { 11, 12, 13 }, [2] = { 13, 14, 15 } } }
@@ -118,7 +131,7 @@ local services = {
 				return { 71, 72 }
 			end
 			function mesh:GetBoneName(id)
-				return ({ [71] = "0", [72] = "3" })[id]
+				return ({ [71] = "3", [72] = "10" })[id]
 			end
 			function mesh:GetVertices()
 				return { 11, 12, 13, 14, 15 }
@@ -135,10 +148,9 @@ local services = {
 			function mesh:GetFaceVertices(face)
 				return self.faces[face]
 			end
-			function mesh:RemoveFace(face)
-				self.faces[face] = nil
+			function mesh:SetFaceVertices(face, corners)
+				self.faces[face] = corners
 			end
-			function mesh:RemoveUnused() end
 			function mesh:Destroy()
 				self.gone = true
 			end
@@ -175,6 +187,7 @@ local services = {
 				self.at, self.size, self.pixels = at, size, pixels
 			end
 			function image:DrawRectangle() end
+			function image:Destroy() end
 			made.image = image
 			return image
 		end,
@@ -373,7 +386,7 @@ do
 	local material = make("StandardMaterial3D", { vertex_color_use_as_albedo = true })
 	material:set_albedo_texture(picture)
 	local arrays = make("QuadMesh"):get_mesh_arrays()
-	local colors = require("../../src/engine/core/Array").from({ Color.new(1, 0, 0, 1), Color.new(1, 0, 0, 1), Color.new(1, 0, 0, 1), Color.new(1, 0, 0, 1) })
+	local colors = require("../../src/engine/core/Array").from({ Color.new(1, 0, 0, 1), Color.new(1, 0, 0, 1), Color.new(1, 0, 0, 1), Color.new(0, 1, 0, 1) })
 	arrays[3] = colors
 	local mesh = make("ArrayMesh")
 	mesh:add_surface_from_arrays(3, arrays)
@@ -455,7 +468,108 @@ do
 	T.eq(buffer.len(image.pixels), 8 * 3 * 4)
 	T.eq(buffer.readu32(image.pixels, 0), 7)
 	from = nil
+
+	T.section("a painted picture that nothing shows any more")
+	local Baked = require("../../src/engine/render3d/Baked")
+	local freed = false
+	image.Destroy = function()
+		freed = true
+	end
+	for _ = 1, 40 do
+		frame()
+	end
+	T.no(freed, "it stays while a part shows it")
+	material:set_albedo_texture(Baked.texture(4, 4, function() end))
+	frame()
+	task.wait(0.05)
+	for _ = 1, 40 do
+		frame()
+	end
+	T.ok(freed, "its memory is freed after that")
+	material:set_albedo_texture(picture)
+	frame()
+	task.wait(0.05)
+	T.ok(made.image ~= image and made.image.Size.X == 8, "and it is made again when it is shown again")
 	clean()
+end
+
+T.section("parts that go before their picture has come")
+do
+	local COUNT = 8
+	local material = make("StandardMaterial3D")
+	local nodes, quad = {}, make("QuadMesh")
+	for i = 1, COUNT * 2 do
+		nodes[i] = add("MeshInstance3D", { mesh = quad, material_override = material })
+	end
+	frame()
+	material:set_albedo_texture(require("../../src/engine/render3d/Baked").texture(8, 6, function() end))
+	Main.frame(1 / 60) -- (the picture's made after it)
+	for i = 1, COUNT do
+		nodes[i]:free()
+	end
+	frame()
+	local dressed = 0
+	for _, part in parts() do
+		if part:FindFirstChildOfClass("SurfaceAppearance") then
+			dressed += 1
+		end
+	end
+	T.eq(dressed, COUNT, "the others get it all the same")
+	clean()
+end
+
+T.section("a shape of one colour")
+do
+	local ready = Stage.sourceReady
+	Stage.sourceReady = function() end
+	local red, white = V(1, 0, 0), V(1, 1, 1)
+	local function source(colors)
+		local made = driver.build({ points = { V(0, 0, 0), V(1, 0, 0), V(0, 1, 0) }, corners = { 1, 2, 3 }, colors = colors, alphas = { 0.5, 0.5, 0.5 } })
+		task.wait(0.05)
+		return made
+	end
+	local plain, mixed = source({ red, red, red }), source({ red, red, white })
+	Stage.sourceReady = ready
+	T.eq(plain.colored, false, "the part has the colour")
+	T.eq(mixed.colored, true, "the mesh has the colours")
+	local part = driver.part(plain, driver.stage({}, true))
+	local look = table.clone(require("../../src/engine/render3d/Looks").of(nil, nil))
+	look.vertexColors, look.color, look.mode = true, V(0.5, 1, 1), "blend"
+	driver.look(part, look, 1, false, 1)
+	T.ok(math.abs(part.Color.R - 0.5) < 0.01 and part.Color.G == 0, "times that of its look")
+	T.eq(part.Transparency, 0.5)
+	look = table.clone(look)
+	look.vertexColors = false
+	driver.look(part, look, 1, false, 1)
+	T.eq(part.Color.G, 1, "unless its look leaves the colours out")
+	look = table.clone(look)
+	look.outline = V(0, 0.5, 1)
+	driver.look(part, look, 0.75, false, 1)
+	local line = part:FindFirstChildOfClass("Highlight")
+	T.eq(line and line.OutlineTransparency, 0.25, "an outline as opaque as the surface")
+	T.eq(line.FillTransparency, 1)
+	look = table.clone(look)
+	look.outline = nil
+	driver.look(part, look, 1, false, 1)
+	T.eq(part:FindFirstChildOfClass("Highlight"), nil)
+	driver.free(part)
+	driver.drop(plain)
+	driver.drop(mixed)
+end
+
+T.section("bones of a shape that a script made")
+do
+	local ready = Stage.sourceReady
+	Stage.sourceReady = function() end
+	local source = driver.build({ points = { V(0, 0, 0), V(1, 0, 0), V(0, 1, 0) }, corners = { 1, 2, 3 },
+		bones = { { 3, V(0, 0, 0) }, { 10, V(0, 1, 0) } }, holders = { { 1 }, { 1, 2 }, { 2 } }, weights = { { 1 }, { 0.5, 0.5 }, { 1 } } })
+	task.wait(0.05)
+	Stage.sourceReady = ready
+	local mesh = made.meshes[#made.meshes]
+	T.eq(mesh.bones[2].Name, "10", "named by their binds, like those of a mesh file")
+	T.eq(mesh.holders[2][1] .. " " .. mesh.holders[2][2], "71 72")
+	T.eq(#source.template:GetChildren(), 2, "the part has them too")
+	driver.drop(source)
 end
 
 T.section("bones")
@@ -487,7 +601,7 @@ do
 	local rests = { V(0, 1, 0), V(0, 3, 0) }
 	local turned = driver.frame(V(2, 3, 0), V(0, 1, 0), V(-1, 0, 0), V(0, 0, 1))
 	driver.pose(arm, rests, { driver.frame(V(0, 1, 0), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)), turned }, 2)
-	local still, moved = arm:FindFirstChild("0"), arm:FindFirstChild("3")
+	local still, moved = arm:FindFirstChild("3"), arm:FindFirstChild("10")
 	T.ok(near(still.CFrame.Position, V(0, 1, 0)) and near(still.Transform.Position, V(0, 0, 0)), "at rest")
 	T.ok(near(moved.CFrame.Position, V(0, 3, 0)), "its rest place")
 	local whole = moved.CFrame * moved.Transform
@@ -502,7 +616,8 @@ do
 	task.wait(0.05)
 	Stage.sourceReady = ready
 	T.ok(told == source and source.ready == true, "made in the background")
-	T.ok(made.trimmed.faces[1] ~= nil and made.trimmed.faces[2] == nil, "the triangle that the bone holds is gone")
+	local kept, gone = made.trimmed.faces[1], made.trimmed.faces[2]
+	T.ok(kept[1] ~= kept[2] and gone[1] == gone[2] and gone[2] == gone[3], "the triangle that the bone holds is a point")
 	T.eq(#source.template:GetChildren(), 2, "it has the same bones")
 end
 
@@ -617,6 +732,15 @@ do
 	clean()
 end
 
+T.section("the sun's way")
+do
+	-- (the directions that Lighting:GetSunDirection() gave in Studio)
+	for _, seen in { { V(-0.339, 0.132, 0.932), 16.58, 92.2 }, { V(0.577, 0.577, -0.577), 9, -11.8 }, { V(0.196, -0.784, 0.588), 0.94, 59.5 } } do
+		local hour, latitude = World.sunTime(seen[1])
+		T.ok(math.abs(hour - seen[2]) < 0.02 and math.abs(latitude - seen[3]) < 0.1, `{seen[1]}: {hour}, {latitude}`)
+	end
+end
+
 T.section("fog")
 do
 	local lighting = services.Lighting
@@ -634,7 +758,13 @@ do
 	environment3d:set_fog_depth_end(30)
 	frame()
 	T.eq(lighting.FogStart, 10 * Stage.scale)
-	T.eq(lighting.FogEnd, 50 * Stage.scale, "half as thick, complete twice as far on")
+	-- (3x^2 - 2x^3 is 2/3 at x = 0.613: a third of all there, where the even fog has as much)
+	T.ok(math.abs(lighting.FogEnd / Stage.scale - (10 + 20 * 0.613 * 3)) < 0.1, `half as thick, complete further on: {lighting.FogEnd / Stage.scale}`)
+	local far = lighting.FogEnd
+	environment3d:set_fog_depth_curve(0.25)
+	frame()
+	T.ok(lighting.FogEnd < far, "a curve that is quick to start")
+	environment3d:set_fog_depth_curve(1)
 	environment3d:set_fog_enabled(false)
 	frame()
 	T.ok(lighting.FogEnd > 1e4, "none")
@@ -657,12 +787,27 @@ do
 		end
 	end
 	T.eq(found.PointLight.Range, 60, "no further than Roblox allows")
-	T.eq(found.SpotLight.Range, 16)
+	T.eq(found.SpotLight.Range, 14, "where the light of a range of 16 has faded")
 	T.eq(found.SpotLight.Angle, 60)
 	T.eq(found.SpotLight.Shadows, true)
 	T.eq(camera.FieldOfView, 60)
 	T.ok(near(camera.CFrame.Position, V(0, 8, 0)))
-	T.ok(services.Lighting.Brightness > 0)
+	local lighting = services.Lighting
+	T.ok(lighting.Brightness > 0)
+	T.ok(math.abs(lighting.ExposureCompensation) < 1e-6, "a linear tonemap shows light as it is")
+	local grade = lighting:FindFirstChildOfClass("ColorGradingEffect")
+	T.eq(grade and grade.TonemapperPreset, Enum.TonemapperPreset.Retro, "without Roblox's own curve")
+	environment3d.tonemap_mode, environment3d.tonemap_exposure = 2, 2
+	frame()
+	T.ok(math.abs(lighting.ExposureCompensation - math.log(3, 2)) < 1e-6, "the filmic one brightens it")
+	environment3d.tonemap_mode = 3
+	frame()
+	T.eq(grade.TonemapperPreset, Enum.TonemapperPreset.Default)
+	local shift, share = World.sunColor(V(1, 1, 1))
+	T.ok(shift.R == 1 and shift.B == 1 and math.abs(share - 1) < 1e-9, "a white sun")
+	shift, share = World.sunColor(V(1, 0.5, 0.5))
+	T.ok(shift.R == 1 and shift.G < 1 and shift.G == shift.B and share < 1, "a red one gives less light")
+	T.eq(select(2, World.sunColor(V(0, 0, 0))), 0, "a black one none")
 	clean()
 	found = 0
 	for _, item in world:GetDescendants() do
@@ -691,6 +836,14 @@ do
 	T.eq(sky.SkyboxFt, Platform.contentUri("art/evening_ft.png"), "the pictures that the game names")
 	T.eq(lighting.Ambient, roblox.Color3.new(0, 0, 1))
 	T.ok(math.abs(sky.SkyboxOrientation.Y - 90) < 1e-3)
+	add("DirectionalLight3D", {})
+	frame()
+	local whole = lighting.Brightness
+	Hooks.surroundings = function()
+		return { sky = "art/evening", ambient = V(0, 0, 1), sun = 0.25 }
+	end
+	frame()
+	T.ok(whole > 0 and math.abs(lighting.Brightness - whole / 4) < 1e-6, "a share of the sun's light")
 	Hooks.surroundings = nil
 	frame()
 	T.eq(sky.SkyboxLf, Platform.contentUri("_skies/l.png"), "those of the build")

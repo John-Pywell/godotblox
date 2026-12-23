@@ -494,6 +494,43 @@ do
 	clean()
 end
 
+T.section("what is shown while another form is made")
+do
+	local node = add("MeshInstance3D", { mesh = make("BoxMesh"), position = V(1, 0, 0) })
+	frame()
+	local first = shown()[1]
+	-- (the look of a mesh without colours is the same whether they count or not)
+	local material = make("StandardMaterial3D")
+	node:set_material_override(material)
+	frame()
+	material:set_flag(1, true) -- FLAG_ALBEDO_FROM_VERTEX_COLOR
+	T.ok(material.vertex_color_use_as_albedo)
+	frame()
+	T.eq(shown()[1], first, "colours that a mesh has not are no reason for another form")
+	T.eq(#list(recorder.sources), 1)
+
+	recorder.slow = true
+	material:set_uv1_scale(V(2, 2, 2))
+	frame()
+	T.eq(shown()[1], first, "the old form stays")
+	node:set_position(V(3, 0, 0))
+	node:set_transparency(0.5)
+	frame()
+	T.ok(near(first.frame.position, V(3, 0, 0) * STUDS), "goes where its node goes")
+	T.eq(first.alpha, 0.5, "and is seen as much as it")
+	for _, source in list(recorder.sources) do
+		if source.ready == false then
+			source.ready = true
+			Stage.sourceReady(source)
+		end
+	end
+	frame()
+	T.eq(#shown(), 1)
+	T.ok(shown()[1] ~= first and near(shown()[1].frame.position, V(3, 0, 0) * STUDS), "then the new one takes its place")
+	recorder.slow = false
+	clean()
+end
+
 T.section("a label")
 do
 	local label = add("Label3D", { text = "Hi" })

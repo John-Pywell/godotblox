@@ -12,6 +12,8 @@
 --   glow           sRGB vector or nil          glowEnergy     factor on it
 --   glowTexture    a Texture2D or nil          unshaded       light does not change it
 --   doubleSided, nearest (hard texels), add (drawn on top of what is behind it)
+--   printed        a sheet with the whole picture on both sides, the back not mirrored (it is
+--                  worked into the geometry; for a surface that no mesh file has)
 --   texel          metres of surface that a texel should cover, or nil: the picture as it is.
 --                  It is drawn in the size that comes closest (tools/assets_surfaces.py)
 --   vertexColors   the mesh's colours count    metallic, roughness
@@ -27,6 +29,8 @@
 --                  surface, and `version`, another number whenever that is something else. Each
 --                  version is a mesh of its own, made in the background: for what changes rarely
 --   crowd          the game's own code moves the instances of the MultiMesh (Crowds.luau)
+--   under          sRGB vector: what shows where the alpha of a "solid" picture is low
+--   outline        sRGB vector or nil: a line of this colour round its silhouette, as opaque as the surface
 --   hidden         nothing of it is seen
 --
 -- A shader is a program of the GPU, and what it draws cannot be read off it. A game says it in
@@ -59,14 +63,15 @@ local Looks = {}
 local FIELDS = {
 	"texture", "color", "alpha", "mode", "glow", "glowEnergy", "glowTexture", "unshaded", "doubleSided",
 	"nearest", "add", "vertexColors", "metallic", "roughness", "normalTexture", "billboard", "uvScale",
-	"uvOffset", "hidden", "texel", "keepScale", "sheet", "srgbVertices", "bake", "bend", "crowd",
+	"uvOffset", "hidden", "texel", "keepScale", "sheet", "srgbVertices", "bake", "bend", "crowd", "under", "printed",
+	"outline",
 }
 
 local function fresh()
 	return {
 		color = WHITE, alpha = 1, mode = "solid", glowEnergy = 1, unshaded = false, doubleSided = false,
 		nearest = false, add = false, vertexColors = false, metallic = 0, roughness = 1, billboard = 0,
-		uvScale = WHITE, uvOffset = ZERO, hidden = false, keepScale = false, srgbVertices = false,
+		uvScale = WHITE, uvOffset = ZERO, hidden = false, keepScale = false, srgbVertices = false, printed = false,
 	}
 end
 

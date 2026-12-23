@@ -108,7 +108,7 @@ local round, log = math.round, math.log
 
 local ZERO = vcreate(0, 0, 0)
 local FLIP = vcreate(-1, 1, 1)
-local ARRAY_VERTEX, ARRAY_NORMAL, ARRAY_COLOR, ARRAY_TEX_UV, ARRAY_TEX_UV2, ARRAY_INDEX = 0, 1, 3, 4, 5, 12
+local ARRAY_VERTEX, ARRAY_NORMAL, ARRAY_COLOR, ARRAY_TEX_UV, ARRAY_TEX_UV2, ARRAY_BONES, ARRAY_WEIGHTS, ARRAY_INDEX = 0, 1, 3, 4, 5, 10, 11, 12
 local PRIMITIVE_TRIANGLES, PRIMITIVE_TRIANGLE_STRIP = 3, 4
 local SHADOWS_OFF, SHADOWS_ONLY = 0, 3
 local BILLBOARD_FIXED_Y = 2
@@ -118,6 +118,9 @@ local SHRUNK = 0.02
 local KEPT = 64
 -- A part thinner than this along one of its axes shows nothing (metres).
 local NOTHING = 1e-6
+
+-- How many bones may hold a vertex.
+local HOLDERS = 4
 
 -- What has to be done for a node, in bits.
 local BUILD, LOOK, PLACE, SHOW, POSE = 1, 2, 4, 8, 16
@@ -187,8 +190,11 @@ end
 --                                          `uvs`, `colors` and `alphas` may be nil
 --   corners    1-based list of vertex numbers, three for each triangle, counter-clockwise when
 --              seen from the front (Godot's are the other way round)
---   middle     of its box, in metres; the points are relative to it and in the platform's units
---   size       of its box, in metres
+--   middle     of the box of its triangles, in metres; the points are relative to it and in the platform's units
+--   size       of that box, in metres
+--   bones      nil, or what holds the vertices of a skinned surface: a list of {bind, rest}, by rising bind,
+--              where `rest` is where it rests, like the points
+--   holders    for each vertex the numbers of the bones that hold it, and `weights`, how much each does (1 together)
 --   density    texture coordinates per metre of its triangles, on average
 --   patient    true if something else stands in for it, so that it may take its time
 -- `inverted`: mirrored along x, around the middle.
@@ -197,27 +203,77 @@ local function toSrgb(v: number): number
 	return if v <= 0.0031308 then v * 12.92 else 1.055 * v ^ (1 / 2.4) - 0.055
 end
 
-local function shapeOf(arrays, primitive: number, look, inverted: boolean)
+-- The bones that hold the vertices of a surface, for `shapeOf`: nil if none do. The places are in metres.
+-- `used`: the vertices of its triangles ({[number of a vertex] = true}); the others don't count.
+local function holdersOf(arrays, vertices, used)
+	local binds, shares = arrays[ARRAY_BONES], arrays[ARRAY_WEIGHTS]
+	local n = vertices.n
+	if binds == nil or shares == nil or binds.n < n or binds.n ~= shares.n then
+		return nil
+	end
+	local each = binds.n // n
+	local held, sums, centres = table.create(n), {}, {} -- held: {bind, weight, bind, weight...}, the strongest first
+	for i = 0, n - 1 do
+		local own, total = {}, 0
+		for k = i * each, i * each + each - 1 do
+			if shares[k] > 0 then
+				table.insert(own, { binds[k], shares[k] })
+			end
+		end
+		table.sort(own, function(a, b)
+			return if a[2] == b[2] then a[1] < b[1] else a[2] > b[2]
+		end)
+		if #own == 0 then
+			own[1] = { binds[i * each], 1 }
+		end
+		for k = #own, HOLDERS + 1, -1 do
+			own[k] = nil
+		end
+		for _, one in own do
+			total += one[2]
+		end
+		for _, one in own do
+			local bind, share = one[1], one[2] / total
+			one[2] = share
+			sums[bind] = sums[bind] or 0
+			if used[i + 1] then
+				sums[bind] += share
+				centres[bind] = (centres[bind] or ZERO) + vertices[i] * share
+			end
+		end
+		held[i + 1] = own
+	end
+	local bones, numbers = {}, {}
+	for bind, sum in sums do
+		table.insert(bones, { bind, if sum > 0 then centres[bind] / sum else ZERO })
+	end
+	table.sort(bones, function(a, b)
+		return a[1] < b[1]
+	end)
+	for i, bone in bones do
+		numbers[bone[1]] = i
+	end
+	local holders, weights = table.create(n), table.create(n)
+	for i, own in held do
+		local who, share = table.create(#own), table.create(#own)
+		for k, one in own do
+			who[k], share[k] = numbers[one[1]], one[2]
+		end
+		holders[i], weights[i] = who, share
+	end
+	return bones, holders, weights
+end
+
+-- `gone` ({[number of a bone] = true}): the triangles that these bones hold are left out.
+local function shapeOf(arrays, primitive: number, look, inverted: boolean, gone)
 	local vertices = arrays and arrays[ARRAY_VERTEX]
 	if vertices == nil or vertices.n == 0 then
 		return nil
 	end
-	local lo, hi = vertices[0], vertices[0]
-	for i = 1, vertices.n - 1 do
-		local p = vertices[i]
-		lo, hi = vmin(lo, p), vmax(hi, p)
-	end
-	local middle = (lo + hi) / 2
 	local n = vertices.n
-	local scale = Stage.scale
-	local points = table.create(n)
-	for i = 0, n - 1 do
-		points[i + 1] = (vertices[i] - middle) * scale
-	end
-	if inverted then
-		for i, p in points do
-			points[i] = p * FLIP
-		end
+	local bones, holders, weights = nil, nil, nil
+	if gone then
+		bones, holders, weights = holdersOf(arrays, vertices, {})
 	end
 	local normals, uvs, colors, alphas = nil, nil, nil, nil
 	local from = arrays[ARRAY_NORMAL]
@@ -253,14 +309,20 @@ local function shapeOf(arrays, primitive: number, look, inverted: boolean)
 	local index = arrays[ARRAY_INDEX]
 	local total = if index and index.n > 0 then index.n else n
 	local corners = {}
+	local lo, hi = vcreate(math.huge, math.huge, math.huge), vcreate(-math.huge, -math.huge, -math.huge)
 	local surface, picture = 0, 0 -- twice the area, in metres and in texture coordinates
 	local function triangle(a: number, b: number, c: number)
 		if index and index.n > 0 then
 			a, b, c = index[a], index[b], index[c]
 		end
+		if gone and holders and gone[holders[a + 1][1]] and gone[holders[b + 1][1]] and gone[holders[c + 1][1]] then
+			return
+		end
 		local area = magnitude(cross(vertices[b] - vertices[a], vertices[c] - vertices[a]))
 		if area > 0 then
 			surface += area
+			lo = vmin(vmin(lo, vertices[a]), vmin(vertices[b], vertices[c]))
+			hi = vmax(vmax(hi, vertices[a]), vmax(vertices[b], vertices[c]))
 			if uvs then
 				local p, q = uvs[b + 1] - uvs[a + 1], uvs[c + 1] - uvs[a + 1]
 				picture += math.abs(p.x * q.y - p.y * q.x)
@@ -288,15 +350,65 @@ local function shapeOf(arrays, primitive: number, look, inverted: boolean)
 	if #corners == 0 then
 		return nil
 	end
+	local used = {}
+	for _, corner in corners do
+		used[corner] = true
+	end
+	bones, holders, weights = holdersOf(arrays, vertices, used)
+	local middle, scale = (lo + hi) / 2, Stage.scale
+	local flip = if inverted then FLIP else vcreate(1, 1, 1)
+	local points = table.create(n)
+	for i = 0, n - 1 do
+		points[i + 1] = (vertices[i] - middle) * scale * flip
+	end
+	local rig = nil
+	if bones then
+		rig = { count = #bones, binds = {}, rests = {}, middle = middle }
+		for i, bone in bones do
+			rig.binds[i], rig.rests[i] = bone[1] + 1, bone[2]
+			bone[2] = (bone[2] - middle) * scale * flip
+		end
+	end
 	return { points = points, normals = normals, uvs = uvs, colors = colors, alphas = alphas, corners = corners,
-		middle = middle, size = hi - lo, density = math.sqrt(picture / surface) }
+		middle = middle, size = hi - lo, density = math.sqrt(picture / surface),
+		bones = bones, holders = holders, weights = weights, rig = rig }
 end
 Stage.shapeOf = shapeOf
 
+-- A copy of the shape's triangles, seen from behind, with the picture mirrored so that it reads from there, too.
+local function printBack(shape)
+	local points, normals, uvs, corners = shape.points, shape.normals, shape.uvs, shape.corners
+	local n, total = #points, #corners
+	if uvs == nil then
+		return
+	end
+	local least, most = math.huge, -math.huge
+	for _, corner in corners do
+		local u = uvs[corner].x
+		least, most = math.min(least, u), math.max(most, u)
+	end
+	for _, key in { "colors", "alphas", "holders", "weights" } do
+		if shape[key] then
+			table.move(shape[key], 1, n, n + 1)
+		end
+	end
+	for i = 1, n do
+		points[n + i] = points[i]
+		uvs[n + i] = vcreate(least + most - uvs[i].x, uvs[i].y, uvs[i].z)
+		if normals then
+			normals[n + i] = -normals[i]
+		end
+	end
+	for i = 1, total, 3 do
+		corners[total + i], corners[total + i + 1], corners[total + i + 2] = corners[i] + n, corners[i + 2] + n, corners[i + 1] + n
+	end
+end
+
 -- What of a look and of its node is worked into the shape itself.
 local bends, bendCount = setmetatable({}, { __mode = "k" }), 0 -- look.bend -> its number
-local function variantOf(look, inverted: boolean): string
-	local bent = ""
+-- (`bare`: its vertices have no colours, whatever the look makes of them)
+local function variantOf(look, inverted: boolean, bare: boolean): string
+	local bent = if look.printed then "printed " else ""
 	if look.bend then
 		local number = bends[look.bend]
 		if number == nil then
@@ -304,16 +416,18 @@ local function variantOf(look, inverted: boolean): string
 			number = bendCount
 			bends[look.bend] = number
 		end
-		bent = string.format("bent %d %d ", number, look.bend.version)
+		bent ..= string.format("bent %d %d ", number, look.bend.version)
 	end
 	if look.bake then
 		return bent .. "baked " .. tostring(inverted)
 	end
-	return bent .. string.format("%s %s %s %s", if look.vertexColors and look.srgbVertices then "srgb" else tostring(look.vertexColors), tostring(look.uvScale), tostring(look.uvOffset), tostring(inverted))
+	local colors = look.vertexColors and not bare
+	return bent .. string.format("%s %s %s %s", if colors and look.srgbVertices then "srgb" else tostring(colors), tostring(look.uvScale), tostring(look.uvOffset), tostring(inverted))
 end
 
--- The source of a surface that no file has, shared by everything that shows it the same way.
-local function builtSource(mesh, surface: number, look, inverted: boolean)
+-- The source of a surface that no file has, shared by everything that shows it the same way. Its `rig` is that of
+-- the shape, if it's skinned. `gone`, `key`: the bones whose triangles are left out (see `measure`).
+local function builtSource(mesh, surface: number, look, inverted: boolean, gone, key: string?)
 	local primitive = mesh:surface_get_primitive_type(surface)
 	if primitive ~= PRIMITIVE_TRIANGLES and primitive ~= PRIMITIVE_TRIANGLE_STRIP then
 		return nil
@@ -327,18 +441,23 @@ local function builtSource(mesh, surface: number, look, inverted: boolean)
 		variants = {}
 		builtFor[arrays] = variants
 	end
-	local variant = variantOf(look, inverted)
+	local bare = arrays[ARRAY_COLOR] == nil
+	local plain = variantOf(look, inverted, bare)
+	local variant = plain .. (if gone then " without " .. key else "")
 	local source = variants[variant]
 	if source == nil then
-		local shape = shapeOf(if look.bend then look.bend:arrays(arrays) else arrays, primitive, look, inverted)
+		local shape = shapeOf(if look.bend then look.bend:arrays(arrays) else arrays, primitive, look, inverted, gone)
 		if shape == nil then
 			variants[variant] = false
 			return nil
 		end
 		shape.patient = look.bend ~= nil
+		if look.printed then
+			printBack(shape)
+		end
 		source = driver.build(shape)
-		source.middle, source.size, source.density = shape.middle, shape.size, shape.density
-		source.users, source.variant = 0, variant
+		source.middle, source.size, source.density, source.rig = shape.middle, shape.size, shape.density, shape.rig
+		source.users, source.variant, source.bare = 0, plain, bare
 		source.forget = function()
 			if variants[variant] == source then
 				variants[variant] = nil
@@ -518,12 +637,15 @@ local function clear(state)
 			Stage.stats.parts -= 1
 		end
 		release(piece.source)
+		if piece.whole then
+			release(piece.whole)
+		end
 	end
 	state.pieces = {}
 end
 
--- What a node showed before, while its new pieces are made (`state.leaving`, a list of pieces that nothing
--- moves or paints any more).
+-- What a node showed before, while its new pieces are made (`state.leaving`, a list of pieces that go
+-- where the node goes).
 local function forgetLeaving(state)
 	if state.leaving then
 		clear({ pieces = state.leaving })
@@ -596,6 +718,13 @@ local function materialOf(state, node, mesh, surface: number)
 	end
 	if material then
 		uses(state, material)
+		-- (a first pass that shows nothing, such as one for the depth alone, leaves it to the next)
+		local after = material.next_pass
+		while after and Looks.of(material, node).hidden do
+			material = after
+			uses(state, material)
+			after = material.next_pass
+		end
 	end
 	return material
 end
@@ -627,6 +756,26 @@ local function addPiece(state, source, surface: number, instance: number?, middl
 end
 
 local EMPTY = { empty = true }
+
+-- A surface that no file has, whose vertices the bones of a skeleton hold.
+local function addRigged(state, mesh, look, source, surface: number, reference)
+	local piece = { rig = source.rig, places = {}, rights = {}, ups = {}, backs = {} }
+	local gone, key, all = measure(piece, reference)
+	if gone then
+		piece.whole = source -- (it knows the bones, and is wanted again when they are back)
+		source.users += 1
+		source = if all then EMPTY else builtSource(mesh, surface, look, false, gone, key) or EMPTY
+		if source.rig then -- (its box is another)
+			piece.rig = source.rig
+			measure(piece, reference)
+		end
+	end
+	local made = addPiece(state, source, surface, nil, source.middle or ZERO, source.size or ZERO, source.density or 0)
+	for name, value in piece do
+		made[name] = value
+	end
+	made.gone = key
+end
 
 -- A surface of a mesh file whose vertices the bones of a skeleton hold.
 local function addSkinned(state, file, rig, surface: number, reference)
@@ -677,7 +826,7 @@ local function unmirrored(file: string)
 end
 
 -- What shows a surface: {source, middle, size, density, file (the row of the manifest, if it has one)}.
-local function shapesOf(mesh, surface: number, look, inverted: boolean)
+local function shapesOf(mesh, surface: number, look, inverted: boolean, reference)
 	local held = mesh._surfaces
 	held = held and held[surface + 1]
 	local files = held and held.file and not look.bake and not look.bend and manifest[held.file]
@@ -688,7 +837,9 @@ local function shapesOf(mesh, surface: number, look, inverted: boolean)
 				density = f[8], file = f, name = held.file }
 		end
 	else
-		local source = builtSource(mesh, surface, look, inverted)
+		local arrays = inverted and reference and mesh:_arrays(surface)
+		-- (what hangs on bones is where they are, however its node is mirrored)
+		local source = builtSource(mesh, surface, look, inverted and not (arrays and arrays[ARRAY_BONES]))
 		if source then
 			out[1] = { source = source, middle = source.middle, size = source.size, density = source.density }
 		end
@@ -762,7 +913,11 @@ local function build(state)
 					look.bake:cover(arrays)
 				end
 			end
-			for _, shape in shapesOf(mesh, surface, look, inverted) do
+			for _, shape in shapesOf(mesh, surface, look, inverted, reference) do
+				if reference and shape.source.rig then
+					addRigged(state, mesh, look, shape.source, surface, reference)
+					continue
+				end
 				local f = shape.file
 				local rig = f and reference and rigOf(f)
 				for i = 0, instances - 1 do
@@ -816,7 +971,7 @@ local function paint(state)
 			if state.pictured[surface] ~= (Panels.pictured(look) or false) then
 				ask(state, BUILD)
 			end
-			if piece.source.variant and piece.source.variant ~= variantOf(look, state.inverted) then
+			if piece.source.variant and piece.source.variant ~= variantOf(look, state.inverted and not piece.rig, piece.source.bare) then
 				ask(state, BUILD)
 			end
 		end
@@ -844,7 +999,20 @@ local function paint(state)
 		local alpha = look.alpha * solid
 		if piece.part and (piece.look ~= look or piece.alpha ~= alpha or piece.shadow ~= shadow or piece.octave ~= octave) then
 			piece.look, piece.alpha, piece.shadow, piece.octave = look, alpha, shadow, octave
+			piece.baked = look.bake ~= nil
 			driver.look(piece.part, look, alpha, shadow, 2 ^ octave)
+		end
+	end
+	-- (a baked picture lies on the vertices another way, so that such a piece keeps the look it had)
+	for _, piece in state.leaving or {} do
+		local look = looks[piece.surface]
+		if look and piece.part and not piece.face and not piece.instance and piece.look and piece.baked == (look.bake ~= nil) then
+			look = withoutPicture(look)
+			local alpha = look.alpha * solid
+			if piece.look ~= look or piece.alpha ~= alpha then
+				piece.look, piece.alpha = look, alpha
+				driver.look(piece.part, look, alpha, shadow, 2 ^ piece.octave)
+			end
 		end
 	end
 	facing[state] = if turns then true else nil
@@ -910,7 +1078,9 @@ local function place(state)
 		transforms = multimesh and multimesh._transforms
 	end
 	local visible = state.shown
-	for _, piece in state.pieces do
+	local pieces, leaving = state.pieces, state.leaving
+	for i = 1, #pieces + (if leaving then #leaving else 0) do
+		local piece = pieces[i] or leaving[i - #pieces]
 		local part = piece.part
 		if part == nil then
 			continue

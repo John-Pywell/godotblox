@@ -217,7 +217,7 @@ def add_models(root: Node, port: project.Port, assets: Path | None) -> bool:
                     part = folder.add(Node("MeshPart", file, props=content("MeshId", f"_meshes/{file}.mesh")
                         + vector3("InitialSize", *size) + vector3("size", *size) + still))
                     bones = meshes["bones"].get(file, ())
-                    for i in range(0, len(bones), 4): # (the driver of the 3D world moves them: its order counts)
+                    for i in range(0, len(bones), 4): # (the driver of the 3D world moves them, by the number of the bind)
                         bind, *rest = bones[i:i + 4]
                         part.add(Node("Bone", str(bind), props=position("CFrame",
                             *((v - m) * studs for v, m in zip(rest, middle)))))
