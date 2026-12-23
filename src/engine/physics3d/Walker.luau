@@ -30,6 +30,12 @@ function Walker.drive(node, velocity, arrived)
 		if rawget(node, "_freed") or node._tree == nil then
 			return
 		end
+		if node._xform_queued then
+			-- A script has put it somewhere since the body was last told (from outside the
+			-- physics step: the engine's word comes before the tree's flush). That place stands:
+			-- the flush sends it to the engine.
+			return
+		end
 		node:set_global_position(t.origin)
 		local speed = magnitude(left)
 		if speed > asked then

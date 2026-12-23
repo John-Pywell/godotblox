@@ -99,6 +99,18 @@ walk(1, V(0, 0, 0))
 walk(1)
 T.ok(vector.magnitude(walker.position - V(0, 0, 6)) < 0.05, `{walker.position}`)
 
+T.section("where a script puts it between frames")
+-- (a teleport from outside the physics step, an RPC's: the engine's word on the next step comes
+-- before the tree tells the body it moved, and mustn't undo it)
+walk(10, V(0, 0, 0))
+walker:set_position(V(0, 0, 8))
+walk(2, V(0, 0, 0))
+T.ok(vector.magnitude(walker.position - V(0, 0, 8)) < 0.05, `{walker.position}`)
+walk(30, V(0, 0, 0))
+T.ok(vector.magnitude(walker.position - V(0, 0, 8)) < 0.05, `it stays there: {walker.position}`)
+walker:set_position(V(0, 0, 6))
+H.tree._flush_transforms()
+
 T.section("a crate")
 local crate = body("RigidBody3D", new("BoxShape3D", { size = V(1, 1, 1) }), V(2, 0.5, 6))
 walk(120, V(SPEED, 0, 0))
