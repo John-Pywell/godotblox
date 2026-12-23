@@ -166,7 +166,8 @@ local function boot(script: LocalScript, options, status: ScreenGui)
 	end
 	local function windowSize()
 		local size = camera.ViewportSize
-		return vector.create(math.max(math.round(size.X), 1), math.max(math.round(size.Y), 1), 0)
+		local w, h = Display.room(size.X, size.Y)
+		return vector.create(math.max(math.round(w), 1), math.max(math.round(h), 1), 0)
 	end
 	local globals
 	Place.long(Main.boot, {

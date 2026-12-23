@@ -441,6 +441,10 @@ function Gfx.setTopInset(px)
 	Gfx._topInset = px
 	if Gfx._resizeScreen then Gfx._resizeScreen() end
 end
+-- What the strips leave of a screen: the size of a game that fills its window.
+function Gfx.room(w,h)
+	return w,h-2*min(Gfx._topInset,h*.2)
+end
 function Gfx.screen(w,h)
 	width,height = w,h
 	local gui = Instance.new("ScreenGui")
@@ -482,8 +486,8 @@ function Gfx.screen(w,h)
 	-- clear (Gfx.setTopInset) limit the game area.
 	local function resize()
 		local size = bg.AbsoluteSize
-		local top = min(Gfx._topInset, size.Y*.2)
-		local scale = max(0,min(size.X/width,(size.Y-2*top)/height))
+		local roomX,roomY = Gfx.room(size.X,size.Y)
+		local scale = max(0,min(roomX/width,roomY/height))
 		local w,h = math.round(width*scale),math.round(height*scale)
 		local x,y = math.floor((size.X-w)/2),math.floor((size.Y-h)/2)
 		canvas.Size = UDim2.fromOffset(w,h)
