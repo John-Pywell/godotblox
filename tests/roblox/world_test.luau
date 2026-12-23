@@ -31,7 +31,8 @@ end
 local loadAsset = Platform.loadAsset
 Platform.loadAsset = function(name: string)
 	if name == "meshes" then
-		return { studsPerMetre = 4, meshes = { ["crate.mesh0#0"] = { { "crate", 0.5, 1, 0, 1, 2, 3, 0.25 } } } }
+		return { studsPerMetre = 4, meshes = { ["crate.mesh0#0"] = { { "crate", 0.5, 1, 0, 1, 2, 3, 0.25 } },
+			["sign.mesh0#0"] = { { "sign", 0, 0, 0, 1, 1, 1, 0.25 } } }, colored = { sign = true } }
 	elseif name == "skies" then
 		return { ["color 1.000 0.300,0.300,0.300"] = { bk = "_skies/b.png", dn = "_skies/d.png", ft = "_skies/f.png", lf = "_skies/l.png",
 			rt = "_skies/r.png", up = "_skies/u.png", light = { 0.3, 0.3, 0.3 } } }
@@ -58,6 +59,7 @@ local function template(folder: string, class: string, name: string)
 end
 template("Meshes", "MeshPart", "crate")
 template("Meshes", "MeshPart", "arm")
+template("Meshes", "MeshPart", "sign")
 for _, bind in { "0", "3" } do
 	local bone = Instance.new("Bone")
 	bone.Name = bind
@@ -68,6 +70,7 @@ template("Surfaces", "SurfaceAppearance", "_surfaces/half.png")
 template("Surfaces", "SurfaceAppearance", "_surfaces/quarter.png")
 
 local made = { meshes = {}, appearances = {}, moves = 0 }
+local objects = {} -- the address of a Content made from an object -> the object
 local services = {
 	Lighting = Instance.new("Lighting"),
 	AssetService = {
@@ -143,16 +146,17 @@ local services = {
 		end,
 		CreateDataModelContentAsync = function(_self, content)
 			task.wait()
-			assert(not content.object.gone)
-			return Enum.CreateContentResult.Success, { fixed = content.object }
+			local object = objects[content.Uri]
+			assert(not object.gone)
+			return Enum.CreateContentResult.Success, { fixed = object }
 		end,
 		CreateMeshPartAsync = function(_self, content, options)
 			task.wait()
-			assert(content.uri or (content.fixed and content.fixed.gone), "a mesh is fixed, and makes room for others, before it is shown")
+			assert(type(content) == "userdata" or (content.fixed and content.fixed.gone), "a mesh is fixed, and makes room for others, before it is shown")
 			assert(options.CollisionFidelity == Enum.CollisionFidelity.Box)
 			local part = Instance.new("MeshPart")
-			if content.uri then
-				made.skinned = content.uri
+			if type(content) == "userdata" then
+				made.skinned = content.Uri or "" -- (none is no address)
 			end
 			return part
 		end,
@@ -212,10 +216,10 @@ environment = {
 	end },
 	Vector3 = Vector3, Vector2 = roblox.Vector2, UDim2 = roblox.UDim2, Color3 = roblox.Color3, Enum = Enum,
 	Content = { fromObject = function(object)
-		return { object = object }
-	end, fromUri = function(uri)
-		return { uri = uri }
-	end },
+		local uri = "object://" .. tostring(object)
+		objects[uri] = object
+		return roblox.Content.fromUri(uri)
+	end, fromUri = roblox.Content.fromUri, none = roblox.Content.none },
 	task = task,
 	NumberRange = roblox.NumberRange, NumberSequence = roblox.NumberSequence, NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
 	ColorSequence = roblox.ColorSequence, ColorSequenceKeypoint = roblox.ColorSequenceKeypoint,
@@ -384,6 +388,41 @@ do
 	frame()
 	T.eq(#parts(), 0)
 	T.ok(made.meshes[1].gone, "the mesh goes with the last that shows it")
+	clean()
+end
+
+T.section("meshes whose corners have colours")
+do
+	local bricks = make("ImageTexture")
+	bricks.resource_path = "res://bricks.png"
+	local material = make("StandardMaterial3D", { vertex_color_use_as_albedo = true, albedo_texture = bricks })
+	local mesh = make("ArrayMesh")
+	mesh:add_surface_from_arrays(3, make("BoxMesh"):get_mesh_arrays())
+	mesh._surfaces[1].file = "sign.mesh0#0"
+	add("MeshInstance3D", { mesh = mesh, material_override = material })
+	frame()
+	local part = parts()[1]
+	T.eq(part:FindFirstChildOfClass("SurfaceAppearance"), nil, "an appearance would hide them")
+	T.eq(part.TextureContent.Uri, "rbxasset://game/bricks.png")
+	material:set_albedo_texture(nil)
+	frame()
+	T.eq(parts()[1].TextureContent.Uri, nil, "no picture any more")
+	clean()
+end
+
+T.section("a surface that light does not change, in a view")
+do
+	local viewport = add("SubViewport", { size = V(64, 36, 0), use_own_world_3d = true })
+	add("Camera3D", nil, viewport)
+	local bricks = make("ImageTexture")
+	bricks.resource_path = "res://bricks.png"
+	made.appearances = {}
+	add("MeshInstance3D", { mesh = make("BoxMesh", { material = make("StandardMaterial3D", { albedo_texture = bricks, shading_mode = 0 }) }) }, viewport)
+	frame()
+	task.wait(0.05)
+	frame()
+	T.eq(#made.appearances, 0, "it needs no glow: all of a view is fully lit")
+	viewport:free()
 	clean()
 end
 
@@ -670,7 +709,25 @@ do
 	T.eq(next(interface.placed), nil)
 	driver.view(own, 10, 20, 300, 200, 0.75)
 	local shown = next(interface.placed)
-	T.ok(shown and shown.ClassName == "ViewportFrame" and shown.Visible and shown.ImageTransparency == 0.25)
+	local picture = shown and shown:FindFirstChildOfClass("ViewportFrame")
+	T.ok(picture and shown.Visible and shown.ClipsDescendants and picture.ImageTransparency == 0.25)
+	T.eq(picture.Size, roblox.UDim2.fromScale(1, 1))
+	T.eq(picture.Ambient, roblox.Color3.new(1, 1, 1), "without lamps the colours are as they are")
+	-- 2 m wide and 1 m high at 2 m, its middle 0.25 m to the right and 0.5 m up
+	local camera = viewport:get_camera_3d()
+	shown.ZIndex = 7
+	driver.view(own, 0, 0, 400, 200, 1)
+	T.eq(picture.ZIndex, 7, "drawn in the order of the interface")
+	camera:set_frustum(1, V(0.25, 0.5, 0), 2, 100)
+	frame()
+	T.ok(math.abs(picture:FindFirstChildOfClass("Camera").FieldOfView - math.deg(2 * math.atan(0.5))) < 1e-4, "an off-axis view is cut out of a larger one")
+	T.ok(math.abs(picture.Size.X.Scale - 1.25) < 1e-6 and math.abs(picture.Size.Y.Scale - 2) < 1e-6)
+	T.ok(math.abs(picture.Position.X.Scale + 0.25) < 1e-6 and math.abs(picture.Position.Y.Scale) < 1e-6)
+	camera:set_projection(0)
+	frame()
+	T.eq(picture.Size, roblox.UDim2.fromScale(1, 1))
+	T.eq(picture.Position, roblox.UDim2.new())
+	driver.view(own, 10, 20, 300, 200, 0.75)
 	T.eq(table.concat(interface.placed[shown], " "), "10 20 300 200")
 	driver.finish()
 	T.eq(shown.Visible, true)

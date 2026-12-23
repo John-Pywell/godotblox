@@ -13,11 +13,16 @@
 --                    file of Studio's content folder): they are made here of the pictures, no
 --                    larger than UNSENT, for a client has room for 80 MB of EditableImages.
 --
+-- A SurfaceAppearance hides the colours of a mesh's corners. A mesh that has some wears its picture
+-- as its TextureContent, which they tint, but which is always smooth, has no glow and no colour of
+-- its own.
+--
 -- Shapes that no file has are made with EditableMeshes (./Editables), and pictures that scripts
 -- paint become EditableImages. Both need "Allow Mesh / Image APIs" in the settings of a published game.
 --
 -- The main world is behind the interface. Any other (a SubViewport with a world of its own) is a
--- ViewportFrame, shown where the interface draws the viewport's texture.
+-- ViewportFrame, shown where the interface draws the viewport's texture. Roblox's cameras look
+-- straight ahead: the view of one that is off its axis (PROJECTION_FRUSTUM) is cut out of a larger one.
 
 local AssetService = game:GetService("AssetService")
 local Lighting = game:GetService("Lighting")
@@ -53,9 +58,11 @@ local MIN_FOV, MAX_FOV = 1, 120
 -- How a mesh that a script made becomes a part.
 local PART = { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise }
 local DARK_BACKGROUND = Color3.new(0, 0, 0)
+local FULL_LIGHT, NO_LIGHT = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
+local PROJECTION_FRUSTUM = 2
 
 local rad, deg, tan, atan = math.rad, math.deg, math.tan, math.atan
-local clamp, max, min = math.clamp, math.max, math.min
+local abs, clamp, max, min = math.abs, math.clamp, math.max, math.min
 local round, log, sqrt = math.round, math.log, math.sqrt
 
 local function rgb(v): Color3
@@ -85,6 +92,7 @@ function World.driver(root)
 	local views = {} -- World3D -> its container
 	local mainView = nil
 	local homes = setmetatable({}, { __mode = "k" }) -- part -> the container it is shown in
+	local tinting = setmetatable({}, { __mode = "k" }) -- the parts whose meshes have colours
 
 	------------------------------------------------------------------------------------------
 	-- Geometry
@@ -152,7 +160,8 @@ function World.driver(root)
 				template = Instance.new("Part")
 				template.Transparency = 1
 			end
-			source = { template = plain(template) }
+			local listed = Platform.loadAsset("meshes")
+			source = { template = plain(template), colored = listed.colored ~= nil and listed.colored[name] == true }
 			fileSources[name] = source
 			if template:IsA("MeshPart") and not template.HasSkinnedMesh and #bonesOf(template) > 0 then
 				skin(source, template)
@@ -200,8 +209,9 @@ function World.driver(root)
 	end
 
 	function driver.without(name: string, gone)
-		local source = { ready = false }
-		local template = driver.file(name).template
+		local whole = driver.file(name)
+		local source = { ready = false, colored = whole.colored }
+		local template = whole.template
 		task.spawn(function()
 			local ok, part = pcall(Editables.part, function()
 				return trimmed(template, gone)
@@ -294,7 +304,7 @@ function World.driver(root)
 	end
 
 	function driver.build(shape)
-		local source = { ready = false, dropped = false }
+		local source = { ready = false, dropped = false, colored = shape.colors ~= nil }
 		task.spawn(function()
 			local ok, part = pcall(Editables.part, function()
 				if source.dropped then
@@ -417,6 +427,11 @@ function World.driver(root)
 
 	local worn = setmetatable({}, { __mode = "k" }) -- part -> {skin: key of its appearance, look, tint}
 
+	-- Whether a look gives light of its own. In a view it need not: everything there is fully lit.
+	local function glows(part, look): boolean
+		return (look.unshaded or look.glow ~= nil) and homes[part] == mainView.folder
+	end
+
 	local function dress(part, look, template)
 		local old = part:FindFirstChildOfClass("SurfaceAppearance")
 		if old then
@@ -428,7 +443,7 @@ function World.driver(root)
 		local color = worn[part].tint or look.color
 		skin.Color = rgb(color)
 		local glow = if look.unshaded then color else look.glow
-		if glow then
+		if glow and glows(part, look) then
 			skin.EmissiveTint = rgb(glow)
 			skin.EmissiveStrength = if look.unshaded then 1 else look.glowEnergy
 		end
@@ -436,7 +451,7 @@ function World.driver(root)
 	end
 
 	local function appearance(part, look, density: number)
-		local glowing = look.unshaded or look.glow ~= nil
+		local glowing = glows(part, look)
 		local texture = if look.glowTexture then look.glowTexture else look.texture
 		local name = fileOf(texture, look, density)
 		local key = (name or numberOf(texture)) .. (if glowing then " glow" else "")
@@ -483,9 +498,37 @@ function World.driver(root)
 		return key, held
 	end
 
+	-- Puts the picture of a look on a mesh with colours.
+	local function imprint(part, look, density: number)
+		local name = fileOf(look.texture, look, density)
+		if name then
+			part.TextureContent = Content.fromUri(Platform.contentUri(name))
+			return
+		end
+		local wear = worn[part]
+		task.spawn(function()
+			local ok, picture = pcall(content, look.texture)
+			if not ok or picture == nil then
+				warnOnce("print " .. numberOf(look.texture), "World: a picture cannot be shown: " .. tostring(picture))
+			elseif wear.look == look then
+				part.TextureContent = picture
+			end
+		end)
+	end
+
 	-- The colour of a part that has no picture.
 	local function plainColor(look, color): Color3
 		return rgb(if look.glow and not look.unshaded then color * 0.5 + look.glow * look.glowEnergy else color)
+	end
+
+	local function undress(part, wear)
+		if wear.skin then
+			wear.skin = nil
+			local old = part:FindFirstChildOfClass("SurfaceAppearance")
+			if old then
+				old:Destroy()
+			end
+		end
 	end
 
 	function driver.look(part, look, alpha: number, shadow: boolean, density: number)
@@ -498,6 +541,13 @@ function World.driver(root)
 		part.DoubleSided = look.doubleSided
 		part.CastShadow = shadow and look.mode ~= "blend"
 		part.Transparency = if look.mode == "blend" then max(1 - alpha, BLENDING) else 1 - alpha
+		if tinting[part] and look.texture then
+			undress(part, wear)
+			part.Color = rgb(look.color)
+			part.Material = Enum.Material.SmoothPlastic
+			imprint(part, look, density)
+			return
+		end
 		if look.texture or look.glowTexture then
 			part.Color = rgb(look.color)
 			part.Material = Enum.Material.SmoothPlastic
@@ -510,12 +560,9 @@ function World.driver(root)
 			end
 			return
 		end
-		if wear.skin then
-			wear.skin = nil
-			local old = part:FindFirstChildOfClass("SurfaceAppearance")
-			if old then
-				old:Destroy()
-			end
+		undress(part, wear)
+		if tinting[part] then
+			part.TextureContent = Content.none
 		end
 		part.Material = if look.unshaded or look.glow then Enum.Material.Neon else Enum.Material.SmoothPlastic
 		part.Color = plainColor(look, look.color)
@@ -530,7 +577,7 @@ function World.driver(root)
 			local skin = part:FindFirstChildOfClass("SurfaceAppearance")
 			if skin then
 				skin.Color = rgb(color)
-				if look.unshaded then
+				if look.unshaded and glows(part, look) then
 					skin.EmissiveTint = rgb(color)
 				end
 			end
@@ -551,15 +598,21 @@ function World.driver(root)
 			view.folder = folder
 			mainView = view
 		else
+			local window = Instance.new("Frame")
+			window.BackgroundTransparency = 1
+			window.BorderSizePixel = 0
+			window.ClipsDescendants = true
+			window.Visible = false
 			local frame = Instance.new("ViewportFrame")
 			frame.BackgroundTransparency = 1
 			frame.Size = UDim2.fromScale(1, 1)
-			frame.AnchorPoint = Vector2.zero
-			frame.Visible = false
+			-- (without lamps: colours as they are)
+			frame.Ambient, frame.LightColor = FULL_LIGHT, NO_LIGHT
+			frame.Parent = window
 			local camera = Instance.new("Camera")
 			camera.Parent = frame
 			frame.CurrentCamera = camera
-			view.folder, view.frame, view.camera, view.slot = frame, frame, camera, { label = frame }
+			view.folder, view.frame, view.window, view.camera, view.slot = frame, frame, window, camera, { label = window }
 			view.size = Vector2.new(1, 1)
 		end
 		views[world] = view
@@ -569,6 +622,7 @@ function World.driver(root)
 	function driver.part(source, view)
 		local part = source.template:Clone()
 		homes[part] = view.folder
+		tinting[part] = if source.colored then true else nil
 		return part
 	end
 
@@ -685,6 +739,23 @@ function World.driver(root)
 		into.FieldOfView = clamp(fov, MIN_FOV, MAX_FOV)
 	end
 
+	-- The view of a camera that is off its axis is a part of that of one that isn't, which reaches
+	-- as far to all sides as this one does to its farthest. All sizes are at distance 1.
+	local function offAxis(camera, view)
+		local size, near = view.size, camera.near
+		local aspect = size.X / max(size.Y, 1)
+		local high = camera.size / near / 2
+		if camera.keep_aspect == 0 then
+			high /= aspect
+		end
+		local wide = high * aspect
+		local x, y = camera.frustum_offset.x / near, camera.frustum_offset.y / near
+		local farX, farY = wide + abs(x), high + abs(y)
+		view.camera.FieldOfView = clamp(deg(2 * atan(farY)), MIN_FOV, MAX_FOV)
+		view.frame.Size = UDim2.fromScale(farX / wide, farY / high)
+		view.frame.Position = UDim2.fromScale((wide - x - farX) / (2 * wide), (high + y - farY) / (2 * high))
+	end
+
 	-- The size of the game's picture on the screen, or nil when it fills it.
 	local function picture()
 		local render = Platform.render
@@ -708,6 +779,13 @@ function World.driver(root)
 			end
 		elseif camera then
 			lens(camera, transform, view.camera, view.size)
+			local off = camera.projection == PROJECTION_FRUSTUM
+			if off then
+				offAxis(camera, view)
+			elseif view.off then
+				view.frame.Size, view.frame.Position = UDim2.fromScale(1, 1), UDim2.new()
+			end
+			view.off = off
 		end
 	end
 
@@ -718,7 +796,8 @@ function World.driver(root)
 			view.wanted, view.size = true, Vector2.new(w, h)
 			view.frame.ImageTransparency = 1 - alpha
 			Platform.render.place(view.slot, x, y, w, h)
-			view.frame.Visible = true
+			view.frame.ZIndex = view.window.ZIndex -- (the interface's order counts for each object, not its parent)
+			view.window.Visible = true
 		end
 	end
 
@@ -798,7 +877,7 @@ function World.driver(root)
 		for _, view in views do
 			if view.frame then
 				if not view.wanted then
-					view.frame.Visible = false
+					view.window.Visible = false
 				end
 				view.wanted = false
 			end

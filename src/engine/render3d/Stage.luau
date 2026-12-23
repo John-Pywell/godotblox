@@ -191,6 +191,11 @@ end
 --   density    texture coordinates per metre of its triangles, on average
 --   patient    true if something else stands in for it, so that it may take its time
 -- `inverted`: mirrored along x, around the middle.
+local function toSrgb(v: number): number
+	v = math.clamp(v, 0, 1)
+	return if v <= 0.0031308 then v * 12.92 else 1.055 * v ^ (1 / 2.4) - 0.055
+end
+
 local function shapeOf(arrays, primitive: number, look, inverted: boolean)
 	local vertices = arrays and arrays[ARRAY_VERTEX]
 	if vertices == nil or vertices.n == 0 then
@@ -239,7 +244,9 @@ local function shapeOf(arrays, primitive: number, look, inverted: boolean)
 		colors, alphas = table.create(n), table.create(n)
 		for i = 0, n - 1 do
 			local c = from[i]
-			colors[i + 1], alphas[i + 1] = vcreate(c.r, c.g, c.b), c.a
+			-- (linear light, unless the material says otherwise)
+			colors[i + 1] = if look.srgbVertices then vcreate(c.r, c.g, c.b) else vcreate(toSrgb(c.r), toSrgb(c.g), toSrgb(c.b))
+			alphas[i + 1] = c.a
 		end
 	end
 	local index = arrays[ARRAY_INDEX]
@@ -301,7 +308,7 @@ local function variantOf(look, inverted: boolean): string
 	if look.bake then
 		return bent .. "baked " .. tostring(inverted)
 	end
-	return bent .. string.format("%s %s %s %s", tostring(look.vertexColors), tostring(look.uvScale), tostring(look.uvOffset), tostring(inverted))
+	return bent .. string.format("%s %s %s %s", if look.vertexColors and look.srgbVertices then "srgb" else tostring(look.vertexColors), tostring(look.uvScale), tostring(look.uvOffset), tostring(inverted))
 end
 
 -- The source of a surface that no file has, shared by everything that shows it the same way.

@@ -14,7 +14,8 @@ What is changed on the way:
 * Roblox always multiplies a mesh's colours in, and has no transform for texture coordinates.
   So the colours are written only for a surface whose material uses them
   (vertex_color_use_as_albedo) and is not named in "meshes": {"data_colors": [...]} of
-  godotblox.json, wildcards for materials whose colours are numbers for a shader of the game; and the material's uv1_scale and uv1_offset are worked into the
+  godotblox.json, wildcards for materials whose colours are numbers for a shader of the game. Godot
+  takes them for linear light unless the material says that they are sRGB, Roblox always for sRGB; and the material's uv1_scale and uv1_offset are worked into the
   coordinates. A material that the game puts on instead at run time does not change the file.
 * A surface with more triangles than Roblox accepts in one mesh, or longer than a part can be,
   becomes several files. A triangle that is too long itself is cut.
@@ -112,6 +113,7 @@ def material_of(block: str) -> dict:
 		return [float(n) for n in found[1].split(",")][:2] if found else default
 	name = re.search(r'^resource_name = "([^"]*)"', block, re.M)
 	return {"name": name[1] if name else "", "colors": re.search(r"^vertex_color_use_as_albedo = true", block, re.M) is not None,
+		"srgb": re.search(r"^vertex_color_is_srgb = true", block, re.M) is not None,
 		"scale": vector("uv1_scale", [1.0, 1.0]), "offset": vector("uv1_offset", [0.0, 0.0])}
 
 
@@ -238,6 +240,20 @@ def with_bones(vertices: np.ndarray, faces: np.ndarray, binds: np.ndarray, parts
 	return content, rests
 
 
+def to_srgb(linear: np.ndarray) -> np.ndarray:
+	linear = np.clip(linear, 0, 1)
+	return np.where(linear <= 0.0031308, linear * 12.92, 1.055 * linear ** (1 / 2.4) - 0.055)
+
+
+def colored(content: bytes) -> bool:
+	"""Whether a mesh file has a corner that isn't white."""
+	head = len(b"version 2.00\n")
+	if not content.startswith(b"version 2.00\n"):
+		return False
+	size, _, _, vertices, _ = struct.unpack_from("<HBBII", content, head)
+	return bool((np.frombuffer(content, VERTEX_TYPE, vertices, head + size)["color"] < 255).any())
+
+
 def convert(arrays: dict[int, np.ndarray], material: dict, studs: float) -> list[tuple[bytes, np.ndarray, np.ndarray, float, list]]:
 	"""A surface as mesh files: (content, the middle of its box and the box's size, in metres,
 	density_of its triangles, its bones: (bind, where it rests in metres))."""
@@ -262,7 +278,13 @@ def convert(arrays: dict[int, np.ndarray], material: dict, studs: float) -> list
 			np.add.at(normals, triangles[:, corner], face)
 		normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-30)
 	uvs = arrays[UV] * material["scale"] + material["offset"] if UV in arrays else np.zeros((len(positions), 2))
-	colors = arrays[COLOR] * 255 if COLOR in arrays and material["colors"] else np.full((len(positions), 4), 255)
+	if COLOR in arrays and material["colors"]:
+		colors = np.array(arrays[COLOR], np.float64)
+		if not material["srgb"]:
+			colors[:, :3] = to_srgb(colors[:, :3])
+		colors *= 255
+	else:
+		colors = np.full((len(positions), 4), 255)
 	table = np.hstack([positions, normals, uvs, colors])
 
 	# a triangle too long for a part is halved across its longest side until it is not
@@ -332,6 +354,7 @@ def run(args, assets) -> int:
 	folder = A.GEN / "_meshes"
 	copier = A.DevCopier(args, "meshes")
 	table: dict[str, list] = {}
+	tinted: set[str] = set() # the files with colours
 	bones: dict[str, list] = {} # file -> four numbers for each of its bones
 	written: dict[str, int] = {}
 	inverted = project._prefixes((port.config.get("meshes") or {}).get("mirrored"), "meshes.mirrored")
@@ -348,6 +371,8 @@ def run(args, assets) -> int:
 	def write(content: bytes) -> str:
 		name = hashlib.sha256(content).hexdigest()[:20]
 		if name not in written:
+			if colored(content):
+				tinted.add(name)
 			path = folder / (name + ".mesh")
 			if not path.is_file(): # (named by its content)
 				A.write_if_changed(path, content)
@@ -389,7 +414,7 @@ def run(args, assets) -> int:
 	stale = [p for p in folder.glob("*.mesh") if p.stem not in written] if folder.is_dir() else []
 	for path in stale:
 		path.unlink()
-	A.write_if_changed(A.GEN / "meshes.json", A.dump_json({"studs_per_metre": studs, "meshes": table, "bones": bones}))
+	A.write_if_changed(A.GEN / "meshes.json", A.dump_json({"studs_per_metre": studs, "meshes": table, "bones": bones, "colored": sorted(tinted)}))
 	lines = [A.HEADER % "meshes",
 		"-- [model mesh#surface] = its files: {file, middle x, y, z, size x, y, z (metres),\n"
 		"-- texture coordinates per metre, mirrored file}\n",
@@ -400,7 +425,7 @@ def run(args, assets) -> int:
 	lines.append("\t},\n\t-- [file] = for each of its bones the bind that moves it and where it rests, x, y, z (metres)\n\tbones = {\n")
 	for name in sorted(bones):
 		lines.append(f'\t\t["{name}"] = {{{", ".join(number(v) for v in bones[name])}}},\n')
-	lines.append("\t},\n}\n")
+	lines.append("\t},\n\t-- the files whose corners have colours\n\tcolored = {" + ", ".join(f'["{name}"] = true' for name in sorted(tinted)) + "},\n}\n")
 	A.write_if_changed(A.GEN / "meshes.luau", "".join(lines))
 	if getattr(args, "prune", False):
 		print(f"  pruned {copier.prune('_meshes', ('.mesh',))} stale dev copies")

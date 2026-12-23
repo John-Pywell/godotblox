@@ -343,7 +343,7 @@ do
 	local arrays = Array.new()
 	arrays:resize(13)
 	arrays[0] = Array.from({ V(0, 0, 0), V(0, 2, 0), V(2, 0, 0) })
-	arrays[3] = Array.from({ Color.new(1, 0, 0, 1), Color.new(0, 1, 0, 1), Color.new(0, 0, 1, 1) })
+	arrays[3] = Array.from({ Color.new(1, 0, 0, 1), Color.new(0, 1, 0, 1), Color.new(0.25, 0, 1, 1) })
 	arrays[4] = Array.from({ V(0, 0, 0), V(0, 1, 0), V(1, 0, 0) })
 	local mesh = make("ArrayMesh")
 	mesh:add_surface_from_arrays(3, arrays)
@@ -352,13 +352,16 @@ do
 	frame()
 	local shape = list(recorder.sources)[1].shape
 	T.eq(shape.colors[2], V(0, 1, 0))
+	T.ok(math.abs(shape.colors[3].x - Color.new(0.25, 0, 0, 1):linear_to_srgb().r) < 0.005, "a colour is linear light")
 	T.eq(shape.uvs[2], V(0.5, 3, 0))
 	T.eq(shape.uvs[3], V(2.5, 0, 0))
 	T.eq(shape.points[1], V(-1, -1, 0) * STUDS)
 	T.eq(table.concat(shape.corners, " "), "1 3 2")
 	fills(list(recorder.parts)[1], node:get_global_transform(), V(1, 1, 0), V(2, 2, 0), "a flat mesh")
 	material:set_uv1_offset(V(0, 0, 0))
+	material:set_flag(2, true) -- FLAG_SRGB_VERTEX_COLOR
 	frame()
+	T.ok(math.abs(list(recorder.sources)[1].shape.colors[3].x - 0.25) < 0.005, "unless its material says that it is sRGB")
 	T.eq(list(recorder.sources)[1].shape.uvs[2], V(0, 3, 0), "the texture coordinates follow the material")
 	clean()
 end

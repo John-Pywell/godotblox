@@ -52,6 +52,10 @@ local function read(name: string)
 	return corners
 end
 
+local function toSrgb(v: number): number
+	return if v <= 0.0031308 then v * 12.92 else 1.055 * v ^ (1 / 2.4) - 0.055
+end
+
 local function check(mesh, key: string, surface: number, scale, offset, colored: boolean)
 	T.section(`{key}#{surface}`)
 	local files = manifest.meshes[`{key}#{surface}`]
@@ -71,6 +75,7 @@ local function check(mesh, key: string, surface: number, scale, offset, colored:
 	local arrays = mesh:surface_get_arrays(surface)
 	local index, positions, normals, uvs, colors = arrays[INDEX], arrays[VERTEX], arrays[NORMAL], arrays[UV], arrays[COLOR]
 	local corners = read(file[1])
+	T.eq(manifest.colored[file[1]] == true, colored and colors ~= nil, "listed as one with colours")
 	T.eq(#corners, index.n, "as many corners")
 	local worst = { position = 0, normal = 0, uv = 0, color = 0 }
 	for i, corner in corners do
@@ -84,7 +89,7 @@ local function check(mesh, key: string, surface: number, scale, offset, colored:
 		local uv = if uvs then uvs[v] * scale + offset else vector.zero
 		worst.uv = math.max(worst.uv, vector.magnitude(corner.uv - uv))
 		for c, channel in { "r", "g", "b", "a" } do
-			local want = if colored and colors then colors[v][channel] * 255 else 255
+			local want = if colored and colors then (if c < 4 then toSrgb(colors[v][channel]) else colors[v][channel]) * 255 else 255
 			worst.color = math.max(worst.color, math.abs(corner.color[c] - want))
 		end
 	end
