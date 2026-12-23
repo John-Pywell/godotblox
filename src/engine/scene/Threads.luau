@@ -6,7 +6,8 @@
 --                                         at once when wait_for_task_completion() asks for it
 --   Thread.start(callable)                the same, as a coroutine: a Semaphore.wait() inside
 --                                         it with nothing posted suspends it until a post()
---   Mutex                                 nothing can interleave: lock() and unlock() do nothing
+--   Mutex                                 only a task or thread that pauses can hold one that
+--                                         another wants: lock() then runs it until it lets go
 --
 -- A game's code that is correct with real threads stays correct: the work is one of the
 -- orders real threads could have run it in.
@@ -32,7 +33,7 @@ local ERR_INVALID_PARAMETER = 31
 -- Seconds of a frame that it and the tasks after it may take together, and what the tasks get even
 -- after a frame that took longer: those of high priority (a loading screen waits for them), and others.
 local FRAME_SHARE = 0.011
-local HIGH_SECONDS = 0.06
+local HIGH_SECONDS = 0.15
 local LOW_SECONDS = 0.003
 -- A task that is waited for runs in turns of so many seconds, between which the frame may pause.
 local WAIT_SECONDS = 0.05
@@ -59,12 +60,47 @@ end
 -- Mutex, Semaphore
 ---------------------------------------------------------------------------------------------
 local Mutex = Class.native("Mutex", RefCounted)
+Mutex._held = 0 -- times its owner has locked it
 
-function Mutex.lock(_self) end
+local MAIN = { finished = false }
+-- What runs now and may lock a mutex: { finished, goOn } of a task or a thread, or MAIN.
+-- goOn() runs it some more: false when it cannot go on.
+local worker = MAIN
 
-function Mutex.unlock(_self) end
+local function heldByOther(mutex): boolean
+	return mutex._held > 0 and mutex._owner ~= worker and not mutex._owner.finished
+end
 
-function Mutex.try_lock(_self): boolean
+local function take(mutex)
+	if mutex._owner ~= worker then
+		mutex._owner, mutex._held = worker, 0
+	end
+	mutex._held += 1
+end
+
+function Mutex.lock(self)
+	while heldByOther(self) do
+		local owner = self._owner
+		if owner.goOn == nil or not owner.goOn() then
+			-- (one that waits for this one: real threads would wait for ever)
+			break
+		end
+		Slice.turn()
+	end
+	take(self)
+end
+
+function Mutex.unlock(self)
+	if self._held > 0 then
+		self._held -= 1
+	end
+end
+
+function Mutex.try_lock(self): boolean
+	if heldByOther(self) then
+		return false
+	end
+	take(self)
 	return true
 end
 
@@ -125,10 +161,10 @@ local function advance(thread, seconds: number)
 		return
 	end
 	thread._waiting = nil
-	local before = running
-	running = thread
+	local before, workerBefore = running, worker
+	running, worker = thread, thread._worker
 	local ok, message = Slice.advance(thread._co, seconds)
-	running = before
+	running, worker = before, workerBefore
 	if not ok then
 		Signal.reportError(message, debug.traceback(thread._co))
 		thread._done = true
@@ -136,6 +172,7 @@ local function advance(thread, seconds: number)
 		thread._done = true
 	end
 	if thread._done then
+		thread._worker.finished = true
 		local at = table.find(threads, thread)
 		if at then
 			table.remove(threads, at)
@@ -154,6 +191,17 @@ function Thread.start(self, callable, _priority: number?): number
 	self._co = coroutine.create(function()
 		self._result = call(callable)
 	end)
+	self._worker = {
+		finished = false,
+		goOn = function(): boolean
+			local waiting = self._waiting
+			if self._done or running == self or (waiting ~= nil and waiting._count <= 0) then
+				return false
+			end
+			advance(self, WAIT_SECONDS)
+			return true
+		end,
+	}
 	table.insert(threads, self)
 	return OK
 end
@@ -202,7 +250,7 @@ end
 local WorkerThreadPool = {}
 Threads.WorkerThreadPool = WorkerThreadPool
 
-local tasks = {} -- id -> { callable, high, done, elements (group tasks), processed, co, away }
+local tasks = {} -- id -> { callable, high, done, elements (group tasks), processed, co, away, worker }
 local queue = {} -- ids not run yet, in the order they were added
 local nextTaskId = 1
 
@@ -223,7 +271,8 @@ end
 -- Runs a task for `seconds` at most. Returns whether there is more to do for it now: not when it is
 -- done, when it runs already (it waits for another, further out), or when the platform holds it
 -- up (`away`: a call that yields, whose answer resumes it).
-local function runTask(task, seconds: number): boolean
+local runTask
+function runTask(task, seconds: number): boolean
 	if task.done or task.running or task.away then
 		return false
 	end
@@ -233,16 +282,28 @@ local function runTask(task, seconds: number): boolean
 			work(task)
 		end)
 		task.co = co
+		task.worker = {
+			finished = false,
+			goOn = function(): boolean
+				if task.done or task.running or task.away then
+					return false
+				end
+				runTask(task, WAIT_SECONDS)
+				return true
+			end,
+		}
 	end
-	task.running = true
+	local before = worker
+	task.running, worker = true, task.worker
 	local ok, result = Slice.advance(co, seconds)
-	task.running = false
+	task.running, worker = false, before
 	if not ok then
 		Signal.reportError(result, debug.traceback(co))
 		task.done = true
 	elseif not task.done and result ~= Slice.PAUSE then
 		task.away = true
 	end
+	task.worker.finished = task.done
 	return not task.done and not task.away
 end
 

@@ -11,6 +11,7 @@ Natives.install()
 local Class = require("../../src/engine/core/Class")
 local Signal = require("../../src/engine/core/Signal")
 local Str = require("../../src/engine/core/Str")
+local Slice = require("../../src/engine/core/Slice")
 local Threads = require("../../src/engine/scene/Threads")
 local Singletons = require("../../src/engine/scene/Singletons")
 
@@ -96,6 +97,48 @@ local mutex = new("Mutex")
 mutex:lock()
 ok(mutex:try_lock(), "nothing else holds it")
 mutex:unlock()
+mutex:unlock()
+
+T.section("Mutex: held by a task that pauses")
+do
+	Platform.sliced = true
+	local order = {}
+	local shared = new("Mutex")
+	local function spend(seconds: number)
+		local till = os.clock() + seconds
+		while os.clock() < till do
+			Slice.turn()
+		end
+	end
+	local holder = Pool.add_task(function()
+		shared:lock()
+		table.insert(order, "begun")
+		spend(0.4)
+		table.insert(order, "made")
+		shared:unlock()
+	end)
+	local pauses = 0
+	Slice.frame(0.001, function()
+		pauses += 1
+	end, Threads.endFrame)
+	eq(table.concat(order, " "), "begun", "the task pauses while it holds the mutex")
+	ok(not shared:try_lock(), "so nobody else can have it")
+	shared:lock()
+	table.insert(order, "used")
+	shared:unlock()
+	eq(table.concat(order, " "), "begun made used", "lock() lets the task finish with it first")
+	ok(shared:try_lock(), "then it is free")
+	shared:unlock()
+	Pool.wait_for_task_completion(holder)
+
+	-- A task that ends without unlocking leaves it free.
+	Pool.wait_for_task_completion(Pool.add_task(function()
+		shared:lock()
+	end))
+	ok(shared:try_lock(), "a task that is over holds nothing")
+	shared:unlock()
+	Platform.sliced = false
+end
 
 T.section("Thread and Semaphore: a worker that waits for jobs")
 local jobs, done, quit = {}, {}, false
