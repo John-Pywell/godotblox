@@ -108,4 +108,54 @@ for _, margin in { 0, 0.02 } do
 	tell(`hulls, {margin} m from it,`)
 end
 
+-- How far a box is from a triangle, by going from one to the other and back.
+local STEPS = 400
+local function distance(box, at, a, b, c): number
+	local n = vector.normalize(vector.cross(b - a, c - a))
+	local basis = at.basis
+	local onBox, onTriangle = at.origin, a
+	for _ = 1, STEPS do
+		local p = onBox - n * vector.dot(onBox - a, n)
+		if vector.dot(vector.cross(b - a, p - a), n) >= 0 and vector.dot(vector.cross(c - b, p - b), n) >= 0
+			and vector.dot(vector.cross(a - c, p - c), n) >= 0 then
+			onTriangle = p
+		else
+			onTriangle = nil
+			for _, edge in { { a, b }, { b, c }, { c, a } } do
+				local q = Shapes.closestOnSegment(onBox, edge[1], edge[2])
+				if onTriangle == nil or vector.magnitude(q - onBox) < vector.magnitude(onTriangle - onBox) then
+					onTriangle = q
+				end
+			end
+		end
+		local from = onTriangle - at.origin
+		local q = box:closest(vcreate(vector.dot(basis.x, from), vector.dot(basis.y, from), vector.dot(basis.z, from)))
+		onBox = basis.x * q.x + basis.y * q.y + basis.z * q.z + at.origin
+	end
+	return vector.magnitude(onBox - onTriangle)
+end
+
+-- Apart, but by less than the margin: they are in it as deep as the way between them leaves.
+local MARGIN = 0.3
+local near, off, missed = 0, 0, 0
+for _ = 1, POSES do
+	local box, hull = twins()
+	local at = pose()
+	local a, b, c = around(2), around(2), around(2)
+	local mesh = shape("ConcavePolygonShape3D", { data = Array.from({ a, b, c }), backface_collision = true })
+	local apart = distance(box, at, a, b, c)
+	if apart > TOLERANCE then
+		local touches, depth = meet(hull, at, mesh, still, MARGIN)
+		if touches ~= (apart < MARGIN) and math.abs(apart - MARGIN) > TOLERANCE then
+			missed += 1
+		elseif touches then
+			near += 1
+			off = math.max(off, math.abs(depth - (MARGIN - apart)))
+		end
+	end
+end
+T.ok(near > 40, `hulls are near a triangle ({near})`)
+T.ok(missed == 0, `every hull nearer than its margin touches, and no other ({missed} differ)`)
+T.ok(off < 0.01, `and is in it by what is left of the margin (off by {off})`)
+
 T.finish("hull_mesh_test")

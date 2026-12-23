@@ -22,6 +22,9 @@ local MAX_ITERATIONS = 128
 local ACCURACY = 0.0001
 local MIN_DISTANCE = 0.0001
 local DUPLICATED = 0.0001 -- squared distance of two points that count as one
+-- Steps to the shortest way between two shapes, and the part of its square it may be off by.
+local WAY_STEPS = 16
+local WAY_ACCURACY = 0.000001
 local EPA_MAX_VERTICES = 128
 local EPA_MAX_FACES = 256
 local EPA_MAX_ITERATIONS = 255
@@ -37,6 +40,8 @@ local supportA, supportB
 -- Simplex: points w of the difference of the two shapes and the directions d they lie in.
 local W, D = { ZERO, ZERO, ZERO, ZERO }, { ZERO, ZERO, ZERO, ZERO }
 local rank = 0
+-- Corners of a triangle the points of the simplex are from (Gjk.way).
+local CORNER = { ZERO, ZERO, ZERO, ZERO }
 
 local function append(v)
 	rank += 1
@@ -220,6 +225,61 @@ end
 function Gjk.touch(shapeA, shapeB, guess): boolean
 	supportA, supportB = shapeA, shapeB
 	return evaluate(guess) ~= VALID
+end
+
+-- The way from the triangle b1, b2, b3 to the hull of `points`, as short as it was found to be:
+-- it always joins two points of theirs. `towards` is roughly its direction. nil when they touch.
+-- Also whether it goes from a corner of the triangle to an edge of the hull.
+function Gjk.way(points, b1, b2, b3, towards): (vector?, boolean?)
+	rank = 0
+	local ray, squared = towards, math.huge
+	for _ = 1, WAY_STEPS do
+		local a, least = b1, math.huge
+		for _, p in points do
+			local d = dot(ray, p)
+			if d < least then
+				a, least = p, d
+			end
+		end
+		local d1, d2, d3 = dot(ray, b1), dot(ray, b2), dot(ray, b3)
+		local b = if d1 >= d2 then (if d1 >= d3 then b1 else b3) elseif d2 >= d3 then b2 else b3
+		local w = a - b
+		if squared < math.huge and squared - dot(ray, w) <= WAY_ACCURACY * squared then
+			break
+		end
+		rank += 1
+		W[rank], CORNER[rank] = w, b
+		local d, mask, s1, s2, s3, s4
+		if rank == 1 then
+			d, mask, s1 = dot(w, w), 1, 1
+		elseif rank == 2 then
+			d, mask, s1, s2 = project2(W[1], w)
+		elseif rank == 3 then
+			d, mask, s1, s2, s3 = project3(W[1], W[2], w)
+		else
+			d, mask, s1, s2, s3, s4 = project4(W[1], W[2], W[3], w)
+		end
+		if mask == 15 then
+			return nil
+		elseif d < 0 or d >= squared then
+			rank -= 1
+			break
+		end
+		local count = rank
+		rank, ray = 0, ZERO
+		for i = 1, count do
+			if band(mask, 2 ^ (i - 1)) ~= 0 then
+				rank += 1
+				ray += W[i] * (if i == 1 then s1 elseif i == 2 then s2 elseif i == 3 then s3 else s4)
+				W[rank], CORNER[rank] = W[i], CORNER[i]
+			end
+		end
+		squared = dot(ray, ray)
+		if squared < MIN_DISTANCE * MIN_DISTANCE then
+			return nil
+		end
+	end
+	return ray, rank == 2 and CORNER[1] == CORNER[2]
 end
 
 ---------------------------------------------------------------------------------------------

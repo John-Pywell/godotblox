@@ -1,6 +1,6 @@
 --!nonstrict
 --!native
--- Contacts between two 3D shapes, and the distance between them, for the headless back end.
+-- Contacts between two 3D shapes, and how far one gets before it touches the other, for the headless back end.
 --
 -- Ported from modules/godot_physics_3d/godot_collision_solver_3d.cpp and
 -- godot_collision_solver_3d_sat.cpp (Godot 4.5): two convex shapes are tried along the axes
@@ -12,11 +12,11 @@
 --       Whether shape a (Shapes.of) at Transform3D ta, grown by marginA, touches shape b at tb,
 --       grown by marginB. emit(pointA, pointB, normal), when given, is called for every contact:
 --       the deepest point of a, the point of b it has to be moved to, and their direction.
---   Solver.distance(a, ta, b, tb, lo, hi, motion): pointA, pointB
---       The closest points of two shapes that are apart; nil when they touch. `motion`, in a's
---       own space, makes a the volume a sweeps along it. lo..hi: the box in the world outside of
---       which the triangles of a concave b do not matter.
--- None of them may be called from inside `emit`.
+--   Solver.sweep(a, ta, b, tb, lo, hi, motion): free, touching
+--       The part of the way `motion` (in a's own space) that a gets before it touches b, and the
+--       part where it touches; nil when nothing is in the way. lo..hi: a box in the world round
+--       the whole way.
+-- Neither may be called from inside `emit`.
 
 local Shapes = require("./Shapes")
 local Gjk = require("./Gjk")
@@ -43,6 +43,8 @@ local BACKFACE = -0.0002
 local CIRCLE_SIDES = 8
 -- The part of a hull's distance to its faces that counts as solid: they are flat within rounding.
 local SOLID = 0.99
+-- By how much less another axis may have two shapes overlap and still count as no better.
+local NO_BETTER = 1e-5
 -- Overlap by which a direction found by the general solver has to beat the best axis.
 local BETTER = 0.001
 
@@ -58,8 +60,8 @@ local marginA, marginB = 0, 0
 local withMargin = false
 local projectA, projectB
 -- Of a convex shapeA with triangles, all in the world and made for the first of them: its points,
--- the middle of them, and how far around that it is solid.
-local worldA, middleA, solidA = nil, ZERO, 0
+-- its corners, the middle of its points, and how far around that it is solid.
+local worldA, cornersA, middleA, solidA = nil, nil, ZERO, 0
 local triangle = false -- shapeB is concave and its triangle at hand is:
 local v1, v2, v3 = ZERO, ZERO, ZERO -- its corners in b's space
 local w1, w2, w3 = ZERO, ZERO, ZERO -- and in the world
@@ -696,6 +698,35 @@ local function core(shape, world)
 	return middle, solid
 end
 
+-- The corners of a hull whose points in the world are `world`: those furthest out in the eight
+-- directions between its axes.
+local function cornersOf(shape, world)
+	local lo, hi = shape.vertices[1], shape.vertices[1]
+	for _, v in shape.vertices do
+		lo, hi = vector.min(lo, v), vector.max(hi, v)
+	end
+	local size = vector.max(hi - lo, vcreate(CMP_EPSILON, CMP_EPSILON, CMP_EPSILON))
+	local corners = {}
+	for x = -1, 1, 2 do
+		for y = -1, 1, 2 do
+			for z = -1, 1, 2 do
+				local out = vcreate(x, y, z) / size
+				local at, furthest = 1, -math.huge
+				for i, v in shape.vertices do
+					local d = dot(out, v)
+					if d > furthest then
+						at, furthest = i, d
+					end
+				end
+				if not table.find(corners, world[at]) then
+					table.insert(corners, world[at])
+				end
+			end
+		end
+	end
+	return corners
+end
+
 -- Whether the two overlap by themselves, without their margins, when all axes of their faces and
 -- edges were tested. They then overlap least along one of these: no axis between points or
 -- between a point and an edge is better, which only tell how far apart two are.
@@ -1066,19 +1097,57 @@ triangles[CONVEX] = function(normal)
 	if worldA == nil then
 		worldA = worldVertices(shapeA, aX, aY, aZ, aO)
 		middleA, solidA = core(shapeA, worldA)
+		cornersA = nil
+	end
+	if withMargin then
+		-- No axis has them overlap by less than their margins without the way between any two of
+		-- their points. The shortest way is mostly an axis where it is just that: the others are
+		-- then no better, and none separates them. (Godot's axes between an edge of a hull and a
+		-- corner of a triangle are not quite along the way, so all are tested for those.)
+		local way, ofEdge = Gjk.way(worldA, w1, w2, w3, if dot(normal, middleA - w1) < 0 then -normal else normal)
+		if way then
+			local length = magnitude(way)
+			local least = marginA + marginB - length + NO_BETTER
+			if least < 0 then
+				return
+			elseif not ofEdge then
+				if bestDepth > least and not test(facing(way / length, normal)) then
+					return
+				elseif bestDepth <= least then
+					triangleContacts(normal)
+					return
+				end
+			end
+		end
+	end
+	if cornersA == nil then
+		cornersA = cornersOf(shapeA, worldA)
 	end
 	-- A hull has hundreds of axes to test, and `test` looks at all of its points. It reaches at
-	-- least as far as what is solid around its middle, both ways: where that alone is no less of
-	-- an overlap than the best, the axis (of any length) neither separates the two nor becomes
-	-- the best.
+	-- least as far as what is solid around its middle, both ways, and as its corners: where
+	-- either alone is no less of an overlap than the best, the axis (of any length) neither
+	-- separates the two nor becomes the best.
+	local corners, margins = cornersA, marginA + marginB
 	local m1, m2, m3 = w1 - middleA, w2 - middleA, w3 - middleA
 	local reach = marginA + marginB + solidA
 	local function overlaps(axis): boolean
 		local d1, d2, d3 = dot(axis, m1), dot(axis, m2), dot(axis, m3)
 		local length = magnitude(axis)
 		local least = (bestDepth - reach) * length
-		if length > 0 and min(d1, d2, d3) <= -least and max(d1, d2, d3) >= least then
-			return true
+		local low, high = min(d1, d2, d3), max(d1, d2, d3)
+		if length > 0 then
+			if low <= -least and high >= least then
+				return true
+			end
+			local lo, hi = 0, 0
+			for _, c in corners do
+				local d = dot(axis, c - middleA)
+				lo, hi = min(lo, d), max(hi, d)
+			end
+			least = (bestDepth - margins) * length
+			if hi - low >= least and high - lo >= least then
+				return true
+			end
 		end
 		return test(facing(normalized(axis), normal))
 	end
