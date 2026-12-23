@@ -28,8 +28,8 @@ local function build(points)
 	end, { CollisionFidelity = Enum.CollisionFidelity.Hull })
 end
 
--- A part with the solid, in studs, and the middle of its box; or nil, and `ready()` is called
--- when there is one. `key` is the same for the same solid.
+-- A part with the solid, whose points are in studs from the middle of its box; or nil, and
+-- `ready()` is called when there is one. `key` is the same for the same solid.
 function Hulls.get(key, points, ready: () -> ())
 	local solid = solids[key]
 	if solid == nil then

@@ -180,8 +180,7 @@ local AssetService = {
 		local part = Acted.Instance.new("MeshPart")
 		local lo, hi = content.points[1], content.points[1]
 		for _, p in content.points do lo, hi = vector.min(lo, p), vector.max(hi, p) end
-		part.points = {}
-		for i, p in content.points do part.points[i] = p - (lo + hi) / 2 end
+		part.points = table.clone(content.points) -- (Roblox doesn't move a mesh to the middle of its part)
 		part.Size = hi - lo
 		return part
 	end,

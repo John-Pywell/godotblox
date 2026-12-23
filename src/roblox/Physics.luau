@@ -136,12 +136,13 @@ function Physics.driver(folder: Instance, options)
 		end
 		local frame = toFrame(piece.t)
 		if kind == "hull" then
+			local middle, size = (piece.lo + piece.hi) * (scale / 2), (piece.hi - piece.lo) * scale
+			-- (Roblox leaves a mesh where its points are and does not move it to the middle of its part)
 			local points = table.create(#piece.points)
 			for i, point in piece.points do
-				points[i] = point * scale
+				points[i] = point * scale - middle
 			end
 			local part = Hulls.get(piece.key, points, again)
-			local middle, size = (piece.lo + piece.hi) * (scale / 2), (piece.hi - piece.lo) * scale
 			if part == nil then
 				part = Instance.new("Part")
 				part.Size = vector.max(size, vector.one * THINNEST)
