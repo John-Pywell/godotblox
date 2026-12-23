@@ -3,8 +3,12 @@
 -- A hierarchy of boxes over the triangles of a mesh, for rays and box queries against it.
 --
 -- `corners` is an Array of Vector3 (counted from 0), three to a triangle; the tree reads it in
--- place. A node is either a branch, whose two halves are the node after it and the node
--- `right[i]`, or a leaf of the triangles order[first[i] + 1 .. first[i] + size[i]].
+-- place. A node is either a branch (size[i] is 0), whose two halves are the nodes left[i] and
+-- left[i] + 1, or a leaf of the triangles order[first[i] + 1 .. first[i] + size[i]].
+--
+-- The mesh is only split where something looks: a node that nothing has looked into yet has the
+-- negative number of its triangles as its size, and `open` makes it a branch or a leaf. Of most
+-- meshes, a level's above all, nothing ever looks at more than a few corners.
 --
 -- A triangle faces the side from which its corners run clockwise, as everywhere in Godot.
 
@@ -35,52 +39,73 @@ function MeshTree.build(corners, count: number)
 		local lo, hi = vmin(a, b, c), vmax(a, b, c)
 		los[i], his[i], centres[i], order[i] = lo, hi, lo + hi, i
 	end
-	local lo, hi, right, first, size = {}, {}, {}, {}, {}
-	local nodes = 0
-	local function split(from: number, to: number): number
-		nodes += 1
-		local node = nodes
-		local n = to - from + 1
-		local i = order[from]
-		local blo, bhi = los[i], his[i]
-		local clo, chi = centres[i], centres[i]
-		for k = from + 1, to do
-			i = order[k]
-			blo, bhi = vmin(blo, los[i]), vmax(bhi, his[i])
-			clo, chi = vmin(clo, centres[i]), vmax(chi, centres[i])
-		end
-		lo[node], hi[node] = blo, bhi
-		if n <= LEAF then
-			right[node], first[node], size[node] = 0, from - 1, n
-			return node
-		end
-		right[node], first[node], size[node] = 0, 0, 0
-		-- Halve the longest axis of the centres; when all of them fall on one side, halve the
-		-- list instead.
-		local extent = chi - clo
-		local axis = if extent.x >= extent.y and extent.x >= extent.z
-			then vcreate(1, 0, 0)
-			elseif extent.y >= extent.z then vcreate(0, 1, 0)
-			else vcreate(0, 0, 1)
-		local middle = dot(axis, clo + chi) * 0.5
-		local a, b = from, to
-		while a <= b do
-			if dot(axis, centres[order[a]]) < middle then
-				a += 1
-			else
-				order[a], order[b] = order[b], order[a]
-				b -= 1
-			end
-		end
-		if a == from or a > to then
-			a = from + n // 2
-		end
-		split(from, a - 1)
-		right[node] = split(a, to)
-		return node
+	local lo, hi = los[1], his[1]
+	for i = 2, count do
+		lo, hi = vmin(lo, los[i]), vmax(hi, his[i])
 	end
-	split(1, count)
-	return { corners = corners, order = order, lo = lo, hi = hi, right = right, first = first, size = size }
+	return {
+		corners = corners, order = order, los = los, his = his, centres = centres,
+		lo = { lo }, hi = { hi }, left = { 0 }, first = { 0 }, size = { -count },
+	}
+end
+
+-- What a node that nothing has looked into turns out to be; returns its size.
+local function open(tree, node: number): number
+	local order, centres = tree.order, tree.centres
+	local from, n = tree.first[node] + 1, -tree.size[node]
+	if n <= LEAF then
+		tree.size[node] = n
+		return n
+	end
+	local to = from + n - 1
+	local clo = centres[order[from]]
+	local chi = clo
+	for k = from + 1, to do
+		local centre = centres[order[k]]
+		clo, chi = vmin(clo, centre), vmax(chi, centre)
+	end
+	-- Halve the longest axis of the centres; when all of them fall on one side, halve the
+	-- list instead.
+	local extent = chi - clo
+	local axis = if extent.x >= extent.y and extent.x >= extent.z
+		then vcreate(1, 0, 0)
+		elseif extent.y >= extent.z then vcreate(0, 1, 0)
+		else vcreate(0, 0, 1)
+	local middle = dot(axis, clo + chi) * 0.5
+	local a, b = from, to
+	while a <= b do
+		local i = order[a]
+		if dot(axis, centres[i]) < middle then
+			a += 1
+		else
+			order[a], order[b] = order[b], i
+			b -= 1
+		end
+	end
+	if a == from or a > to then
+		a = from + n // 2
+	end
+	local los, his, lo, hi = tree.los, tree.his, tree.lo, tree.hi
+	local left = #lo + 1
+	local i = order[from]
+	local blo, bhi = los[i], his[i]
+	for k = from + 1, a - 1 do
+		i = order[k]
+		blo, bhi = vmin(blo, los[i]), vmax(bhi, his[i])
+	end
+	lo[left], hi[left] = blo, bhi
+	i = order[a]
+	blo, bhi = los[i], his[i]
+	for k = a + 1, to do
+		i = order[k]
+		blo, bhi = vmin(blo, los[i]), vmax(bhi, his[i])
+	end
+	lo[left + 1], hi[left + 1] = blo, bhi
+	tree.left[left], tree.left[left + 1] = 0, 0
+	tree.first[left], tree.first[left + 1] = from - 1, a - 1
+	tree.size[left], tree.size[left + 1] = from - a, a - 1 - to
+	tree.left[node], tree.size[node] = left, 0
+	return 0
 end
 
 local stack, stackNear = table.create(128), table.create(128)
@@ -97,7 +122,7 @@ end
 -- left out.
 function MeshTree.ray(tree, from, to, backFaces: boolean, limit: number?)
 	local corners, order = tree.corners, tree.order
-	local lo, hi, right, first, size = tree.lo, tree.hi, tree.right, tree.first, tree.size
+	local lo, hi, left, first, size = tree.lo, tree.hi, tree.left, tree.first, tree.size
 	local rel = to - from
 	local inv = vcreate(inverse(rel.x), inverse(rel.y), inverse(rel.z))
 	local best = (limit or 1) + SLACK -- part of the segment up to the nearest hit
@@ -117,6 +142,9 @@ function MeshTree.ray(tree, from, to, backFaces: boolean, limit: number?)
 		top -= 1
 		if near <= best then
 			local n = size[node]
+			if n < 0 then
+				n = open(tree, node)
+			end
 			if n > 0 then
 				local at = first[node]
 				for k = at + 1, at + n do
@@ -147,7 +175,8 @@ function MeshTree.ray(tree, from, to, backFaces: boolean, limit: number?)
 					end
 				end
 			else
-				local l, r = node + 1, right[node]
+				local l = left[node]
+				local r = l + 1
 				local t1, t2 = (lo[l] - from) * inv, (hi[l] - from) * inv
 				local a, b = vmin(t1, t2), vmax(t1, t2)
 				local nearL = max(a.x, a.y, a.z, 0)
@@ -189,7 +218,7 @@ end
 -- fn(a, b, c) for every triangle whose box meets the box qlo..qhi, until fn returns true.
 function MeshTree.cull(tree, qlo, qhi, fn)
 	local corners, order = tree.corners, tree.order
-	local lo, hi, right, first, size = tree.lo, tree.hi, tree.right, tree.first, tree.size
+	local lo, hi, left, first, size = tree.lo, tree.hi, tree.left, tree.first, tree.size
 	local pending = { 1 }
 	local top = 1
 	while top > 0 do
@@ -197,6 +226,9 @@ function MeshTree.cull(tree, qlo, qhi, fn)
 		top -= 1
 		if not apart(lo[node], hi[node], qlo, qhi) then
 			local n = size[node]
+			if n < 0 then
+				n = open(tree, node)
+			end
 			if n > 0 then
 				local at = first[node]
 				for k = at + 1, at + n do
@@ -207,8 +239,8 @@ function MeshTree.cull(tree, qlo, qhi, fn)
 					end
 				end
 			else
-				pending[top + 1] = right[node]
-				pending[top + 2] = node + 1
+				local l = left[node]
+				pending[top + 1], pending[top + 2] = l + 1, l
 				top += 2
 			end
 		end
@@ -218,16 +250,21 @@ end
 -- fn(leaf) for every leaf whose box meets the box qlo..qhi. A leaf is a few triangles that lie
 -- together, and every triangle is in one.
 function MeshTree.leaves(tree, qlo, qhi, fn)
-	local lo, hi, right, size = tree.lo, tree.hi, tree.right, tree.size
+	local lo, hi, left, size = tree.lo, tree.hi, tree.left, tree.size
 	local pending, top = { 1 }, 1
 	while top > 0 do
 		local node = pending[top]
 		top -= 1
 		if not apart(lo[node], hi[node], qlo, qhi) then
-			if size[node] > 0 then
+			local n = size[node]
+			if n < 0 then
+				n = open(tree, node)
+			end
+			if n > 0 then
 				fn(node)
 			else
-				pending[top + 1], pending[top + 2] = right[node], node + 1
+				local l = left[node]
+				pending[top + 1], pending[top + 2] = l + 1, l
 				top += 2
 			end
 		end
