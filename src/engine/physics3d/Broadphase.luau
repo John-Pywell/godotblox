@@ -1,6 +1,6 @@
 --!nonstrict
 --!native
--- A balanced tree of boxes over things that come, go and move: which of them a box or a segment
+-- A tree of boxes over things that come, go and move: which of them a box or a segment
 -- may touch. A thing is any table; the tree keeps its place in `thing._leaf`.
 --
 -- A thing with a box that has no end (a world boundary) is not in the tree, but looked at in
@@ -24,7 +24,7 @@ function Broadphase.new()
 		root = 0,
 		free = 0, -- first unused node, linked through `parent`
 		count = 0,
-		lo = {}, hi = {}, parent = {}, left = {}, right = {}, height = {}, things = {},
+		lo = {}, hi = {}, parent = {}, left = {}, right = {}, things = {},
 		endless = {},
 	}, Broadphase)
 end
@@ -42,7 +42,7 @@ local function newNode(tree): number
 		node = tree.count + 1
 		tree.count = node
 	end
-	tree.parent[node], tree.left[node], tree.right[node], tree.height[node] = 0, 0, 0, 0
+	tree.parent[node], tree.left[node], tree.right[node] = 0, 0, 0
 	return node
 end
 
@@ -52,53 +52,46 @@ local function freeNode(tree, node: number)
 	tree.free = node
 end
 
--- Rotates the taller child of `a` up when the children differ by more than one in height.
--- Returns the node that is now in a's place.
-local function balance(tree, a: number): number
-	local left, right, height, parent, lo, hi = tree.left, tree.right, tree.height, tree.parent, tree.lo, tree.hi
-	if height[a] < 2 then
-		return a
-	end
+-- Swaps a child of `a` with a child of the other one, where that makes the boxes smaller. A query
+-- looks into every box that it meets, so it is their surface that counts, not how deep the tree is.
+local function improve(tree, a: number)
+	local left, right, parent, lo, hi = tree.left, tree.right, tree.parent, tree.lo, tree.hi
 	local b, c = left[a], right[a]
-	local lean = height[c] - height[b]
-	if lean >= -1 and lean <= 1 then
-		return a
-	end
-	-- up: the taller child, stay: the other
-	local up, stay = if lean > 1 then c else b, if lean > 1 then b else c
-	local f, g = left[up], right[up]
-	left[up] = a
-	parent[up] = parent[a]
-	parent[a] = up
-	local above = parent[up]
-	if above ~= 0 then
-		if left[above] == a then
-			left[above] = up
-		else
-			right[above] = up
+	local gain, down, joint, stay = 0, 0, 0, 0
+	-- `one` goes below its sibling `other`, in the place of one of the two there
+	for side = 1, 2 do
+		local one, other = if side == 1 then b else c, if side == 1 then c else b
+		local f = left[other]
+		if f ~= 0 then
+			local g = right[other]
+			local whole = area(lo[other], hi[other])
+			local l, h = lo[one], hi[one]
+			local withF = whole - area(vmin(l, lo[f]), vmax(h, hi[f]))
+			local withG = whole - area(vmin(l, lo[g]), vmax(h, hi[g]))
+			if withF > gain then
+				gain, down, joint, stay = withF, one, other, f
+			end
+			if withG > gain then
+				gain, down, joint, stay = withG, one, other, g
+			end
 		end
-	else
-		tree.root = up
 	end
-	-- the taller grandchild stays up, the other goes down
-	local high, low = if height[f] > height[g] then f else g, if height[f] > height[g] then g else f
-	right[up] = high
-	left[a], right[a] = stay, low
-	parent[low] = a
-	lo[a], hi[a] = vmin(lo[stay], lo[low]), vmax(hi[stay], hi[low])
-	lo[up], hi[up] = vmin(lo[a], lo[high]), vmax(hi[a], hi[high])
-	height[a] = 1 + max(height[stay], height[low])
-	height[up] = 1 + max(height[a], height[high])
-	return up
+	if gain <= 0 then
+		return
+	end
+	local up = if left[joint] == stay then right[joint] else left[joint]
+	left[a], right[a] = up, joint
+	left[joint], right[joint] = down, stay
+	parent[up], parent[down] = a, joint
+	lo[joint], hi[joint] = vmin(lo[down], lo[stay]), vmax(hi[down], hi[stay])
 end
 
 local function refit(tree, node: number)
-	local left, right, height, parent, lo, hi = tree.left, tree.right, tree.height, tree.parent, tree.lo, tree.hi
+	local left, right, parent, lo, hi = tree.left, tree.right, tree.parent, tree.lo, tree.hi
 	while node ~= 0 do
-		node = balance(tree, node)
 		local l, r = left[node], right[node]
-		height[node] = 1 + max(height[l], height[r])
 		lo[node], hi[node] = vmin(lo[l], lo[r]), vmax(hi[l], hi[r])
+		improve(tree, node)
 		node = parent[node]
 	end
 end
@@ -209,7 +202,7 @@ function Broadphase.place(tree, thing, lo, hi, slack: number): boolean
 	end
 	local grow = vcreate(slack, slack, slack)
 	tree.lo[leaf], tree.hi[leaf] = lo - grow, hi + grow
-	tree.left[leaf], tree.right[leaf], tree.height[leaf] = 0, 0, 0
+	tree.left[leaf], tree.right[leaf] = 0, 0
 	insertLeaf(tree, leaf)
 	return true
 end

@@ -41,6 +41,8 @@ local CMP_EPSILON = 0.00001
 local BACKFACE = -0.0002
 -- Sides a circle is given where it meets a face.
 local CIRCLE_SIDES = 8
+-- The part of a hull's distance to its faces that counts as solid: they are flat within rounding.
+local SOLID = 0.99
 -- Overlap by which a direction found by the general solver has to beat the best axis.
 local BETTER = 0.001
 
@@ -55,6 +57,9 @@ local bX, bY, bZ, bO = ZERO, ZERO, ZERO, ZERO
 local marginA, marginB = 0, 0
 local withMargin = false
 local projectA, projectB
+-- Of a convex shapeA with triangles, all in the world and made for the first of them: its points,
+-- the middle of them, and how far around that it is solid.
+local worldA, middleA, solidA = nil, ZERO, 0
 local triangle = false -- shapeB is concave and its triangle at hand is:
 local v1, v2, v3 = ZERO, ZERO, ZERO -- its corners in b's space
 local w1, w2, w3 = ZERO, ZERO, ZERO -- and in the world
@@ -676,6 +681,28 @@ local function worldVertices(shape, X, Y, Z, O)
 	return world
 end
 
+-- The middle of a hull whose points in the world are `world`, and how far around that it is solid.
+local function core(shape, world)
+	local sum = ZERO
+	for _, v in world do
+		sum += v
+	end
+	local middle, solid = sum / #world, math.huge
+	for _, face in shape.faces do
+		local a = world[face[1]]
+		local n = normalized(cross(world[face[2]] - a, world[face[3]] - a))
+		solid = min(solid, abs(dot(n, middle - a)) * SOLID)
+	end
+	return middle, solid
+end
+
+-- Whether the two overlap by themselves, without their margins, when all axes of their faces and
+-- edges were tested. They then overlap least along one of these: no axis between points or
+-- between a point and an edge is better, which only tell how far apart two are.
+local function overlapping(): boolean
+	return bestDepth >= marginA + marginB
+end
+
 local function testFaces(shape, X, Y, Z): boolean
 	local nX, nY, nZ = normalMatrix(X, Y, Z)
 	for _, face in shape.faces do
@@ -897,10 +924,21 @@ pairsOf[CONVEX][CONVEX] = function()
 			end
 		end
 	end
-	if withMargin then
+	if withMargin and not overlapping() then
+		-- (what is left out as in triangles[CONVEX])
+		local middle, solid = core(shapeA, worldA)
+		local other, otherSolid = core(shapeB, worldB)
+		local between, reach = other - middle, marginA + marginB + solid + otherSolid
+		local function overlaps(axis): boolean
+			local length = magnitude(axis)
+			if length > 0 and abs(dot(axis, between)) <= (reach - bestDepth) * length then
+				return true
+			end
+			return test(normalized(axis))
+		end
 		for _, a in worldA do
 			for _, b in worldB do
-				if not test(normalized(a - b)) then
+				if not overlaps(a - b) then
 					return
 				end
 			end
@@ -908,7 +946,7 @@ pairsOf[CONVEX][CONVEX] = function()
 		for _, e in shapeA.edges do
 			local p, q = worldA[e[1]] - aO, worldA[e[2]] - aO
 			for _, b in worldB do
-				if not test(awayFrom(p - b, q - p)) then
+				if not overlaps(cross(cross(p - b, q - p), q - p)) then
 					return
 				end
 			end
@@ -916,7 +954,7 @@ pairsOf[CONVEX][CONVEX] = function()
 		for _, e in shapeB.edges do
 			local p, q = worldB[e[1]] - bO, worldB[e[2]] - bO
 			for _, a in worldA do
-				if not test(awayFrom(p - a, q - p)) then
+				if not overlaps(cross(cross(p - a, q - p), q - p)) then
 					return
 				end
 			end
@@ -1025,33 +1063,57 @@ triangles[CYLINDER] = function(normal)
 end
 
 triangles[CONVEX] = function(normal)
+	if worldA == nil then
+		worldA = worldVertices(shapeA, aX, aY, aZ, aO)
+		middleA, solidA = core(shapeA, worldA)
+	end
+	-- A hull has hundreds of axes to test, and `test` looks at all of its points. It reaches at
+	-- least as far as what is solid around its middle, both ways: where that alone is no less of
+	-- an overlap than the best, the axis (of any length) neither separates the two nor becomes
+	-- the best.
+	local m1, m2, m3 = w1 - middleA, w2 - middleA, w3 - middleA
+	local reach = marginA + marginB + solidA
+	local function overlaps(axis): boolean
+		local d1, d2, d3 = dot(axis, m1), dot(axis, m2), dot(axis, m3)
+		local length = magnitude(axis)
+		local least = (bestDepth - reach) * length
+		if length > 0 and min(d1, d2, d3) <= -least and max(d1, d2, d3) >= least then
+			return true
+		end
+		return test(facing(normalized(axis), normal))
+	end
+	-- For an axis from `edge` towards what `axis` points at (awayFrom).
+	local function clears(axis, edge): boolean
+		return overlaps(cross(cross(axis, edge), edge))
+	end
 	for _, face in shapeA.faces do
 		local n = face.normal
-		if not test(facing(normalized(aX * n.x + aY * n.y + aZ * n.z), normal)) then
+		if not overlaps(aX * n.x + aY * n.y + aZ * n.z) then
 			return
 		end
 	end
-	local world = shapeA.world
+	local world = worldA
+	local e1, e2, e3 = w1 - w2, w2 - w3, w3 - w1
 	for _, edge in shapeA.edges do
 		local e = world[edge[1]] - world[edge[2]]
-		if not (test(facing(normalized(cross(e, w1 - w2)), normal)) and test(facing(normalized(cross(e, w2 - w3)), normal)) and test(facing(normalized(cross(e, w3 - w1)), normal))) then
+		if not (overlaps(cross(e, e1)) and overlaps(cross(e, e2)) and overlaps(cross(e, e3))) then
 			return
 		end
 	end
-	if withMargin then
+	if withMargin and not overlapping() then
 		for _, v in world do
-			if not (test(facing(normalized(v - w1), normal)) and test(facing(normalized(v - w2), normal)) and test(facing(normalized(v - w3), normal))) then
+			if not (overlaps(v - w1) and overlaps(v - w2) and overlaps(v - w3)) then
 				return
 			end
 		end
 		for _, edge in shapeA.edges do
 			local p, q = world[edge[1]] - aO, world[edge[2]] - aO
-			if not (test(facing(awayFrom(p - w1, q - p), normal)) and test(facing(awayFrom(p - w2, q - p), normal)) and test(facing(awayFrom(p - w3, q - p), normal))) then
+			if not (clears(p - w1, q - p) and clears(p - w2, q - p) and clears(p - w3, q - p)) then
 				return
 			end
 		end
 		for _, v in world do
-			if not (test(facing(awayFrom(w1 - v, w2 - w1), normal)) and test(facing(awayFrom(w2 - v, w3 - w2), normal)) and test(facing(awayFrom(w3 - v, w1 - w3), normal))) then
+			if not (clears(w1 - v, w2 - w1) and clears(w2 - v, w3 - w2) and clears(w3 - v, w1 - w3)) then
 				return
 			end
 		end
@@ -1208,9 +1270,7 @@ function Solver.collide(a, ta, b, tb, out, ma: number?, mb: number?): boolean
 		setB(b, tb, growB)
 		withMargin = growA ~= 0 or growB ~= 0
 		triangle = true
-		if a.kind == CONVEX then
-			a.world = worldVertices(a, aX, aY, aZ, aO)
-		end
+		worldA = nil
 		local lo, hi = boxInside(a, ta, tb, growA)
 		b:cull(lo, hi, solveTriangle)
 		triangle = false
