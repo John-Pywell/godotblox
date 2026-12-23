@@ -516,6 +516,34 @@ do
 		end
 	end
 	T.eq(dressed, COUNT, "the others get it all the same")
+	-- (Roblox may have made the material without the picture: see `settle`)
+	local function turned(): number
+		local n = 0
+		for _, part in parts() do
+			if part.DoubleSided ~= false then
+				n += 1
+			end
+		end
+		return n
+	end
+	local function wait(seconds: number)
+		local till = os.clock() + seconds
+		repeat
+			task.wait(0.01)
+			Main.frame(1 / 60)
+		until os.clock() >= till
+	end
+	T.eq(turned(), 0)
+	wait(0.6)
+	T.eq(turned(), 0, "the parts wait for the picture")
+	World.settled, World.turned = 0.7, 0.4
+	wait(0.5)
+	T.eq(turned(), COUNT, "then their material is made again")
+	wait(0.6)
+	T.eq(turned(), 0, "and they are as before")
+	wait(1.5)
+	T.eq(turned(), 0, "for good")
+	World.settled, World.turned = 2, 6
 	clean()
 end
 
@@ -556,6 +584,55 @@ do
 	driver.free(part)
 	driver.drop(plain)
 	driver.drop(mixed)
+end
+
+T.section("small shapes that come again and again")
+do
+	local ready = Stage.sourceReady
+	Stage.sourceReady = function() end
+	local red, blue, white = V(1, 0, 0), V(0, 0, 1), V(1, 1, 1)
+	local function source(u: number, colors, count: number?, alpha: number?)
+		local points = { V(0, 0, 0), V(1, 0, 0), V(0, 2, 0) }
+		for i = 4, count or 3 do
+			points[i] = V(i, 0, 0)
+		end
+		return driver.build({ points = points, corners = { 1, 2, 3 }, uvs = { V(u, 0, 0), V(1, 0, 0), V(0, 1, 0) }, colors = colors, alphas = colors and { alpha or 1, 1, 1 } })
+	end
+	local first = source(0.25)
+	T.eq(first.ready, false, "the first is made in the background")
+	task.wait(0.05)
+	local count = #made.meshes
+	driver.drop(first)
+	local again = source(0.25)
+	T.ok(again.ready and #made.meshes == count, "another like it is there at once, though the first is gone")
+	local other = source(0.5)
+	task.wait(0.05)
+	T.ok(not again.dropped and #made.meshes == count + 1, "another step of the picture is another shape")
+	local text = source(0.75, { red, red, red })
+	task.wait(0.05)
+	local faded = source(0.75, { blue, blue, blue })
+	T.ok(faded.ready and #made.meshes == count + 2, "text of another colour is the same shape")
+	T.eq(faded.stain.color, blue, "with its own colour")
+	local mixed = source(0.75, { red, red, white })
+	T.eq(mixed.ready, false, "colours that differ are part of it")
+	task.wait(0.05)
+	local outlined = source(0.75, { red, red, white }, nil, 0.5)
+	T.eq(outlined.ready, false)
+	task.wait(0.05)
+	local fading = source(0.75, { red, red, white }, nil, 0.505)
+	T.ok(fading.ready, "nearly the same opacity is the same shape")
+	driver.drop(outlined)
+	driver.drop(fading)
+	local large = source(0.25, nil, 200)
+	task.wait(0.05)
+	driver.drop(large)
+	large = source(0.25, nil, 200)
+	T.eq(large.ready, false, "a large one isn't kept")
+	task.wait(0.05)
+	for _, one in { again, other, text, faded, mixed, large } do
+		driver.drop(one)
+	end
+	Stage.sourceReady = ready
 end
 
 T.section("bones of a shape that a script made")

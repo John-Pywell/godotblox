@@ -72,6 +72,14 @@ local FARTHEST_LIGHT = 60
 local SWEEP = 30
 -- From this Transparency on, a SurfaceAppearance blends instead of cutting holes.
 local BLENDING = 0.02
+-- The frames between two looks at the new materials (see `settle`).
+local SETTLING = 10
+-- The cosine of the angle from the middle of the view up to which a part counts as in it.
+local ASIDE = 0.5
+-- Shapes of at most so many points are kept once made, and how many of them.
+local SMALL, SMALL_KEPT = 32, 256
+-- The steps in which such a shape of several colours fades, so that it is the same shape the next time.
+local FADES = 32
 -- Pixels a side of a picture that is not uploaded.
 local UNSENT = 128
 -- How the address of a file in Studio's content folder begins.
@@ -133,6 +141,10 @@ local function byName(folder)
 	end
 	return out
 end
+
+-- Seconds that a new material is in view before its parts are turned, and that they stay so (see `settle`): the old
+-- material has to be gone by then, and the picture to be on the graphics card, on a slow machine too.
+World.settled, World.turned = 2, 6
 
 function World.driver(root)
 	local driver = {}
@@ -389,14 +401,73 @@ function World.driver(root)
 		return { color = color, alpha = alpha }
 	end
 
+	-- Small shapes, as those of sprites and labels, are made again and again, for the steps of an animation
+	-- and for each new node that shows it: the parts that were made of them are kept by what is in them.
+	local small, smallNames = {}, {} -- what is in it -> its part; the oldest first
+
+	local function contentsOf(shape): string?
+		local points, corners = shape.points, shape.corners
+		if #points > SMALL or shape.bones then
+			return nil
+		end
+		local lists = { points, shape.normals or {}, shape.uvs or {}, shape.colors or {} }
+		local alphas = shape.alphas or {}
+		local size = 20
+		for _, list in lists do
+			size += #list * 12
+		end
+		local out, at = buffer.create(size + (#alphas + #corners) * 4), 20
+		for i, list in lists do
+			buffer.writeu32(out, i * 4 - 4, #list)
+			for _, v in list do
+				buffer.writef32(out, at, v.x)
+				buffer.writef32(out, at + 4, v.y)
+				buffer.writef32(out, at + 8, v.z)
+				at += 12
+			end
+		end
+		buffer.writeu32(out, 16, #alphas)
+		for _, list in { alphas, corners } do
+			for _, v in list do
+				buffer.writef32(out, at, v)
+				at += 4
+			end
+		end
+		return buffer.tostring(out)
+	end
+
+	local function keepSmall(name: string, part)
+		if small[name] then -- (made twice at once)
+			return
+		end
+		small[name] = part:Clone()
+		table.insert(smallNames, name)
+		if #smallNames > SMALL_KEPT then
+			local oldest = table.remove(smallNames, 1)
+			small[oldest]:Destroy()
+			small[oldest] = nil
+		end
+	end
+
 	function driver.build(shape)
 		-- (one colour, as the letters of a label have, is the part's: a mesh with colours shows its picture without holes)
 		local stain = onlyColor(shape)
 		if stain then
 			shape = table.clone(shape)
 			shape.colors, shape.alphas = nil, nil
+		elseif shape.alphas and #shape.points <= SMALL then
+			shape = table.clone(shape)
+			shape.alphas = table.clone(shape.alphas)
+			for i, alpha in shape.alphas do
+				shape.alphas[i] = round(alpha * FADES) / FADES
+			end
 		end
 		local source = { ready = false, dropped = false, colored = shape.colors ~= nil, stain = stain }
+		local name = contentsOf(shape)
+		if name and small[name] then
+			source.template, source.ready = small[name]:Clone(), true
+			return source
+		end
 		task.spawn(function()
 			local ok, part
 			repeat
@@ -427,6 +498,9 @@ function World.driver(root)
 				made.Parent = part
 			end
 			source.template = plain(part)
+			if name then
+				keepSmall(name, source.template)
+			end
 			source.ready = true
 			Stage.sourceReady(source)
 		end)
@@ -554,6 +628,55 @@ function World.driver(root)
 		return color, alpha
 	end
 
+	-- Roblox makes a material when it first draws it. If the picture isn't there by then, the material
+	-- stays without it for as long as something wears it, and nothing tells. It is made again when its parts change
+	-- whether they show both sides: so they do for a moment, once it has been in view.
+	local unsettled = {} -- template -> {parts = {[part] = true}, seen: since when it is in view, turned: since when}
+
+	local function inView(part): boolean
+		if part.Parent == nil then
+			return false
+		elseif homes[part] ~= mainView.folder then
+			return true
+		end
+		local eye = workspace.CurrentCamera.CFrame
+		local way = part.CFrame.Position - eye.Position
+		local far = way.Magnitude
+		return far <= part.Size.Magnitude or way:Dot(eye.LookVector) > far * ASIDE
+	end
+
+	local function settle()
+		local now = os.clock()
+		for template, new in unsettled do
+			if new.turned then
+				if now - new.turned >= World.turned then
+					for part in new.parts do
+						if worn[part] then
+							part.DoubleSided = worn[part].look.doubleSided
+						end
+					end
+					unsettled[template] = nil
+				end
+			elseif new.seen then
+				if now - new.seen >= World.settled then
+					new.turned = now
+					for part in new.parts do
+						if worn[part] then
+							part.DoubleSided = not worn[part].look.doubleSided
+						end
+					end
+				end
+			else
+				for part in new.parts do
+					if worn[part] and inView(part) then
+						new.seen = now
+						break
+					end
+				end
+			end
+		end
+	end
+
 	local function dress(part, look, template)
 		local old = part:FindFirstChildOfClass("SurfaceAppearance")
 		if old then
@@ -571,6 +694,9 @@ function World.driver(root)
 			skin.EmissiveStrength = if look.unshaded then 1 else look.glowEnergy
 		end
 		skin.Parent = part
+		if unsettled[template] then
+			unsettled[template].parts[part] = true
+		end
 	end
 
 	local function appearance(part, look, density: number)
@@ -614,6 +740,7 @@ function World.driver(root)
 						return
 					end
 					held.template = made
+					unsettled[made] = { parts = setmetatable({}, { __mode = "k" }), seen = nil, turned = nil }
 					for waiting, want in held.waiting do
 						if want.skin == key and worn[waiting] == want then -- (it may be gone by now)
 							dress(waiting, want.look, made)
@@ -1079,6 +1206,7 @@ function World.driver(root)
 			end
 			if free then
 				for _, look in shelf do
+					unsettled[look.template] = nil
 					look.template:Destroy()
 				end
 				held.edit:Destroy()
@@ -1119,6 +1247,9 @@ function World.driver(root)
 		frames += 1
 		if frames % SWEEP == 0 then
 			sweep()
+		end
+		if frames % SETTLING == 0 then
+			settle()
 		end
 	end
 
