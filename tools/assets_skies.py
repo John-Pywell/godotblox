@@ -37,17 +37,14 @@ import godot_text as gt
 # The faces of Roblox's Sky, by the end of the property's name (SkyboxBk, ...): the direction, in the
 # game's axes, that lies in the middle of the picture, and those to the right and to the top of it.
 #
-# From the skybox page of Roblox's documentation: to someone who turns right in the cube, the pictures come as left,
-# back, right, front; the top one joins the left one at its bottom edge, the bottom one the left one at its
-# top edge. The page doesn't say which way of the world the front is: here it is that of a part's Front (-z).
-# If a sky stands the wrong way round, it is by half a turn: change TURN in src/roblox/Sky.luau.
+# Measured in Studio with pictures whose colours say the direction of each pixel.
 FACES = {
 	"bk": ((0, 0, 1), (-1, 0, 0), (0, 1, 0)),
-	"dn": ((0, -1, 0), (0, 0, 1), (1, 0, 0)),
+	"dn": ((0, -1, 0), (0, 0, -1), (-1, 0, 0)),
 	"ft": ((0, 0, -1), (1, 0, 0), (0, 1, 0)),
 	"lf": ((1, 0, 0), (0, 0, 1), (0, 1, 0)),
 	"rt": ((-1, 0, 0), (0, 0, -1), (0, 1, 0)),
-	"up": ((0, 1, 0), (0, 0, 1), (-1, 0, 0)),
+	"up": ((0, 1, 0), (0, 0, -1), (1, 0, 0)),
 }
 SMOOTH_SIZE, PLAIN_SIZE, LARGEST, SMALLEST = 256, 8, 1024, 64 # pixels along a side
 BACKGROUND_COLOR, BACKGROUND_SKY = 1, 2 # Environment.BG_*

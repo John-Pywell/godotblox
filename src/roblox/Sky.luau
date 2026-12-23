@@ -12,9 +12,6 @@ local Sky = {}
 
 -- The property of each face. What each picture shows is in FACES of tools/assets_skies.py.
 local PROPERTIES = { bk = "SkyboxBk", dn = "SkyboxDn", ft = "SkyboxFt", lf = "SkyboxLf", rt = "SkyboxRt", up = "SkyboxUp" }
--- Degrees by which the whole cube is turned. Roblox's documentation leaves open whether the front of its sky
--- lies towards -z, as the build draws it, or towards +z: then this is 180.
-local TURN = 0
 
 local sky = nil
 local shown, turned = nil, nil
@@ -48,7 +45,7 @@ function Sky.show(faces, turn)
 	turn = turn or vector.zero
 	if turned ~= turn then
 		turned = turn
-		sky.SkyboxOrientation = Vector3.new(math.deg(turn.x), math.deg(turn.y) + TURN, math.deg(turn.z))
+		sky.SkyboxOrientation = Vector3.new(math.deg(turn.x), math.deg(turn.y), math.deg(turn.z))
 	end
 end
 

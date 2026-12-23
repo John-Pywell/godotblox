@@ -22,8 +22,8 @@ local WIDE, HIGH = 32, 16
 -- A direction whose colour in Godot's own bake is blurred over an edge (the horizon, the seam) may differ.
 local CLOSE, OFTEN = 0.02, 0.85
 local X, Y, Z = V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)
--- As the documentation of Roblox lays the pictures out: in the middle, to the right, to the top.
-local FACES = { bk = { Z, -X, Y }, dn = { -Y, Z, X }, ft = { -Z, X, Y }, lf = { X, Z, Y }, rt = { -X, -Z, Y }, up = { Y, Z, -X } }
+-- As Roblox lays the pictures out (measured in Studio): in the middle, to the right, to the top.
+local FACES = { bk = { Z, -X, Y }, dn = { -Y, -Z, -X }, ft = { -Z, X, Y }, lf = { X, Z, Y }, rt = { -X, -Z, Y }, up = { Y, -Z, X } }
 
 local warnings = {}
 Platform.warn = function(text)
