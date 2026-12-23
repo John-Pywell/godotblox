@@ -89,7 +89,8 @@ function Place.install(root: Instance, tag: string)
 		end
 		return nil
 	end
-	Platform.loadPixels = Platform.shippedPixels -- (a client has another way too: ./Display.luau)
+	-- (a client has another way too, set by then: ./Display.luau)
+	Platform.loadPixels = Platform.loadPixels or Platform.shippedPixels
 
 	local errors = { count = 0 }
 	local told = {}

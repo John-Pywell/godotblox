@@ -56,7 +56,7 @@ return function(platform)
 		table.insert(edits,img)
 		return img
 	end
-	local env={game={GetService=function() return guiService end,Players={LocalPlayer={WaitForChild=noop}}},
+	local env={task=platform.task,game={GetService=function() return guiService end,Players={LocalPlayer={WaitForChild=noop}}},
 		Instance={new=new},Color3={new=tuple},Vector2={new=tuple,zero=tuple(0,0)},UDim2={new=tuple,fromScale=tuple,fromOffset=tuple},
 		Content={fromObject=function(obj) return obj end},
 		Enum={ResamplerMode={Pixelated=1,Default=2},ScreenInsets={},ZIndexBehavior={},ImageCombineType={Multiply=4}},
@@ -69,6 +69,6 @@ return function(platform)
 		end}
 	local loader=platform.loadPixels
 	local gfx=luau.load(fs.readFile("src/roblox/Display.luau"),{environment=env,injectGlobals=true})()
-	platform.loadPixels=loader
+	platform.loadPixels=loader or platform.loadPixels
 	return gfx,labels,edits,frames
 end

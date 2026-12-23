@@ -206,8 +206,14 @@ function Gfx.texturePage(src,px,py)
 	return if page.tex.uri~="" then page else nil
 end
 local function loadPixelsUri(uri)
-	local asset = assetService:CreateEditableImageAsync(Content.fromUri(uri))
-	if not asset then return nil end
+	-- (required here: this file has as many locals as Luau allows)
+	local ok,asset = pcall(require("./Editables").patient, function()
+		return assetService:CreateEditableImageAsync(Content.fromUri(uri))
+	end)
+	if not ok then
+		if asset ~= "no memory" then error(asset,0) end
+		return nil
+	end
 	local s = asset.Size
 	local pixels = asset:ReadPixelsBuffer(Vector2.zero,s)
 	asset:Destroy()
@@ -227,12 +233,13 @@ function Gfx.requestPixels(tex)
 		pixelRequests[tex] = true
 		task.spawn(pcall, Gfx.textureImage, tex)
 	end
-	return nil
+	return tex.img -- (pixels that came with the place are there at once)
 end
--- Calls `ready` once the pixels of a texture are there (requestPixels gives them then).
+-- Calls `ready` once the pixels of a texture are there (requestPixels gives them then), never before
+-- this has returned.
 function Gfx.whenPixels(tex, ready)
 	task.spawn(function()
-		if pcall(Gfx.textureImage, tex) then ready() end
+		if pcall(Gfx.textureImage, tex) then task.defer(ready) end
 	end)
 end
 local function loadPixelsDirect(path, t)
