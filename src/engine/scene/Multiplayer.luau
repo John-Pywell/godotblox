@@ -929,6 +929,9 @@ end
 function Multiplayer.beginFrame(tree, _delta: number)
 	if tree.multiplayer_poll then
 		eachApi(tree, SceneMultiplayer.poll)
+		-- The physics hears what the messages moved before it tells where its bodies are. (Godot
+		-- polls in the idle frame, which ends with this.)
+		tree._flush_transforms()
 	end
 end
 
