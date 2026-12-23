@@ -77,6 +77,7 @@
 --   setLight(light, values)                  {color, energy, range, angle, attenuation, shadow, on}
 --   moveLight(light, frame)                  freeLight(light)
 --   camera(world3d, camera, transform)       every frame, for each world with a camera (nil: none)
+--   unstage(world3d)                         nothing is in it any more, and nobody looks into it
 --   view(world3d, x, y, w, h, alpha)         every frame, while the interface is drawn: it shows
 --                                            the picture of a viewport with that world here
 --   environment(world3d, environment, sun)   every frame for the main world; either may be nil
@@ -172,7 +173,7 @@ local function worldOf(node)
 	end
 	local held = worlds[w]
 	if held == nil then
-		held = { world = w, main = w == mainWorld, mask = 0xFFFFFFFF, container = driver.stage(w, w == mainWorld) }
+		held = { world = w, main = w == mainWorld, nodes = 0, mask = 0xFFFFFFFF, container = driver.stage(w, w == mainWorld) }
 		worlds[w] = held
 	end
 	return held
@@ -1062,6 +1063,7 @@ local function entered(node)
 	end
 	local state = { node = node, kind = kind, world = held, work = 0, late = ALL, pieces = {}, materials = {}, shown = false, fade = 1 }
 	states[node] = state
+	held.nodes += 1
 	Ranges.heard(state)
 	if node._light == "sun" then
 		suns[state] = true
@@ -1075,6 +1077,7 @@ local function exited(node)
 		return
 	end
 	states[node] = nil
+	state.world.nodes -= 1
 	suns[state] = nil
 	facing[state] = nil
 	Ranges.gone(state)
@@ -1259,8 +1262,13 @@ local function watch(tree)
 			Stage.viewports[vp] = nil
 		end
 	end
-	for _, held in worlds do
+	for w, held in worlds do
 		local camera = held.camera
+		if camera == nil and held.nodes == 0 and not held.main then
+			worlds[w] = nil
+			driver.unstage(w)
+			continue
+		end
 		local t = camera and Camera3D.get_camera_transform(camera)
 		local eye, turn = t and t.origin, t and t.basis
 		local last = held.turn
@@ -1352,7 +1360,7 @@ function Stage.attach(tree)
 	if held then
 		held.main = true
 	else
-		worlds[mainWorld] = { world = mainWorld, main = true, mask = 0xFFFFFFFF, container = driver.stage(mainWorld, true) }
+		worlds[mainWorld] = { world = mainWorld, main = true, nodes = 0, mask = 0xFFFFFFFF, container = driver.stage(mainWorld, true) }
 	end
 end
 

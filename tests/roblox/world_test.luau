@@ -738,6 +738,10 @@ do
 	T.eq(interface.seeThrough, false, "without a camera there is nothing to see")
 	viewport:free()
 	frame()
+	-- (Lune lets nobody read what is destroyed)
+	T.eq((pcall(function()
+		return shown.Parent
+	end)), false, "a view that is gone leaves nothing")
 end
 
 T.eq(table.concat(warnings, "\n"), "", "no warnings")

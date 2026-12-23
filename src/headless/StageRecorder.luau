@@ -18,7 +18,7 @@
 local Recorder = {}
 
 function Recorder.new()
-	local self = { parts = {}, nozzles = {}, lights = {}, sources = {}, cameras = {}, views = {}, shownViews = {}, calls = {}, moves = 0, files = {} }
+	local self = { parts = {}, nozzles = {}, lights = {}, sources = {}, cameras = {}, views = {}, shownViews = {}, calls = {}, moves = 0, files = {}, stages = {} }
 	local driver = {}
 	self.driver = driver
 
@@ -43,7 +43,14 @@ function Recorder.new()
 		self.sources[source] = nil
 	end
 	function driver.stage(world, main: boolean)
-		return { world = world, main = main }
+		self.stages[world] = { world = world, main = main }
+		return self.stages[world]
+	end
+	function driver.unstage(world)
+		for part in self.parts do
+			assert(part.container ~= self.stages[world], "something is left in it")
+		end
+		self.stages[world] = nil
 	end
 	function driver.part(source, container)
 		assert(source.shape == nil or self.sources[source], "a part of a dropped source")

@@ -82,6 +82,18 @@ do
 	Main.frame(1 / 60)
 	T.eq(recorder.shownViews[own], nil, "not while nothing shows it")
 
+	-- its world is given up with it, and made again
+	local ball = add("MeshInstance3D", { mesh = Class.instantiate(Class.byName.SphereMesh) }, viewport)
+	Main.frame(1 / 60)
+	T.ok(recorder.stages[own] ~= nil)
+	window:remove_child(viewport)
+	Main.frame(1 / 60)
+	T.eq(recorder.stages[own], nil, "nothing is in it and nobody looks into it")
+	window:add_child(viewport)
+	Main.frame(1 / 60)
+	T.ok(recorder.stages[own] ~= nil, "back")
+	T.ok(ball:is_inside_tree() and next(recorder.parts) ~= nil)
+
 	-- a viewport without a camera is a picture, as before
 	local flat = add("SubViewport", { size = V(64, 36, 0) })
 	add("ColorRect", { size = V(64, 36, 0) }, flat)

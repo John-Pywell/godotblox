@@ -619,6 +619,14 @@ function World.driver(root)
 		return view
 	end
 
+	function driver.unstage(world)
+		local view = views[world]
+		views[world] = nil
+		if view and view.window then
+			view.window:Destroy()
+		end
+	end
+
 	function driver.part(source, view)
 		local part = source.template:Clone()
 		homes[part] = view.folder
