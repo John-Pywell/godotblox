@@ -165,6 +165,43 @@ eq(high, PIECES)
 eq(Pool.wait_for_task_completion(task), 0)
 Pool.wait_for_task_completion(urgent)
 
+T.section("a task gets more while nothing is seen, and where frames are slow")
+do
+	local Hooks = require("../../src/engine/core/Hooks")
+	local function share(before)
+		local done = 0
+		local long = Pool.add_task(function()
+			loop(PIECES * 5, function(i)
+				done = i
+			end)
+		end)
+		Threads.endFrame() -- (whatever's left of the frame that the test itself takes)
+		local first = done
+		before()
+		Threads.beginFrame()
+		local till = os.clock() + 0.011 -- (a frame that has used its time)
+		while os.clock() < till do
+		end
+		Threads.endFrame()
+		local got = done - first
+		Pool.wait_for_task_completion(long)
+		return got
+	end
+	local plain = share(function() end)
+	Hooks.hidden = function()
+		return true
+	end
+	local hidden = share(function() end)
+	Hooks.hidden = nil
+	ok(hidden > plain * 3, `hidden {hidden}, seen {plain}`)
+	local slow = share(function()
+		local till = os.clock() + 0.3
+		while os.clock() < till do
+		end
+	end)
+	ok(slow > plain, `slow {slow}, quick {plain}`)
+end
+
 T.section("waiting for a task ends it")
 local steps = 0
 task = Pool.add_task(function()

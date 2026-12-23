@@ -34,12 +34,17 @@ Hooks.looks = {}
 -- The same for shaders whose code a script holds: a string that occurs in it -> the function.
 Hooks.embeddedLooks = {}
 
--- surroundings(environment) -> {ambient = vector, sky = string} | nil, for a sky that a shader draws; asked
+-- surroundings(environment) -> {ambient = vector, sky = string, sun = number} | nil, for a sky that a shader draws; asked
 -- every frame. `ambient`: the light that comes from everywhere, as an sRGB colour, where the environment
 -- takes it from the sky. `sky`: what the names of six pictures of the project begin with ("art/evening"
 -- for art/evening_bk.png, _dn, _ft, _lf, _rt and _up), which the hook `draw_pictures` of the build made with
 -- `cube` of tools/assets_skies.py. A sky that changes with the time of day is a few of them.
+-- `sun`: the share of the sun's light that the scene gets (all of it without).
 Hooks.surroundings = nil
+
+-- hidden() -> boolean: nothing of the game is seen now (a loading screen covers it), so that long tasks
+-- (the WorkerThreadPool's) may slow the frames down. Asked after a frame that has such tasks left.
+Hooks.hidden = nil
 
 -- layeredViewport(viewport) -> boolean. A SubViewport whose picture depends only on the
 -- texture, visibility and modulate of its direct children (a sprite sheet composed of layers).

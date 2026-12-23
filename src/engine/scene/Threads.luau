@@ -17,6 +17,7 @@
 -- after the next one. Without it they run to their end, so that a run repeats.
 local Class = require("../core/Class")
 local Signal = require("../core/Signal")
+local Hooks = require("../core/Hooks")
 local Platform = require("../core/Platform")
 local Slice = require("../core/Slice")
 local ObjectModule = require("./Object")
@@ -32,9 +33,12 @@ local ERR_INVALID_PARAMETER = 31
 
 -- Seconds of a frame that it and the tasks after it may take together, and what the tasks get even
 -- after a frame that took longer: those of high priority (a loading screen waits for them), and others.
+-- Where frames are slow, the others get a share of the time that passes, or they would hardly move on.
+-- While nothing of the game is seen (Hooks.hidden) all of them get what those of high priority do.
 local FRAME_SHARE = 0.011
 local HIGH_SECONDS = 0.15
-local LOW_SECONDS = 0.003
+local LOW_SECONDS, LOW_MOST = 0.003, 0.03
+local LOW_SHARE = 0.15
 -- A task that is waited for runs in turns of so many seconds, between which the frame may pause.
 local WAIT_SECONDS = 0.05
 
@@ -361,6 +365,7 @@ end
 -- between frames
 ---------------------------------------------------------------------------------------------
 local began = 0 -- when the frame did
+local ended = 0 -- when the tasks last had their turn
 
 function Threads.beginFrame()
 	began = os.clock()
@@ -392,23 +397,28 @@ end
 -- for the time that the frame has for them. Main calls it after each frame (Classes.endFrame); tests
 -- call it directly.
 function Threads.endFrame()
+	local now = os.clock()
+	local low = math.clamp((now - ended) * LOW_SHARE, LOW_SECONDS, LOW_MOST)
+	ended = now
 	if #queue == 0 and #threads == 0 then
 		return
 	end
 	local sliced = Platform.sliced
-	local now = os.clock()
+	if sliced and Hooks.hidden and Hooks.hidden() then
+		low = HIGH_SECONDS
+	end
 	local free = began + FRAME_SHARE - now
 	local high = if sliced then now + math.max(free, HIGH_SECONDS) else math.huge
 	if #queue > 0 then
 		local batch = queue
 		queue = {}
 		local left = serve(batch, true, high)
-		left = serve(left, false, if sliced then math.max(now + free, os.clock() + LOW_SECONDS) else math.huge)
+		left = serve(left, false, if sliced then math.max(now + free, os.clock() + low) else math.huge)
 		-- (what they queued waits behind them)
 		queue = table.move(queue, 1, #queue, #left + 1, left)
 	end
 	for _, thread in table.clone(threads) do
-		advance(thread, if sliced then math.max(now + free - os.clock(), LOW_SECONDS) else math.huge)
+		advance(thread, if sliced then math.max(now + free - os.clock(), low) else math.huge)
 	end
 end
 
