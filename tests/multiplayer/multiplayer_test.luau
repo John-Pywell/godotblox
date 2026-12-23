@@ -548,4 +548,31 @@ frames(2)
 T.ok(happened(D, "connection_failed"), "and gives up after a while")
 T.eq(peerD:get_connection_status(), MultiplayerPeer.CONNECTION_DISCONNECTED)
 
+T.section("a session replaced from its own event")
+-- A server that, as its last client leaves, closes its session and goes offline (to open a new
+-- one later) hasn't lost a server: the closed peer it replaced isn't its session any more.
+local E = machine("E")
+local hostE = LinkPeer.new()
+T.eq(hostE:create_server(), 0)
+E.api:set_multiplayer_peer(hostE)
+local F = machine("F")
+local peerF = connect(F)
+frames(3)
+local f = F.api:get_unique_id()
+T.ok(happened(E, "peer_connected " .. f), "a client joins the new server")
+E.api:connect("peer_disconnected", function(_id)
+	if E.api:get_peers().n == 0 then
+		hostE:close()
+		E.api:set_multiplayer_peer(nil)
+	end
+end)
+peerF:close()
+F.api:set_multiplayer_peer(nil)
+frames(3)
+T.ok(happened(E, "peer_disconnected " .. f), "the server hears its last client leave")
+T.eq(happened(E, "server_disconnected"), false, "and, offline now by its own doing, doesn't hear its server's gone")
+T.eq(E.api:is_server(), true)
+T.eq(E.api:get_unique_id(), 1)
+T.eq(#errors, 0, "no errors: " .. table.concat(errors, "; "))
+
 T.finish("multiplayer_test")

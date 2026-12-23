@@ -690,6 +690,11 @@ end
 function SceneMultiplayer.poll(self): number
 	local peer = self._peer
 	peer:_poll(self)
+	if self._peer ~= peer then
+		-- One of its events had the session replaced (a server that closes and opens again when its
+		-- last client leaves): the old peer's end is no longer this API's, as in Godot.
+		return OK
+	end
 	local status = peer:get_connection_status()
 	local before = self._status
 	if status ~= before then
