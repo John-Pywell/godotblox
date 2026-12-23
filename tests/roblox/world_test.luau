@@ -349,8 +349,15 @@ do
 	T.ok(part:FindFirstChildOfClass("SurfaceAppearance").EmissiveTint.B == 1)
 	node:set_material_override(make("StandardMaterial3D", { albedo_color = Color.new(0, 1, 0, 1), shading_mode = 0 }))
 	frame()
+	task.wait(0.05)
+	local skin = part:FindFirstChildOfClass("SurfaceAppearance")
+	T.ok(part.Material == Enum.Material.SmoothPlastic and skin ~= nil, "an unshaded colour lights nothing round it, as Neon would")
+	T.ok(skin.Color.G < 0.5 and skin.Color.R == 0, "little of it is lit")
+	T.ok(((skin.Color.G + 0.055) / 1.055) ^ 2.4 * skin.EmissiveStrength > 0.99, "and the rest is its own light")
+	node:set_material_override(make("StandardMaterial3D", { albedo_color = Color.new(0, 2, 0, 1), shading_mode = 0 }))
+	frame()
 	T.eq(#part:GetChildren(), 0, "no picture")
-	T.ok(part.Material == Enum.Material.Neon and part.Color.G == 1, "unshaded")
+	T.ok(part.Material == Enum.Material.Neon and part.Color.G == 1, "brighter than white, it glows")
 	clean()
 	T.eq(#parts(), 0)
 end
@@ -543,6 +550,29 @@ do
 	T.eq(turned(), 0, "and they are as before")
 	wait(1.5)
 	T.eq(turned(), 0, "for good")
+	-- (nor is the picture sure to be there after nothing has worn the material for a while)
+	World.turned = 1
+	local left = COUNT + 1
+	local function show(on: boolean, from: number, to: number)
+		for i = from, to do
+			nodes[i]:set_visible(on)
+		end
+		frame()
+	end
+	show(false, left, COUNT * 2)
+	wait(0.1)
+	show(true, left, COUNT * 2)
+	wait(1)
+	T.eq(turned(), 0, "a moment without wearers changes nothing")
+	show(false, left, COUNT * 2)
+	wait(1.2)
+	show(true, left, left)
+	wait(1.1)
+	T.eq(turned(), 1, "worn again after longer, it is made again")
+	show(true, left, COUNT * 2)
+	T.eq(turned(), COUNT, "with those that come meanwhile")
+	wait(1.5)
+	T.eq(turned(), 0, "and they are all as before")
 	World.settled, World.turned = 2, 6
 	clean()
 end

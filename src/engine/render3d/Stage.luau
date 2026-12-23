@@ -972,7 +972,15 @@ local function paint(state)
 			if state.pictured[surface] ~= (Panels.pictured(look) or false) then
 				ask(state, BUILD)
 			end
-			if piece.source.variant and piece.source.variant ~= variantOf(look, state.inverted and not piece.rig, piece.source.bare) then
+			-- (a shape from a file has no variant: it can't bend, and has only the first layout)
+			local variant = piece.source.variant
+			local other
+			if variant then
+				other = variant ~= variantOf(look, state.inverted and not piece.rig, piece.source.bare)
+			else
+				other = look.bake ~= nil or look.bend ~= nil
+			end
+			if other then
 				ask(state, BUILD)
 			end
 		end

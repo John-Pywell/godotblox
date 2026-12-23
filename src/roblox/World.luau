@@ -90,6 +90,9 @@ local MIN_FOV, MAX_FOV = 1, 120
 -- How a mesh that a script made becomes a part.
 local PART = { CollisionFidelity = Enum.CollisionFidelity.Box, RenderFidelity = Enum.RenderFidelity.Precise }
 local DARK_BACKGROUND = Color3.new(0, 0, 0)
+-- The share of an unshaded surface's colour that light still falls on: Roblox multiplies the glow that shows the rest
+-- by the same colour, so it can't be 0.
+local LIT = 0.2
 local FULL_LIGHT, NO_LIGHT = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
 local PROJECTION_FRUSTUM = 2
 
@@ -619,6 +622,23 @@ function World.driver(root)
 		return if look.unshaded then FULL_LIGHT else rgb(linear(glow))
 	end
 
+	-- Whether a look is a plain colour that no light changes. (Neon would shine on what is round it, which Godot does
+	-- only from colours brighter than white.)
+	local function flat(part, look): boolean
+		local c = look.color
+		return look.unshaded and not look.add and look.glow == nil and look.texture == nil and look.glowTexture == nil
+			and not tinting[part] and homes[part] == mainView.folder and max(c.x, c.y, c.z) <= 1
+	end
+
+	-- The colour of the picture of a part.
+	local function castOf(part, look, color): Color3
+		if look.unshaded and homes[part] == mainView.folder then
+			color = linear(color) * LIT
+			color = vector.create(toSrgb(color.x), toSrgb(color.y), toSrgb(color.z))
+		end
+		return rgb(color)
+	end
+
 	-- A colour and an alpha of a look, on a part whose shape has a colour of its own.
 	local function stained(part, look, color, alpha: number)
 		local stain = stains[part]
@@ -630,8 +650,42 @@ function World.driver(root)
 
 	-- Roblox makes a material when it first draws it. If the picture isn't there by then, the material
 	-- stays without it for as long as something wears it, and nothing tells. It is made again when its parts change
-	-- whether they show both sides: so they do for a moment, once it has been in view.
-	local unsettled = {} -- template -> {parts = {[part] = true}, seen: since when it is in view, turned: since when}
+	-- whether they show both sides: so they do for a moment, once it has been in view. Roblox lets go of a material
+	-- that nothing wears, and may let go of the picture too, so what is worn again after that is as new.
+	local unsettled = {} -- template -> {parts = its wearers, seen: since when it is in view, turned: since when}
+	local wearers = setmetatable({}, { __mode = "k" }) -- template of a painted picture -> {parts, left: since when none}
+
+	-- A part that has gone, or changed what it wears.
+	local function takeOff(part, wear)
+		local held = wear.template and wearers[wear.template]
+		if held == nil or not held.parts[part] then
+			return
+		end
+		held.parts[part] = nil
+		if next(held.parts) == nil then
+			held.left = os.clock()
+		end
+		local new = unsettled[wear.template]
+		if new and new.turned then
+			part.DoubleSided = wear.look.doubleSided
+		end
+	end
+
+	local function putOn(part, wear)
+		local held = wearers[wear.template]
+		if held == nil or part.Parent == nil then
+			return
+		end
+		local new = unsettled[wear.template]
+		if next(held.parts) == nil and os.clock() - held.left >= World.turned and (new == nil or new.turned) then
+			new = { parts = held.parts, seen = nil, turned = nil }
+			unsettled[wear.template] = new
+		end
+		held.parts[part] = true
+		if new and new.turned then
+			part.DoubleSided = not wear.look.doubleSided
+		end
+	end
 
 	local function inView(part): boolean
 		if part.Parent == nil then
@@ -657,20 +711,24 @@ function World.driver(root)
 					end
 					unsettled[template] = nil
 				end
-			elseif new.seen then
-				if now - new.seen >= World.settled then
+			else
+				local inSight = false
+				for part in new.parts do
+					if worn[part] and inView(part) then
+						inSight = true
+						break
+					end
+				end
+				if not inSight then
+					new.seen = nil
+				elseif new.seen == nil then
+					new.seen = now
+				elseif now - new.seen >= World.settled then
 					new.turned = now
 					for part in new.parts do
 						if worn[part] then
 							part.DoubleSided = not worn[part].look.doubleSided
 						end
-					end
-				end
-			else
-				for part in new.parts do
-					if worn[part] and inView(part) then
-						new.seen = now
-						break
 					end
 				end
 			end
@@ -687,25 +745,28 @@ function World.driver(root)
 		skin.ResampleMode = if look.nearest and look.mode ~= "cut" then Enum.ResamplerMode.Pixelated else Enum.ResamplerMode.Default
 		skin.AlphaMode = if look.mode == "solid" then Enum.AlphaMode.Overlay else Enum.AlphaMode.Transparency
 		local color = stained(part, look, worn[part].tint or look.color, 1)
-		skin.Color = rgb(color)
+		skin.Color = castOf(part, look, color)
 		local glow = if look.unshaded then color else look.glow
 		if glow and glows(part, look) then
 			skin.EmissiveTint = glowTint(look, glow)
-			skin.EmissiveStrength = if look.unshaded then 1 else look.glowEnergy
+			skin.EmissiveStrength = if look.unshaded then 1 / LIT else look.glowEnergy
 		end
 		skin.Parent = part
-		if unsettled[template] then
-			unsettled[template].parts[part] = true
+		local wear = worn[part]
+		if wear.template ~= template then
+			takeOff(part, wear)
+			wear.template = template
 		end
+		putOn(part, wear)
 	end
 
 	local function appearance(part, look, density: number)
 		local glowing = glows(part, look)
 		local texture = if look.glowTexture then look.glowTexture else look.texture
-		local name = fileOf(texture, look, density)
-		local key = (name or numberOf(texture)) .. (if glowing then " glow" else "")
+		local name = texture and fileOf(texture, look, density)
+		local key = (if texture then name or numberOf(texture) else "flat") .. (if glowing then " glow" else "")
 		local shelf = appearances
-		if name == nil then
+		if texture and name == nil then
 			shelf = ofPainted[texture]
 			if shelf == nil then
 				shelf = {}
@@ -724,7 +785,9 @@ function World.driver(root)
 					repeat -- (there may be room for it later)
 						ok, made = pcall(function()
 							local map
-							if name then -- (only an EditableImage will do)
+							if texture == nil then
+								map = whiteContent()
+							elseif name then -- (only an EditableImage will do)
 								map = Content.fromObject(Editables.patient(function()
 									return AssetService:CreateEditableImageAsync(Content.fromUri(Platform.contentUri(name)))
 								end))
@@ -740,7 +803,7 @@ function World.driver(root)
 						return
 					end
 					held.template = made
-					unsettled[made] = { parts = setmetatable({}, { __mode = "k" }), seen = nil, turned = nil }
+					wearers[made] = { parts = setmetatable({}, { __mode = "k" }), left = -math.huge }
 					for waiting, want in held.waiting do
 						if want.skin == key and worn[waiting] == want then -- (it may be gone by now)
 							dress(waiting, want.look, made)
@@ -779,6 +842,8 @@ function World.driver(root)
 	local function undress(part, wear)
 		if wear.skin then
 			wear.skin = nil
+			takeOff(part, wear)
+			wear.template = nil
 			local old = part:FindFirstChildOfClass("SurfaceAppearance")
 			if old then
 				old:Destroy()
@@ -813,7 +878,7 @@ function World.driver(root)
 			return look.under
 		end
 		local texture = look.texture or look.glowTexture
-		local entry = surfaceNames[texture.resource_path]
+		local entry = texture and surfaceNames[texture.resource_path]
 		local mean = entry and entry[5]
 		return if mean then color * vector.create(mean[1], mean[2], mean[3]) else color
 	end
@@ -838,7 +903,7 @@ function World.driver(root)
 			imprint(part, look, density)
 			return
 		end
-		if look.texture or look.glowTexture then
+		if look.texture or look.glowTexture or flat(part, look) then
 			part.Color = rgb(beneath(look, color))
 			part.Material = Enum.Material.SmoothPlastic
 			local key, held = appearance(part, look, density)
@@ -867,7 +932,7 @@ function World.driver(root)
 		if wear.skin then
 			local skin = part:FindFirstChildOfClass("SurfaceAppearance")
 			if skin then
-				skin.Color = rgb(color)
+				skin.Color = castOf(part, look, color)
 			end
 			part.Color = rgb(beneath(look, color))
 		else
@@ -928,12 +993,19 @@ function World.driver(root)
 	end
 
 	function driver.free(part)
+		if worn[part] then
+			takeOff(part, worn[part])
+		end
 		worn[part] = nil
 		part:Destroy()
 	end
 
 	function driver.show(part, on: boolean)
 		part.Parent = if on then homes[part] else nil
+		local wear = worn[part]
+		if wear and wear.template then
+			(if on then putOn else takeOff)(part, wear)
+		end
 	end
 
 	function driver.resize(part, size)

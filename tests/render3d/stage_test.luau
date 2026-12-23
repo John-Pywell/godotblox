@@ -181,6 +181,26 @@ do
 	T.eq(list(recorder.parts)[1].source.name, "crate mirrored")
 	T.eq(Stage.stats.unmirrored, 1)
 	FILE[9] = nil
+	node:set_scale(V(1, 1, 1))
+	frame()
+	local bend = { version = 1 }
+	function bend.arrays(_self, whole)
+		return whole
+	end
+	Hooks.looks["res://later.gdshader"] = function(material, look)
+		look.bend = if material:get_shader_parameter("bent") then bend else nil
+	end
+	local shader, material = make("Shader"), make("ShaderMaterial")
+	shader.resource_path = "res://later.gdshader"
+	material:set_shader(shader)
+	node:set_material_override(material)
+	frame()
+	T.eq(list(recorder.parts)[1].source.name, "crate")
+	material:set_shader_parameter("bent", true)
+	frame()
+	T.eq(#list(recorder.parts), 1)
+	T.ok(list(recorder.parts)[1].source.shape ~= nil, "a look that starts to bend gets a shape of its own")
+	Hooks.looks["res://later.gdshader"] = nil
 	clean()
 
 	-- a shape of a script's: every corner where the node's transform puts it
