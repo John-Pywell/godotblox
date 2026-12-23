@@ -6,7 +6,8 @@
 -- whose corners say how it lies there; the others have the plain colour of the material.
 --
 --     Panels.pictured(look) -> texture, glows      the ViewportTexture a look shows, if it shows one,
---                                                  and whether that is its glow
+--                                                  and whether that is its glow ("too": the
+--                                                  surface has the same picture under its glow)
 --     Panels.faceOf(arrays, primitive, look) -> face or nil
 --         middle (metres), right, up, back (unit vectors), size, whole (the surface is nothing else),
 --         region {u, v, across, down} of the picture, 0 to 1; across is negative if it is mirrored
@@ -45,7 +46,7 @@ function Panels.pictured(look)
 		texture, glows = look.texture, false
 	end
 	if texture and texture._find_viewport then
-		return texture, glows
+		return texture, if glows and texture == look.texture then "too" else glows
 	end
 	return nil, false
 end

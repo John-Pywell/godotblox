@@ -109,6 +109,18 @@ do
 	T.eq(#shown(), 1)
 	T.eq(shown()[1].glows, true, "as its glow")
 
+	material:set_emission_enabled(false)
+	material:set_albedo_texture(view:get_texture())
+	frames(2)
+	local lit = shown()[1]
+	T.eq(lit.glows, false)
+	material:set_emission_enabled(true)
+	frames(1)
+	T.eq(#shown(), 1)
+	T.eq(shown()[1], lit, "the same panel when it lights up")
+	T.eq(lit.glows, "too", "lit, and shining with the same picture")
+	material:set_albedo_texture(nil)
+
 	-- one side of a box
 	node:set_mesh(make("BoxMesh", { size = V(3, 1, 0.1) }))
 	material:set_uv1_scale(V(3, 2, 1))

@@ -709,6 +709,12 @@ do
 	T.eq(behind:FindFirstChildOfClass("ImageLabel").ImageRectOffset, roblox.Vector2.new(200, 0))
 	T.eq(gui.Brightness, 3)
 	T.eq(label.ImageTransparency, 0.5)
+	driver.panelLook(part, look, 1, { 0, 0, 1, 1 }, "too")
+	local function shownIn(light: number): number
+		return gui.Brightness * (1 - gui.LightInfluence + gui.LightInfluence * light)
+	end
+	T.ok(math.abs(shownIn(0) - 3) < 1e-6 and math.abs(shownIn(0.5) - 3.5) < 1e-6, "its glow and the light on it, added")
+	T.eq(label.ImageColor3, roblox.Color3.new(1, 1, 1))
 	driver.free(part)
 end
 

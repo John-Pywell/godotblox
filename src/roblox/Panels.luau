@@ -71,19 +71,26 @@ function Panels.add(driver, options)
 		return part
 	end
 
-	local function wear(one, look, alpha: number, glows: boolean)
+	local function wear(one, look, alpha: number, glows)
 		local gui, label = one.gui, one.label
-		local shines = glows or look.unshaded
-		gui.LightInfluence = if shines then 0 else 1
-		gui.Brightness = if glows then min(look.glowEnergy, BRIGHTEST) else 1
-		label.ImageColor3 = rgb(if glows then look.glow else look.color)
+		local energy = if glows then min(look.glowEnergy, BRIGHTEST) else 0
+		if glows == "too" then
+			-- A gui shows its picture times Brightness * (1 - LightInfluence + LightInfluence * light):
+			-- here energy + light.
+			gui.Brightness = 1 + energy
+			gui.LightInfluence = if look.unshaded then 0 else 1 / (1 + energy)
+		else
+			gui.Brightness = if glows then energy else 1
+			gui.LightInfluence = if glows or look.unshaded then 0 else 1
+		end
+		label.ImageColor3 = rgb(if glows == true then look.glow else look.color)
 		label.ImageTransparency = 1 - alpha
 		-- (an opaque surface shows black where nothing was drawn)
-		label.BackgroundTransparency = if look.mode == "solid" and not glows then 0 else 1
+		label.BackgroundTransparency = if look.mode == "solid" and glows ~= true then 0 else 1
 		label.ResampleMode = if look.nearest then Enum.ResamplerMode.Pixelated else Enum.ResamplerMode.Default
 	end
 
-	function driver.panelLook(part, look, alpha: number, region, glows: boolean)
+	function driver.panelLook(part, look, alpha: number, region, glows)
 		local panel = held[part]
 		panel.region = region
 		if look.doubleSided and panel.behind == nil then

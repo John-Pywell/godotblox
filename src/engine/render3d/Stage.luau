@@ -69,7 +69,8 @@
 --                                            where its `back` points: like a part to `move`, `show`,
 --                                            `resize` and `free`
 --   panelLook(part, look, alpha, region, glows)      region: {u, v, across, down} of the picture that is
---                                            on it, 0 to 1 (a negative one: mirrored); glows: it shines
+--                                            on it, 0 to 1 (a negative one: mirrored); glows: it shines,
+--                                            "too": and is lit as well
 --                                            by itself, `look.glow` strong
 --   picture(part, image, w, h)               what it shows: an image of the 2D renderer. Told when it
 --                                            was drawn anew
@@ -866,10 +867,10 @@ local function addPanel(state, mesh, surface: number, look, single: boolean): bo
 		Panels.warnOnce("Stage: a surface with the picture of a viewport is no flat rectangle, and is drawn plain: " .. tostring(state.node.name))
 		return false
 	end
-	local whole = face.whole and not (glows and look.texture)
+	local whole = face.whole and not (glows == true and look.texture)
 	local middle = face.middle + face.back * (if whole then 0 else PANEL_LIFT)
 	local piece = addPiece(state, PANEL, surface, nil, vcreate(dot(middle, face.right), dot(middle, face.up), dot(middle, face.back)), face.size, 1)
-	piece.face, piece.glows = face, glows
+	piece.face = face
 	Panels.add(piece, texture)
 	return whole
 end
@@ -982,7 +983,7 @@ local function paint(state)
 			local alpha = look.alpha * solid
 			if piece.look ~= look or piece.alpha ~= alpha then
 				piece.look, piece.alpha = look, alpha
-				driver.panelLook(piece.part, look, alpha, piece.face.region, piece.glows)
+				driver.panelLook(piece.part, look, alpha, piece.face.region, select(2, Panels.pictured(look)))
 			end
 			continue
 		end
