@@ -127,7 +127,7 @@ function Physics.driver(folder: Instance, options)
 	end
 
 	-- The parts of a piece and where they are in the body: a list of {part, frame}. `again` is
-	-- called when a piece that had to be made do with has got its real shape.
+	-- called, once, when a piece that had to be made do with (always one part) has got its real shape.
 	local function partsOf(piece, out, again)
 		local kind = piece.kind
 		if kind == "triangle" then
@@ -165,12 +165,18 @@ function Physics.driver(folder: Instance, options)
 		table.insert(out, { plain(part), frame })
 	end
 
-	local function setGroup(handle)
+	local function group(handle, held): boolean
 		local name, there = groupOf(handle.layer, handle.mask)
+		held[1].CollisionGroup = name
+		return there
+	end
+
+	local function setGroup(handle)
+		local late = false
 		for _, held in handle.parts do
-			held[1].CollisionGroup = name
+			late = not group(handle, held) or late
 		end
-		waiting[handle] = if there then nil else true
+		waiting[handle] = if late then true else nil
 	end
 
 	local function dress(handle)
@@ -195,29 +201,61 @@ function Physics.driver(folder: Instance, options)
 		handle.parts = {}
 	end
 
+	local function apart(a: BasePart, b: BasePart)
+		local one = Instance.new("NoCollisionConstraint")
+		one.Part0, one.Part1 = a, b
+		one.Parent = a
+		return one
+	end
+
+	-- Gives a body or a solid the parts of its pieces; `place` puts one of them where it belongs.
 	local function pieces(handle, spec, place)
-		local function fill()
+		-- A piece that had to be made do with has got its real shape: it alone is changed, for a body may
+		-- have dozens that come one after the other, and many bodies share each.
+		local function reshape(piece, index: number)
 			if handle.gone then
 				return
 			end
-			discard(handle)
-			for _, piece in spec.pieces do
-				partsOf(piece, handle.parts, fill)
+			local fresh = {}
+			partsOf(piece, fresh, function() end)
+			local old, held = handle.parts[index][1], fresh[1]
+			local part = held[1]
+			handle.parts[index] = held
+			objectOf[part], objectOf[old] = spec.object, nil
+			part.CanTouch = true
+			part.CustomPhysicalProperties = material(1, handle.friction, handle.bounce)
+			if not group(handle, held) then
+				waiting[handle] = true
 			end
-			for _, held in handle.parts do
-				objectOf[held[1]] = spec.object
-				held[1].CanTouch = true
+			place(held)
+			for other, list in handle.ignored do
+				for i = #list, 1, -1 do
+					if list[i].Part0 == old or list[i].Part1 == old then
+						list[i]:Destroy()
+						table.remove(list, i)
+					end
+				end
+				for _, theirs in other.parts do
+					table.insert(list, apart(part, theirs[1]))
+				end
 			end
-			dress(handle)
-			setGroup(handle)
-			for _, held in handle.parts do
-				place(held)
-			end
-			for other in table.clone(handle.ignored) do
-				driver.ignore(handle, other, true)
-			end
+			old:Destroy()
 		end
-		fill()
+		for _, piece in spec.pieces do
+			local index = #handle.parts + 1
+			partsOf(piece, handle.parts, function()
+				reshape(piece, index)
+			end)
+		end
+		for _, held in handle.parts do
+			objectOf[held[1]] = spec.object
+			held[1].CanTouch = true
+		end
+		dress(handle)
+		setGroup(handle)
+		for _, held in handle.parts do
+			place(held)
+		end
 	end
 
 	------------------------------------------------------------------------------------------
@@ -413,10 +451,7 @@ function Physics.driver(folder: Instance, options)
 		local list = {}
 		for _, mine in a.parts do
 			for _, theirs in b.parts do
-				local one = Instance.new("NoCollisionConstraint")
-				one.Part0, one.Part1 = mine[1], theirs[1]
-				one.Parent = mine[1]
-				table.insert(list, one)
+				table.insert(list, apart(mine[1], theirs[1]))
 			end
 		end
 		a.ignored[b], b.ignored[a] = list, list
