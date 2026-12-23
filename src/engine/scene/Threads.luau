@@ -269,7 +269,8 @@ local function work(task)
 		run(task.callable)
 	end
 	task.done = true
-	task.co = nil
+	-- (its number stays until it's waited for, which may be never)
+	task.co, task.callable = nil, nil
 end
 
 -- Runs a task for `seconds` at most. Returns whether there is more to do for it now: not when it is

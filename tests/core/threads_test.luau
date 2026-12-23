@@ -214,6 +214,27 @@ end
 eq(new("HashingContext"):start(7), 2, "an unknown kind is unavailable")
 eq(new("HashingContext"):finish().n, 0, "finish before start gives nothing")
 
+T.section("a task that nobody waits for")
+do
+	local kept = setmetatable({}, { __mode = "k" })
+	local function start()
+		local large = {}
+		kept[large] = true
+		return Pool.add_task(function()
+			large.used = true
+		end)
+	end
+	local id = start()
+	Threads.endFrame()
+	ok(Pool.is_task_completed(id))
+	local till = os.clock() + 5
+	while next(kept) and os.clock() < till do
+		local _ = table.create(10000, 0)
+	end
+	ok(next(kept) == nil, "what it used is let go of when it's done")
+	eq(Pool.wait_for_task_completion(id), 0, "and it can still be waited for")
+end
+
 T.section("Crypto")
 local BYTES = 32
 local crypto = new("Crypto")

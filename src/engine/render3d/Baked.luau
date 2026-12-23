@@ -17,10 +17,11 @@
 --       An ImageTexture whose pixels are `texture._pix`, a buffer of RGBA bytes that the game
 --       writes. `refresh(texture)` is called once a frame while something shows it, and returns
 --       the first and the last row that it wrote to (from 0), or nil.
---   Baked.texels(arrays, width, height) -> places, us, vs, count
+--   Baked.texels(arrays, width, height, pause?) -> places, us, vs, count
 --       The texels of such a picture that the surface covers: their numbers (u32, row by row) and
 --       the first texture coordinates in the middle of each (f32). A little past the edges of the
 --       triangles too, so that a texel that is only half on the surface has its colour.
+--       It takes some 100 ms for a large picture: `pause()` is called every so often, and may yield.
 --   Baked.size(arrays, texel) -> width, height
 --       The size of the picture whose texels cover `texel` metres each.
 --   Baked.key(arrays) -> string    the same for surfaces that lie the same way in both layouts
@@ -41,6 +42,8 @@ local cross, magnitude = vector.cross, vector.magnitude
 local ARRAY_VERTEX, ARRAY_TEX_UV, ARRAY_TEX_UV2, ARRAY_INDEX = 0, 4, 5, 12
 -- How far past a triangle's edge its texels go.
 local MARGIN = 0.75
+-- Texels between two calls of `pause`.
+local CHUNK = 4096
 -- Triangles thinner than this (in texels, squared) have no inside.
 local THIN = 1e-9
 
@@ -121,16 +124,22 @@ function Baked.size(arrays, texel: number): (number, number)
 	return max(round(across / weight / texel), 1), max(round(down / weight / texel), 1)
 end
 
-function Baked.texels(arrays, width: number, height: number)
+function Baked.texels(arrays, width: number, height: number, pause: (() -> ())?)
 	local uv, uv2 = arrays[ARRAY_TEX_UV], arrays[ARRAY_TEX_UV2]
 	local index, total = cornersOf(arrays)
 	-- how deep inside its triangle each texel's middle is (0: inside; below: past the edge)
 	local depth = buffer.create(width * height * 4)
 	for i = 0, width * height - 1 do
 		writef32(depth, i * 4, -huge)
+		if pause and i % CHUNK == 0 then
+			pause()
+		end
 	end
 	local us, vs = buffer.create(width * height * 4), buffer.create(width * height * 4)
 	for i = 0, total - 3, 3 do
+		if pause then
+			pause()
+		end
 		local a, b, c = i, i + 1, i + 2
 		if index then
 			a, b, c = index[a], index[b], index[c]
@@ -173,6 +182,9 @@ function Baked.texels(arrays, width: number, height: number)
 	local places = buffer.create(width * height * 4)
 	local count = 0
 	for i = 0, width * height - 1 do
+		if pause and i % CHUNK == 0 then
+			pause()
+		end
 		if readf32(depth, i * 4) > -huge then
 			writeu32(places, count * 4, i)
 			writef32(us, count * 4, readf32(us, i * 4))

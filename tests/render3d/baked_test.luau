@@ -62,6 +62,21 @@ do
 	T.ok(found[8] ~= nil, "and so does the row just past its edge")
 	T.ok(found[9] == nil and found[15] == nil, "but none further off")
 	T.eq(count, 72)
+	local pauses = 0
+	local co = coroutine.create(function()
+		return Baked.texels(square(), 128, 64, function()
+			pauses += 1
+			coroutine.yield()
+		end)
+	end)
+	local _, again, others, _, number
+	repeat
+		_, again, others, _, number = coroutine.resume(co)
+	until coroutine.status(co) == "dead"
+	places, us, _, count = Baked.texels(square(), 128, 64)
+	T.eq(number, count, "the same with pauses")
+	T.ok(buffer.tostring(again) == buffer.tostring(places) and buffer.tostring(others) == buffer.tostring(us))
+	T.ok(pauses > 4, "several of them")
 end
 
 T.section("sizes and keys")
