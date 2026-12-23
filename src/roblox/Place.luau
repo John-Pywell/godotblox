@@ -15,8 +15,9 @@ Place.STEP = 1 / 60
 -- Longest time that one Heartbeat is counted for.
 local LONGEST = 0.25
 -- Seconds a frame runs before it gives Roblox a turn (core/Slice.luau). A script that runs for
--- 10 seconds without one is stopped.
-local TURN = 0.1
+-- 10 seconds without one is stopped. Each turn costs the rest of a frame of Roblox's, some 30 ms when
+-- a place has just begun, and shows nothing new: the game's own frame isn't done.
+local TURN = 0.4
 
 -- Before the engine boots. `root`: ReplicatedStorage.<Name>. Returns a table whose `count` is how
 -- many errors scripts raised.

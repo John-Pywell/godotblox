@@ -297,7 +297,7 @@ same res path, takes the place of a generated one.
   `Main.frame(dt)` runs one frame. `opts.beforeTree(root, autoloads)` is called when everything
   exists but nothing has entered the tree: the place for a port to adjust the game's singletons.
 * Roblox stops a script that runs for 10 seconds without a pause, so long work comes in pieces
-  (`core/Slice.luau`). A boot or a frame that runs for longer than a tenth of a second pauses for
+  (`core/Slice.luau`). A boot or a frame that runs for longer than `TURN` (`Place.luau`) pauses for
   Roblox and goes on where it was; no other frame begins in between. It can pause between two nodes,
   and at the top of a script's loop that calls something: the transpiler writes the offer there.
 * Threads and the WorkerThreadPool run on the one thread there is, after the frame
