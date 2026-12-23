@@ -17,6 +17,9 @@ What is changed on the way:
   godotblox.json, wildcards for materials whose colours are numbers for a shader of the game. Godot
   takes them for linear light unless the material says that they are sRGB, Roblox always for sRGB; and the material's uv1_scale and uv1_offset are worked into the
   coordinates. A material that the game puts on instead at run time does not change the file.
+* What a shader of the game works out for each vertex is for the hook `shape_surface(material,
+  arrays)` of the port: it gets the text of the material and the arrays by slot, and gives the arrays to
+  write, whose colours count, or None to leave them.
 * A surface with more triangles than Roblox accepts in one mesh, or longer than a part can be,
   becomes several files. A triangle that is too long itself is cut.
 
@@ -53,7 +56,7 @@ STUDS_PER_METRE = 4.0
 TRIANGLES = 3 # Mesh.PRIMITIVE_TRIANGLES
 
 # The arrays of a surface (Mesh.ArrayType)
-VERTEX, NORMAL, COLOR, UV, BONES, WEIGHTS, INDEX = 0, 1, 3, 4, 10, 11, 12
+VERTEX, NORMAL, COLOR, UV, UV2, CUSTOM0, BONES, WEIGHTS, INDEX = 0, 1, 3, 4, 5, 6, 10, 11, 12
 SLOTS = 13
 # How models_export.gd writes an array, by its kind: numpy type, numbers in an element
 KINDS = {1: ("<f4", 3), 2: ("<f4", 2), 3: ("<f4", 4), 4: ("<f4", 1), 5: ("<i4", 1), 6: ("u1", 1), 7: ("<f8", 1), 8: ("<f4", 4)}
@@ -112,7 +115,7 @@ def material_of(block: str) -> dict:
 		found = re.search(rf"^{name} = Vector3\(([^)]*)\)", block, re.M)
 		return [float(n) for n in found[1].split(",")][:2] if found else default
 	name = re.search(r'^resource_name = "([^"]*)"', block, re.M)
-	return {"name": name[1] if name else "", "colors": re.search(r"^vertex_color_use_as_albedo = true", block, re.M) is not None,
+	return {"text": block, "name": name[1] if name else "", "colors": re.search(r"^vertex_color_use_as_albedo = true", block, re.M) is not None,
 		"srgb": re.search(r"^vertex_color_is_srgb = true", block, re.M) is not None,
 		"scale": vector("uv1_scale", [1.0, 1.0]), "offset": vector("uv1_offset", [0.0, 0.0])}
 
@@ -359,6 +362,7 @@ def run(args, assets) -> int:
 	written: dict[str, int] = {}
 	inverted = project._prefixes((port.config.get("meshes") or {}).get("mirrored"), "meshes.mirrored")
 	data_colors = (port.config.get("meshes") or {}).get("data_colors") or []
+	shape_surface = port.hook("shape_surface")
 	skipped = {"shapes": 0, "lines": 0, "empty": 0}
 	errors = []
 
@@ -398,6 +402,9 @@ def run(args, assets) -> int:
 				material = surface["material"]
 				if any(fnmatch.fnmatchcase(material["name"], pattern) for pattern in data_colors):
 					material = {**material, "colors": False}
+				shaped = shape_surface(material["text"], arrays) if shape_surface else None
+				if shaped is not None:
+					arrays, material = shaped, {**material, "colors": True}
 				files = []
 				for content, middle, size, density, rests in convert(arrays, material, studs):
 					entry = [write(content), *(round(float(v), 6) for v in (*middle, *size, density))]

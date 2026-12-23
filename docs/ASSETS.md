@@ -71,7 +71,8 @@ size x, y, z, density, mirrored file}, ...}` in metres (density: texture coordin
 the material, and the splitting of surfaces that are too big for one part. A surface on
 a skeleton becomes a file with bones; `bones` of the manifest has, for each file, the binds that
 move them and where they rest. Materials whose vertex colours are numbers for a shader of the game
-are named in `{"meshes": {"data_colors": ["window_*"]}}`. Models that the game shows mirrored (a negative scale) have to be
+are named in `{"meshes": {"data_colors": ["window_*"]}}`. Texture coordinates and colours that a
+shader of the game works out for each vertex are worked out by the hook `shape_surface(material, arrays)`. Models that the game shows mirrored (a negative scale) have to be
 named in `{"meshes": {"mirrored": ["models/lamp.blend"]}}`; a mirrored file is added to the
 entries of their surfaces.
 
