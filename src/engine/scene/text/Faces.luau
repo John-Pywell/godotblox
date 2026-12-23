@@ -78,7 +78,10 @@ local function page(data, id: number, hard: boolean)
 		tex = false
 		if source then
 			tex = Class.instantiate(Class.byName.Texture2D)
-			tex._rsrc, tex._nearest, tex._w, tex._h = source, hard, source.w, source.h
+			-- (the platform may not know how big the file is)
+			local size = data.page_sizes and data.page_sizes[id]
+			tex._rsrc, tex._nearest = source, hard
+			tex._w, tex._h = if size then size[1] else source.w, if size then size[2] else source.h
 		end
 		pages[key] = tex
 	end

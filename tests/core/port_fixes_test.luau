@@ -398,5 +398,16 @@ do
 	check(levels:size() == 3 and levels[0] == 1 and levels[2] == 255, "bytes in metadata")
 end
 
+-- A basis is made orthonormal however small it is
+do
+	local Basis = require("../../src/engine/core/Types").Basis
+	for _, size in { 1, 1e-3, 1e-6 } do
+		local small = Basis.from_euler(vector.create(0.3, 0.5, 0.7)):scaled(vector.create(size, size, size))
+		local whole, turn = small:orthonormalized(), small:get_rotation_quaternion()
+		check(math.abs(whole.x.x - 0.762485) < 1e-4 and math.abs(whole.z.y + 0.29552) < 1e-4, "orthonormalized at " .. size)
+		check(math.abs(turn.x - 0.219896) < 1e-4 and math.abs(turn.w - 0.912627) < 1e-4, "its rotation at " .. size)
+	end
+end
+
 print(string.format("port_fixes_test: %d passed, %d failed", passed, failed))
 process.exit(failed > 0 and 1 or 0)

@@ -1351,6 +1351,7 @@ def run(args, assets_module) -> int:
 	# ---- pack + write pages --------------------------------------------------------------------
 	face_pages: dict[Face, list[str]] = {}
 	face_place: dict[Face, dict] = {}
+	page_sizes: dict[str, tuple[int, int]] = {} # file -> width and height
 	expected_files: set[str] = set()
 	page_count = page_pixels = page_bytes = 0
 	copier = A.DevCopier(args, "fonts")
@@ -1370,6 +1371,7 @@ def run(args, assets_module) -> int:
 			copier.copy(out_dir / fname, "_fonts/" + fname)
 			names.append(fname)
 			expected_files.add(fname)
+			page_sizes[fname] = (page.shape[1], page.shape[0])
 			page_count += 1
 			page_pixels += page.shape[0] * page.shape[1]
 			page_bytes += len(blob)
@@ -1469,6 +1471,7 @@ def run(args, assets_module) -> int:
 			L.append(f"\t\t{{name = {A.lua_str(f['name'])}, ascent = {A.lua_num(f['ascent'])}, descent = {A.lua_num(f['descent'])}}},\n")
 		L.append("\t},\n")
 		L.append("\tpages = {" + ", ".join(A.lua_str(p) for p in pages) + "},\n")
+		L.append("\tpage_sizes = {" + ", ".join("{%d, %d}" % page_sizes[p] for p in pages) + "},\n")
 		L.append("\tglyphs = {\n")
 		for cp, (entry, extra) in glyph_out.items():
 			parts = [A.lua_num(v) for v in entry]

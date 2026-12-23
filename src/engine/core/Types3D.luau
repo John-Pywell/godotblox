@@ -771,10 +771,8 @@ function Basis.inverse(m)
 	)
 end
 
+-- (however small it is: a bone that a game shrinks to nothing keeps its direction)
 function Basis.orthonormalized(m)
-	if isZeroApprox(determinant(m)) then
-		return m
-	end
 	local x = normalized(m.x)
 	local y = normalized(m.y - x * dot(x, m.y))
 	local z = normalized(m.z - x * dot(x, m.z) - y * dot(y, m.z))
