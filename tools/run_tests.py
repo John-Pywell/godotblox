@@ -47,7 +47,8 @@ SCRIPTED = {
 AFTERWARDS = ({
 	Path("tests") / "models": (("assets.py", "images", "--no-copy"), ("assets.py", "meshes", "--no-copy"), ("assets.py", "audio", "--no-copy")),
 }, {
-	Path("tests") / "models": (("assets.py", "surfaces", "--no-copy"), ("assets.py", "skies", "--no-copy")),
+	# The model build skips assets. Pack pixel data once the image manifest exists.
+	Path("tests") / "models": (("assets.py", "surfaces", "--no-copy"), ("assets.py", "skies", "--no-copy"), ("blobs.py",)),
 })
 
 

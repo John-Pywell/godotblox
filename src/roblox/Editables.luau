@@ -31,7 +31,9 @@ local function leave()
 		if first > #queue and queue[first] == nil then
 			queue, first = {}, 1
 		end
-		task.defer(thread) -- (it has the turn that this one had)
+		-- Resume on the next Heartbeat. Consecutive synchronous failures can
+		-- exhaust task.defer's re-entrancy limit and strand the remaining queue.
+		task.delay(0, thread)
 	else
 		busy -= 1
 	end
