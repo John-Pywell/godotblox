@@ -378,6 +378,17 @@ end
 
 do
 	local camera = cameraIn(view())
+	camera:set_frustum(0.4, V(0.1, 0.35, 0), 0.5, 120)
+	local out = { shoot(camera) }
+	camera:set_keep_aspect(Camera3D.KEEP_WIDTH)
+	table.insert(out, shoot(camera))
+	for i, shot in out do
+		compareShot(shot, ref.frustum[i], "frustum " .. i)
+	end
+end
+
+do
+	local camera = cameraIn(view())
 	camera:set_h_offset(1.5)
 	camera:set_v_offset(-0.75)
 	compareShot(shoot(camera), ref.offsets, "offsets")

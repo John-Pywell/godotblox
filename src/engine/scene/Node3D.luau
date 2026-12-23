@@ -1046,11 +1046,9 @@ local function halfExtents(self, depth: number, size)
 		end
 		return self.size * aspect / 2, self.size / 2
 	elseif mode == Camera3D.PROJECTION_FRUSTUM then
-		-- `size` is the width of the near plane (its height when the width is kept).
+		-- `size` is the height of the near plane. (Its width when the width is kept, but only the
+		-- renderer of Godot knows.)
 		local scale = depth / self.near
-		if self.keep_aspect == Camera3D.KEEP_WIDTH then
-			return self.size / 2 * scale, self.size / aspect / 2 * scale
-		end
 		return self.size * aspect / 2 * scale, self.size / 2 * scale
 	end
 	local half = rad(self.fov) / 2
@@ -1063,12 +1061,21 @@ local function halfExtents(self, depth: number, size)
 end
 Camera3D._half_extents = halfExtents
 
+-- The middle of the view at distance `depth`: off the axis of a camera whose near plane is.
+local function middle(self, depth: number)
+	if self.projection == Camera3D.PROJECTION_FRUSTUM then
+		return self.frustum_offset * (depth / self.near)
+	end
+	return V2.ZERO
+end
+Camera3D._middle = middle
+
 -- The corners of the near plane and the camera itself, in its own space; and the solid they make,
 -- which is what a SpringArm3D without a shape moves.
 function Camera3D.get_near_plane_points(self)
 	local depth = self.near
 	local x, y = halfExtents(self, depth, viewSize(self))
-	local mid = if self.projection == Camera3D.PROJECTION_FRUSTUM then self.frustum_offset else V2.ZERO
+	local mid = middle(self, depth)
 	return Array.from({
 		ZERO, vcreate(mid.x - x, mid.y + y, -depth), vcreate(mid.x - x, mid.y - y, -depth),
 		vcreate(mid.x + x, mid.y + y, -depth), vcreate(mid.x + x, mid.y - y, -depth),
@@ -1122,6 +1129,8 @@ function Camera3D.project_position(self, point, depth: number)
 	end
 	local size = viewSize(self)
 	local hx, hy = halfExtents(self, depth, size)
+	local mid = middle(self, depth) -- (Godot widens the view by it here and doesn't move it)
+	hx, hy = hx + mid.x, hy + mid.y
 	local p = vcreate((point.x / size.x * 2 - 1) * hx, ((1 - point.y / size.y) * 2 - 1) * hy, -depth)
 	return Transform3D.xform(Camera3D.get_camera_transform(self), p)
 end
@@ -1139,7 +1148,8 @@ function Camera3D.unproject_position(self, position)
 			return V2.ZERO
 		end
 		local hx, hy = halfExtents(self, 1, size)
-		x, y = p.x / hx / w, p.y / hy / w
+		local mid = middle(self, 1)
+		x, y = (p.x / w - mid.x) / hx, (p.y / w - mid.y) / hy
 	end
 	return vcreate((x * 0.5 + 0.5) * size.x, (-y * 0.5 + 0.5) * size.y, 0)
 end
@@ -1168,14 +1178,15 @@ function Camera3D.get_frustum(self)
 		}
 	else
 		local hx, hy = halfExtents(self, 1, size)
-		local ax, ay = atan(hx), atan(hy)
+		local mid = middle(self, 1)
+		local left, top, right, bottom = atan(hx - mid.x), atan(hy + mid.y), atan(hx + mid.x), atan(hy - mid.y)
 		planes = {
 			Plane.raw(vcreate(0, 0, 1), -near),
 			Plane.raw(vcreate(0, 0, -1), far),
-			Plane.raw(vcreate(-cos(ax), 0, sin(ax)), 0),
-			Plane.raw(vcreate(0, cos(ay), sin(ay)), 0),
-			Plane.raw(vcreate(cos(ax), 0, sin(ax)), 0),
-			Plane.raw(vcreate(0, -cos(ay), sin(ay)), 0),
+			Plane.raw(vcreate(-cos(left), 0, sin(left)), 0),
+			Plane.raw(vcreate(0, cos(top), sin(top)), 0),
+			Plane.raw(vcreate(cos(right), 0, sin(right)), 0),
+			Plane.raw(vcreate(0, -cos(bottom), sin(bottom)), 0),
 		}
 	end
 	local t = Camera3D.get_camera_transform(self)

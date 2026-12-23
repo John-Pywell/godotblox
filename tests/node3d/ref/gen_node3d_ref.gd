@@ -4,7 +4,7 @@ extends SceneTree
 
 const VIEW := Vector2i(640, 360)
 const SCENARIOS := ["hierarchy", "euler", "order", "moves", "looks", "globals", "top_level", "visibility",
-	"perspective", "keep_width", "orthogonal", "offsets", "current"]
+	"perspective", "keep_width", "orthogonal", "frustum", "offsets", "current"]
 
 
 # (In the first frame: nodes added before it aren't inside the tree yet.)
@@ -245,6 +245,15 @@ func orthogonal() -> Array:
 	var camera := camera_in(view())
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 12.0
+	var out := [shoot(camera)]
+	camera.keep_aspect = Camera3D.KEEP_WIDTH
+	out.append(shoot(camera))
+	return out
+
+
+func frustum() -> Array:
+	var camera := camera_in(view())
+	camera.set_frustum(0.4, Vector2(0.1, 0.35), 0.5, 120.0)
 	var out := [shoot(camera)]
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
 	out.append(shoot(camera))
