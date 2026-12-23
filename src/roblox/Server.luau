@@ -46,7 +46,7 @@ local function host(script: Script, options, root: Instance, tag: string)
 	for _, name in Config.skipAutoloads do
 		skip[name] = true
 	end
-	Main.boot({
+	Place.long(Main.boot, {
 		skipAutoloads = skip,
 		beforeTree = function(_root, autoloads)
 			if options.beforeTree then

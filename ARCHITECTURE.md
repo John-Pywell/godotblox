@@ -296,6 +296,14 @@ same res path, takes the place of a generated one.
   root viewport the project's base size (`display/window/size/viewport_width` and `_height`).
   `Main.frame(dt)` runs one frame. `opts.beforeTree(root, autoloads)` is called when everything
   exists but nothing has entered the tree: the place for a port to adjust the game's singletons.
+* Roblox stops a script that runs for 10 seconds without a pause, so long work comes in pieces
+  (`core/Slice.luau`). A boot or a frame that runs for longer than a tenth of a second pauses for
+  Roblox and goes on where it was; no other frame begins in between. It can pause between two nodes,
+  and at the top of a script's loop that calls something: the transpiler writes the offer there.
+* Threads and the WorkerThreadPool run on the one thread there is, after the frame
+  (`scene/Threads.luau`). Where the platform sets `Platform.sliced` they get what a frame has left of
+  its time, tasks of high priority more, and go on after the next. Headless runs do them to the end,
+  so that a run repeats.
 
 ## Multiplayer
 
@@ -376,7 +384,9 @@ is one that keeps what it is told, for tests and for counting what a level needs
   After each update of a skeleton the stage works out where the binds take the bones, and the
   driver poses the Bone instances of the part. A bone has no scale: what a scaled bone holds is
   carried to its place in its own size, and what one holds that is scaled to nothing (how games
-  hide the head of a first-person body) is cut out of a copy of the mesh.
+  hide the head of a first-person body) is cut out of a copy of the mesh. A skinned mesh from
+  Studio's content folder goes through an EditableMesh first: Studio's renderer crashes on one
+  made straight from the file. An uploaded mesh does not.
 * **Looks.** What a material looks like is put in the few terms such a platform has: a picture, a
   tint, a glow, how alpha is used (`render3d/Looks.luau`). A shader is a program that nothing can be
   read off, so the game says what it looks like (`Hooks.looks`). A look also has the size that a
@@ -536,10 +546,11 @@ vehicles  vehicle_set(body, vehicle?)  vehicle_update(body, dt)
 joints. Queries, motion tests, areas, the wheels of cars and what scripts are told stay in the
 Luau they are in without a platform, so they agree with Godot on every machine.
 
-* **A step.** Forces, damping and impulses of a body become the velocity it is given, less the
-  gravity that the engine adds itself. The engine runs between `step` and the next `flush`, which
-  reads places and velocities back. What a script sets in between stands. Contacts are found by
-  the headless narrow phase where the bodies are then.
+* **A step.** Forces, gravity, damping and impulses of a body become the velocity it is given.
+  The engine has no gravity of its own: it runs for as long as a frame takes, not for the steps
+  in it, and a car on its springs would never come to rest. The engine runs between `step` and the
+  next `flush`, which reads places and velocities back. What a script sets in between stands.
+  Contacts are found by the headless narrow phase where the bodies are then.
 * **What is there.** `Nearby.luau` gives the engine only the shapes near a body it moves, and of a
   mesh only groups of a few triangles; `Pieces.luau` cuts shapes into boxes, balls, cylinders,
   hulls and triangles. All of it goes again a few seconds after nothing is near.
@@ -577,10 +588,11 @@ To be verified in Studio, since tests only have stand-ins for Roblox's instances
   `scene/Skeleton3D.luau`, `scene/graphics/Materials.luau` and `scene/Label3D.luau`.
 * Fog on Roblox grows evenly with the distance, close to Godot's exponential one and to its depth
   mode (`render3d/Fog.luau`); height fog, `fog_sky_affect` and `fog_sun_scatter` do nothing.
-* Rigid bodies on Roblox's engine have been tested against stand-ins for its instances, not in
-  Studio. All of a game's worlds are one there: bodies of a SubViewport with a world of its own
-  would meet those of the main one. Gravity points straight down. Roblox has room for about 30
-  pairs of collision layer and mask among bodies that touch; further ones collide with everything.
+* Rigid bodies on Roblox's engine have mostly been tested against stand-ins for its instances. In
+  Studio, a server's cars have been seen to settle and sleep; joints and driving have not been
+  checked. All of a game's worlds are one there: bodies of a SubViewport with a world of its own
+  would meet those of the main one. Roblox has room for about 30 pairs of collision layer and mask
+  among bodies that touch; further ones collide with everything.
   In 3D physics there are no soft bodies, no
   custom shapes and no wind (an area's wind is data), `Shape3D.get_debug_mesh` has the lines without the sides, and
   `PhysicsServer3D.get_process_info` is always 0. `physics/3d/physics_engine` is not read. A

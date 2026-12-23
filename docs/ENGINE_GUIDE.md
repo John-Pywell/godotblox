@@ -230,7 +230,9 @@ nodes -> deferred calls -> physics timers and tweens -> moved nodes -> delete qu
 `tree._physics:step(dt)` -> deferred calls. Idle: `process_frame` signal -> deferred calls ->
 moved nodes -> `_process` of nodes -> deferred calls -> moved nodes -> timers and tweens -> moved
 nodes -> delete queue. "Moved nodes" is `tree._flush_transforms()`: the Node3Ds that asked for
-`NOTIFICATION_TRANSFORM_CHANGED` hear it. Calls made with `Signal.deferToGroup` (a skeleton's
+`NOTIFICATION_TRANSFORM_CHANGED` hear it. Between two nodes a long frame may pause
+(`Slice.turn()`, `core/Slice.luau`): an engine loop over nodes that can take long offers the same, and
+a coroutine of a script is resumed with `Slice.resume` or `Co.resume`, which hand a pause on. Calls made with `Signal.deferToGroup` (a skeleton's
 update) run right before and right after the nodes are processed.
 The physics module installs `tree._physics = { flush_queries = function(self) end, step =
 function(self, dt) end }` from its `attach(tree, root)` export. `Physics3D.luau` attaches after it

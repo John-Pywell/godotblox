@@ -5,6 +5,7 @@ local EncodingService = game:GetService("EncodingService")
 local RunService = game:GetService("RunService")
 local Platform = require("../engine/core/Platform")
 local Signal = require("../engine/core/Signal")
+local Slice = require("../engine/core/Slice")
 
 local Place = {}
 
@@ -13,6 +14,9 @@ local Place = {}
 Place.STEP = 1 / 60
 -- Longest time that one Heartbeat is counted for.
 local LONGEST = 0.25
+-- Seconds a frame runs before it gives Roblox a turn (core/Slice.luau). A script that runs for
+-- 10 seconds without one is stopped.
+local TURN = 0.1
 
 -- Before the engine boots. `root`: ReplicatedStorage.<Name>. Returns a table whose `count` is how
 -- many errors scripts raised.
@@ -22,6 +26,7 @@ function Place.install(root: Instance, tag: string)
 	local Config = require("@place/Config")
 	Platform.name = "Roblox"
 	Platform.studio = RunService:IsStudio()
+	Platform.sliced = true
 	Platform.warn = warn
 	Platform.log = if Platform.studio then print else function() end
 	-- Images and sounds: uploaded assets in a published place, Studio's content folder
@@ -105,6 +110,11 @@ function Place.install(root: Instance, tag: string)
 	return errors
 end
 
+-- Runs f(...), which may take long (the game boots), without holding up Roblox.
+function Place.long(f, ...)
+	Slice.frame(TURN, task.wait, f, ...)
+end
+
 -- Calls `frame(STEP)` 60 times a second. Real time not simulated yet is kept within half a step
 -- of zero, so that uneven frame times from Roblox still give exactly one step per 60 Hz frame. A
 -- faster display skips the frames that come between; with `catchUp`, a slow machine does up to
@@ -112,10 +122,24 @@ end
 -- each Heartbeat.
 function Place.run(frame, report, after, catchUp: number?)
 	local pace = 0
-	local busy = false
+	local busy = nil -- the thread of the frame that runs
+	local function step(steps)
+		for _ = 1, steps do
+			local ok, err = xpcall(frame, debug.traceback, Place.STEP)
+			if not ok then
+				report(err)
+			end
+		end
+	end
 	return RunService.Heartbeat:Connect(function(dt)
 		if busy then
-			return
+			if coroutine.status(busy) ~= "dead" then
+				return
+			end
+			-- Roblox stopped it, which nothing catches: the game goes on with the next.
+			report("a frame was stopped: it ran for too long without a pause")
+			Slice.reset()
+			busy = nil
 		end
 		pace += math.min(dt, LONGEST)
 		local ticks = math.floor(pace / Place.STEP + 0.5)
@@ -128,14 +152,9 @@ function Place.run(frame, report, after, catchUp: number?)
 		else
 			pace -= steps * Place.STEP
 		end
-		busy = true
-		for _ = 1, steps do
-			local ok, err = xpcall(frame, debug.traceback, Place.STEP)
-			if not ok then
-				report(err)
-			end
-		end
-		busy = false
+		busy = coroutine.running()
+		Place.long(step, steps)
+		busy = nil
 		if after then
 			after(dt)
 		end

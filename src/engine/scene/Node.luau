@@ -7,7 +7,8 @@
 --   _tree (SceneTree while inside the tree), _depth, _groups (set), _uniq (unique-name map, on
 --   scene roots), _pmode (resolved process mode), _proc/_pproc (script processing enabled),
 --   _iproc/_ipproc (internal processing), _inp/_uinp/_ukinp/_sinp (input callbacks enabled),
---   _np/_npp/_ni (number of processing / physics-processing / input nodes in this subtree),
+--   _np/_npp/_ni/_nc (number of processing / physics-processing / input nodes and canvas items in
+--   this subtree),
 --   _rn (ready notified), _rd (ready done once), _qfree (queued for deletion)
 --
 -- Native subclasses hook into the lifecycle by overriding `_enter_native`, `_ready_native`,
@@ -22,6 +23,7 @@ local Signal = require("../core/Signal")
 local Hooks = require("../core/Hooks")
 local Variant = require("../core/Variant")
 local Array = require("../core/Array")
+local Slice = require("../core/Slice")
 local Str = require("../core/Str")
 local ObjectModule = require("./Object")
 
@@ -79,6 +81,7 @@ Node._sinp = false
 Node._np = 0
 Node._npp = 0
 Node._ni = 0
+Node._nc = 0
 Node._rn = false
 Node._rd = false
 
@@ -484,6 +487,7 @@ end
 -- tree enter / ready / exit
 ---------------------------------------------------------------------------------------------
 local function propagateEnter(node, tree, depth)
+	Slice.turn()
 	node._tree = tree
 	node._depth = depth
 	local pm = node.process_mode
@@ -525,6 +529,7 @@ local function propagateEnter(node, tree, depth)
 end
 
 local function propagateReady(node)
+	Slice.turn()
 	node._rn = true
 	local ch = node._children
 	local i = 1
@@ -713,6 +718,9 @@ function Node.add_child(self, child, _force_readable_name, internal)
 	if child._ni > 0 then
 		bump(self, "_ni", child._ni)
 	end
+	if child._nc > 0 then
+		bump(self, "_nc", child._nc)
+	end
 	local dc = self._drawChildren
 	if dc then
 		child._pruned = nil
@@ -802,6 +810,9 @@ function Node.remove_child(self, child)
 	end
 	if child._ni > 0 then
 		bump(self, "_ni", -child._ni)
+	end
+	if child._nc > 0 then
+		bump(self, "_nc", -child._nc)
 	end
 	emit(self, "child_order_changed")
 	if tree then

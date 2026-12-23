@@ -68,15 +68,15 @@ Array.__newindex = function(t, k, v)
 end
 
 -- for-in support: `for _, v in arr do`
-Array.__iter = function(t)
-	local i = -1
-	return function()
-		i += 1
-		if i < rawget(t, "n") then
-			return i, rawget(t, i)
-		end
-		return nil
+local function following(t, i: number)
+	i += 1
+	if i < rawget(t, "n") then
+		return i, rawget(t, i)
 	end
+	return nil
+end
+Array.__iter = function(t)
+	return following, t, -1
 end
 
 Array.__eq = function(a, b)
@@ -288,6 +288,33 @@ function Array.clear(t)
 	t.n = 0
 end
 
+-- From this many places on, they are filled by copying what is filled already.
+local MANY = 32
+
+-- Puts `v` into the places first..last.
+local function spread(t, first: number, last: number, v)
+	if last - first < MANY or v == nil then
+		for i = first, last do
+			rawset(t, i, v)
+		end
+		return
+	end
+	-- (place 0 is not in the array part of the table, which is what makes a copy fast)
+	if first == 0 then
+		rawset(t, 0, v)
+		first = 1
+	end
+	for i = first, first + MANY - 1 do
+		rawset(t, i, v)
+	end
+	local filled, count = MANY, last - first + 1
+	while filled < count do
+		local more = math.min(filled, count - filled)
+		table.move(t, first, first + more - 1, first + filled)
+		filled += more
+	end
+end
+
 -- New places hold nil, or `zero`: the transpiler passes it for a packed or typed array.
 function Array.resize(t, size: number, zero): number
 	if size < 0 then
@@ -298,18 +325,14 @@ function Array.resize(t, size: number, zero): number
 		rawset(t, i, nil)
 	end
 	if zero ~= nil then
-		for i = n, size - 1 do
-			rawset(t, i, zero)
-		end
+		spread(t, n, size - 1, zero)
 	end
 	t.n = size
 	return 0 -- OK
 end
 
 function Array.fill(t, v)
-	for i = 0, t.n - 1 do
-		rawset(t, i, v)
-	end
+	spread(t, 0, t.n - 1, v)
 end
 
 function Array.front(t)
@@ -424,7 +447,15 @@ end
 
 function Array.sort(t)
 	local list, n = toSortList(t)
-	table.sort(list, function(a, b)
+	-- Numbers have an order of their own (NaN has none).
+	local plain = true
+	for _, v in list do
+		if type(v) ~= "number" or v ~= v then
+			plain = false
+			break
+		end
+	end
+	table.sort(list, if plain then nil else function(a, b)
 		return Variant.less(if a == SORT_NIL then nil else a, if b == SORT_NIL then nil else b)
 	end)
 	fromSortListInto(t, list, n)

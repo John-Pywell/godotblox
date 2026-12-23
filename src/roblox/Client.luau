@@ -169,7 +169,7 @@ local function boot(script: LocalScript, options, status: ScreenGui)
 		return vector.create(math.max(math.round(size.X), 1), math.max(math.round(size.Y), 1), 0)
 	end
 	local globals
-	local tree = Main.boot({
+	Place.long(Main.boot, {
 		skipAutoloads = skip,
 		windowSize = windowSize(),
 		beforeTree = function(_root, autoloads)
@@ -190,6 +190,7 @@ local function boot(script: LocalScript, options, status: ScreenGui)
 			end
 		end,
 	})
+	local tree = Main.tree
 
 	-- For tests and tools that watch the session from Studio (tools/studio_run.py).
 	local context = { Main = Main, tree = tree, globals = globals, root = root, script = script, Platform = Platform,

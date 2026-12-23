@@ -19,6 +19,9 @@ local Platform = {}
 
 Platform.name = "none"
 Platform.headless = true
+-- Whether tasks for other threads share the frames' time (scene/Threads.luau), as they must where
+-- a player waits for the next frame. Off, every task ends after the frame that queued it.
+Platform.sliced = false
 
 function Platform.loadModule(_resPath: string)
 	return nil

@@ -3088,7 +3088,7 @@ local function collect(node, mr, mg, mb, ma, z, tf, stamp)
 					end
 				end
 			end
-		elseif c._children[1] ~= nil and not rawget(c, "_is_canvas_layer") and not rawget(c, "_is_viewport") then
+		elseif c._nc > 0 and not rawget(c, "_is_canvas_layer") and not rawget(c, "_is_viewport") then
 			pend(c)
 		end
 	end
@@ -3507,7 +3507,7 @@ function cull(ci, pr, pg, pb, pa, z, tf, ysorted)
 				-- a childless item that draws nothing (a shape, a marker) has nothing to cull
 				cull(c, r, g, b, a, z, tf, false)
 			end
-		elseif c._children[1] ~= nil and not rawget(c, "_is_canvas_layer") and not rawget(c, "_is_viewport") then
+		elseif c._nc > 0 and not rawget(c, "_is_canvas_layer") and not rawget(c, "_is_viewport") then
 			pend(c)
 		end
 	end
@@ -3551,7 +3551,7 @@ function walk(node, tf)
 			if rawget(c, "visible") ~= false then
 				cullRoot(c, tf)
 			end
-		elseif c._children[1] ~= nil and not rawget(c, "_is_canvas_layer") and not rawget(c, "_is_viewport") then
+		elseif c._nc > 0 and not rawget(c, "_is_canvas_layer") and not rawget(c, "_is_viewport") then
 			walk(c, tf)
 		end
 	end

@@ -28,6 +28,7 @@ local Base64 = require("../core/Base64")
 local MeshData = require("../core/MeshData")
 local Platform = require("../core/Platform")
 local GD = require("../core/GD")
+local Slice = require("../core/Slice")
 local ObjectModule = require("./Object")
 local Node = require("./Node")
 
@@ -826,6 +827,7 @@ function PackedScene.instantiate(self, _editState: number?)
 	local root
 	local pending -- {node, property, path ...}: exported Node references, set when all nodes exist
 	for i = 1, count do
+		Slice.turn()
 		local pn = pnodes[i]
 		local parent
 		if i > 1 then

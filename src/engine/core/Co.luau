@@ -12,6 +12,7 @@
 
 local Signal = require("./Signal")
 local Array = require("./Array")
+local Slice = require("./Slice")
 
 local Co = {}
 
@@ -46,7 +47,7 @@ local function finish(state, ...)
 			if gone(co) then
 				continue
 			end
-			local ok, err = coroutine.resume(co, ...)
+			local ok, err = Slice.resume(co, ...)
 			if not ok then
 				report(co, err)
 			end
@@ -90,7 +91,7 @@ function Co.run(body, owner)
 	if type(owner) == "table" then
 		owners[co] = owner
 	end
-	local ok, result = coroutine.resume(co)
+	local ok, result = Slice.resume(co)
 	if not ok then
 		report(co, result)
 		return nil
@@ -105,7 +106,7 @@ end
 -- Start a detached coroutine for engine callbacks (never returns a state).
 function Co.spawn(f, ...)
 	local co = coroutine.create(f)
-	local ok, err = coroutine.resume(co, ...)
+	local ok, err = Slice.resume(co, ...)
 	if not ok then
 		report(co, err)
 	end
@@ -125,11 +126,11 @@ function Co.await(x)
 			local n = select("#", ...)
 			local ok, err
 			if n == 0 then
-				ok, err = coroutine.resume(co, nil)
+				ok, err = Slice.resume(co, nil)
 			elseif n == 1 then
-				ok, err = coroutine.resume(co, (select(1, ...)))
+				ok, err = Slice.resume(co, (select(1, ...)))
 			else
-				ok, err = coroutine.resume(co, Array.from(table.pack(...), n))
+				ok, err = Slice.resume(co, Array.from(table.pack(...), n))
 			end
 			if not ok then
 				report(co, err)
@@ -153,7 +154,7 @@ end
 
 -- Resume a parked coroutine from engine code, reporting script errors.
 function Co.resume(co, ...)
-	local ok, err = coroutine.resume(co, ...)
+	local ok, err = Slice.resume(co, ...)
 	if not ok then
 		report(co, err)
 	end

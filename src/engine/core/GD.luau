@@ -10,6 +10,7 @@ local ByteArray = require("./ByteArray")
 local Dictionary = require("./Dictionary")
 local Signal = require("./Signal")
 local Co = require("./Co")
+local Slice = require("./Slice")
 local Variant = require("./Variant")
 local Str = require("./Str")
 local MathFns = require("./MathFns")
@@ -61,6 +62,7 @@ GD.toint = trunc
 GD.str = Variant.str
 GD.strf = Variant.strf
 GD.fmt = Variant.fmt
+GD.Slice = Slice
 GD.co = Co.run
 GD.await = Co.await
 GD.callable = Variant.callable
@@ -99,6 +101,17 @@ function GD.len(x): number
 		end
 	end
 	error("len() is not supported for this type", 2)
+end
+
+-- array.append(value)
+function GD.append(array, value)
+	if getmetatable(array) == Array then
+		local n = rawget(array, "n")
+		rawset(array, n, value)
+		array.n = n + 1
+	else
+		array:append(value)
+	end
 end
 
 function GD.mcall(obj, name: string, ...)

@@ -23,10 +23,17 @@ local process = require("@lune/process")
 local task = require("@lune/task")
 local Headless = require("./Platform")
 local Signal = require("../engine/core/Signal")
+local Slice = require("../engine/core/Slice")
 
 local Runner = {}
 
 local STEP = 1 / 60
+-- Seconds a frame of a live machine runs before other threads get a turn
+local TURN = 0.1
+
+local function breathe()
+	task.wait()
+end
 
 -- How many different script errors a run prints in full (the summary line counts them all).
 local MAX_ERRORS_SHOWN = 60
@@ -91,7 +98,7 @@ end
 --   frame(tree, n)      called before each frame; returns true to end the run
 --   delegated = true    as --delegated, for a port with physics of its own in its overrides
 --   live = true         frames take the time they stand for, and leave room for other threads
---                       (a session over sockets: LiveSession.luau)
+--                       (a session over sockets: LiveSession.luau), pausing as on a platform
 -- Returns the tree and the number of script errors.
 function Runner.run(o, boot)
 	Headless.install(o.port or process.cwd)
@@ -100,7 +107,9 @@ function Runner.run(o, boot)
 		table.insert(Headless.extraResDirs, dir)
 	end
 	Headless.prime() -- scripts load from inside metamethods, where file reads cannot yield
-	require("../engine/core/Platform").userArgs = o.userArgs
+	local Platform = require("../engine/core/Platform")
+	Platform.userArgs = o.userArgs
+	Platform.sliced = boot ~= nil and boot.live == true
 	if o.render then
 		Headless.enableRender()
 	end
@@ -168,7 +177,11 @@ function Runner.run(o, boot)
 		if boot.live then
 			task.wait(math.max(t1 + (f - 1) * STEP - os.clock(), 0))
 		end
-		Main.frame(STEP)
+		if boot.live then
+			Slice.frame(TURN, breathe, Main.frame, STEP)
+		else
+			Main.frame(STEP)
+		end
 		ran = f
 		if tree:has_quit() then
 			break

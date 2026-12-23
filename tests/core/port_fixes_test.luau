@@ -162,6 +162,23 @@ do
 	local a = Array.from({ 3, nil, 1 }, 3)
 	a:sort()
 	check(a.n == 3 and a[0] == nil and a[1] == 1 and a[2] == 3, "sort keeps nulls")
+	-- long arrays are filled and sorted another way than short ones
+	for _, n in { 1, 31, 32, 33, 34, 100, 5000 } do
+		local long = Array.new()
+		Array.resize(long, n, 0)
+		Array.fill(long, -1)
+		Array.resize(long, n + 40, 7)
+		local right = long.n == n + 40 and rawget(long, n + 40) == nil
+		for i = 0, long.n - 1 do
+			right = right and long[i] == if i < n then -1 else 7
+			long[i] = i * 7919 % 10007
+		end
+		long:sort()
+		for i = 1, long.n - 1 do
+			right = right and long[i - 1] <= long[i]
+		end
+		check(right, `an array of {n} numbers`)
+	end
 	local b = Array.from({ 1, 2 }, 2)
 	check(b:insert(5, 9) ~= 0 and b.n == 2, "insert out of bounds is refused")
 	check(b:find(2, -1) == 1, "find with negative from")

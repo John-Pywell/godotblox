@@ -48,7 +48,7 @@ HELPERS = [
     ("sig", "sig"), ("setf", "setf"), ("getf", "getf"), ("seti", "seti"), ("idx", "idx"), ("toint", "toint"),
     ("idiv", "idiv"), ("str", "str"), ("strf", "strf"), ("fmt", "fmt"), ("co", "co"), ("await", "await"),
     ("callable", "callable"), ("isa", "is"), ("as_", "as"), ("len", "len"), ("call", "call"), ("mcall", "mcall"),
-    ("bytes", "bytes"),
+    ("bytes", "bytes"), ("slice", "Slice"), ("append", "append"),
 ]
 RESERVED_LOCALS = LUA_KEYWORDS | {h[0] for h in HELPERS} | {
     "GD", "C", "C0", "self", "vector", "math", "string", "table", "bit32", "type", "typeof", "error", "select", "tostring",
@@ -108,6 +108,38 @@ MATH_DIRECT = {  # numeric-only signatures
 }
 INT_FUNCS = {"floori", "ceili", "roundi", "absi", "mini", "maxi", "signi", "clampi", "wrapi", "posmod", "randi",
              "randi_range", "len", "ord", "hash", "typeof", "int", "nearest_po2", "snappedi"}
+
+
+# What a call may be without counting as work
+ARITHMETIC = (set(MATH_POLY) | set(MATH_DIRECT) | INT_FUNCS | BUILTIN_TYPES | {
+    "clamp", "clampf", "lerp", "lerpf", "fposmod", "smoothstep", "inverse_lerp", "remap", "is_equal_approx",
+    "is_zero_approx", "randf", "randf_range", "range", "Color8"}) - {"hash"}
+# Methods of values and containers that take as long whatever they hold
+QUICK_METHODS = {"append", "push_back", "size", "is_empty", "get", "dot", "cross", "length", "length_squared",
+                 "distance_to", "distance_squared_to", "normalized", "is_zero_approx", "abs", "floor", "ceil", "round",
+                 "has_point", "get_center"}
+
+
+def is_work(node, functions) -> bool:
+    """Whether what `node` runs may take long: a loop, or a call that is more than arithmetic.
+    `functions(name)`: whether a script's function of that name may, None when no script has one."""
+    if isinstance(node, (P.For, P.While)):
+        return True
+    if isinstance(node, P.Lambda):
+        return False
+    if isinstance(node, P.Call) and isinstance(node.func, (P.Name, P.Attr)):
+        plain = isinstance(node.func, P.Name)
+        name = node.func.id if plain else node.func.name
+        work = functions(name)
+        if work or (work is None and name not in (ARITHMETIC if plain else QUICK_METHODS)):
+            return True
+    elif isinstance(node, (P.Call, P.Await)):
+        return True
+    if isinstance(node, P.Node):
+        return any(is_work(v, functions) for v in vars(node).values())
+    if isinstance(node, (list, tuple)):
+        return any(is_work(v, functions) for v in node)
+    return False
 
 
 # Godot's packed array types (a ByteArray at run time for bytes, one Array for all others), the one each PackedByteArray conversion
@@ -384,6 +416,7 @@ class Program:
         self.overrides: Dict[str, str] = {}
         self.decisions: Dict[str, str] = {}
         self.constant_maps = False  # a script asks for a script's constants by name
+        self.long_functions: Dict[str, bool] = {}
 
     # -------------------------------------------------------------------------- loading
     def add_script(self, res_path: str, src: str):
@@ -730,6 +763,17 @@ class Program:
         if m.kind in ("var", "const"):
             return self.soft_type(m.decl)
         return None
+
+    def takes_long(self, name: str) -> Optional[bool]:
+        """Whether a function of this name may take long (is_work), in any script that has one; None
+        when none does. One that calls itself may."""
+        found = self.funcs_by_name.get(name)
+        if not found:
+            return None
+        if name not in self.long_functions:
+            self.long_functions[name] = True
+            self.long_functions[name] = any(is_work(m.decl.body, self.takes_long) for m in found)
+        return self.long_functions[name]
 
     def func_ret(self, m: Member):
         if m.ret is not None or m.decl.rettype is not None:
@@ -1396,6 +1440,7 @@ class Emitter:
             outside = self.enter_loop()
             L(f"while {self.cond(s.cond)} do")
             self.ind += 1
+            self.offer_pause(s.body)
             self.block(s.body)
             self.ind -= 1
             L("end")
@@ -1463,6 +1508,7 @@ class Emitter:
         self.push_scope()
         var_t = self.prog.decl_type(s.var_type, self.cls)
         header = None
+        array = None  # the variable that holds the array it goes through
         if isinstance(it, P.Call) and isinstance(it.func, P.Name) and it.func.id == "range" and \
                 self.lookup_local("range") is None and 1 <= len(it.args) <= 3:
             args = [self.e(a) for a in it.args]
@@ -1491,17 +1537,37 @@ class Emitter:
                 if var_t is None and ex.t == "Array" and ex.el is not None:
                     var_t = value_type(ex.el)  # the elements of a typed array are the loop variable's type
                 loc = self.declare(s.var, var_t, s, hard=var_t is not None)
-                if ex.t in ("Array", "Dictionary"):
+                if ex.t == "Array":
+                    # by its places, several times as fast as an iterator; it may grow or shrink on the way
+                    array, place = self.new_tmp(), self.new_tmp()
+                    L("do")
+                    self.ind += 1
+                    L(f"local {array} = {ex.c}")
+                    header = f"for {place} = 0, math.huge do"
+                elif ex.t == "Dictionary":
                     header = f"for _, {loc.lua} in {ex.c} do"
                 else:
                     header = f"for _, {loc.lua} in iter({ex.c}) do"
         L(header)
         self.ind += 1
+        if array is not None:
+            L(f"if {place} >= {array}.n then break end")
+            L(f"local {loc.lua} = {array}[{place}]")
+        self.offer_pause(s.body)
         self.block(s.body)
         self.ind -= 1
         L("end")
+        if array is not None:
+            self.ind -= 1
+            L("end")
         self.loops = outside
         self.pop_scope()
+
+    def offer_pause(self, body):
+        """At the top of a loop: long work may pause here (src/engine/core/Slice.luau). Not in a
+        loop that only computes, whose turns are too short to be worth a look at the clock."""
+        if is_work(body, self.prog.takes_long):
+            self.line("if slice.on then slice.check() end")
 
     def minus1(self, ex: Ex) -> str:
         if isinstance(ex.lit, int) and not isinstance(ex.lit, bool):
@@ -3123,6 +3189,14 @@ class Emitter:
             if name not in b.methods:
                 self.rep("bad_builtin_method", f"{bname}.{name}", n)
             self.rep("builtin_method", f"{bname}.{name}")
+            if ot == "Array":
+                # (found through a function of the metatable, these cost several times what they do)
+                if name == "size" and not args:
+                    return Ex(f"{pre(obj)}.n", ret)
+                if name == "is_empty" and not args:
+                    return Ex(f"{pre(obj)}.n == 0", ret, P_CMP)
+                if name in ("append", "push_back") and len(args) == 1:
+                    return Ex(f"append({recv_al})", ret)
             return Ex(mcall(pre(obj), name, al), ret)
         if ot == "Callable":
             b = api.builtins["Callable"]

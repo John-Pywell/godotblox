@@ -71,6 +71,7 @@ Class.signal(CanvasItem, "hidden")
 Class.signal(CanvasItem, "item_rect_changed")
 
 CanvasItem._is_canvas_item = true
+CanvasItem._nc = 1
 CanvasItem._xd = true
 CanvasItem._ga = 1
 CanvasItem._gb = 0

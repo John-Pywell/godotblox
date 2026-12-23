@@ -14,6 +14,7 @@
 local Class = require("../core/Class")
 local Signal = require("../core/Signal")
 local Hooks = require("../core/Hooks")
+local Slice = require("../core/Slice")
 local Array = require("../core/Array")
 local ObjectModule = require("./Object")
 local Node = require("./Node")
@@ -504,6 +505,7 @@ local function processNodes(self, delta)
 			while i <= n do
 				local node = list[i]
 				i += 1
+				Slice.turn()
 				if node._tree == self and rawget(node, "_procSkip") ~= passId then
 					local pm = node._pmode
 					if pm == 1 or pm == 3 then
@@ -595,6 +597,7 @@ local function physicsProcessNodes(self, delta)
 			while i <= n do
 				local node = list[i]
 				i += 1
+				Slice.turn()
 				if node._tree == self and rawget(node, "_physSkip") ~= passId then
 					local pm = node._pmode
 					if pm == 1 or pm == 3 then

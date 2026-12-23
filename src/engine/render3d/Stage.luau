@@ -85,6 +85,7 @@
 local Class = require("../core/Class")
 local Types = require("../core/Types")
 local Platform = require("../core/Platform")
+local Slice = require("../core/Slice")
 local Node3DModule = require("../scene/Node3D")
 local Materials = require("../scene/graphics/Materials")
 local Renderer = require("../render/Renderer")
@@ -1295,6 +1296,7 @@ function Stage.frame(tree, delta: number?)
 	while i <= queued do
 		local state = queue[i]
 		queue[i] = nil
+		Slice.turn()
 		run(state)
 		i += 1
 	end
