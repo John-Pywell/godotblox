@@ -738,9 +738,9 @@ do
 	T.eq(interface.seeThrough, false, "without a camera there is nothing to see")
 	viewport:free()
 	frame()
-	-- (Lune lets nobody read what is destroyed)
+	-- (Lune lists no children of what is destroyed)
 	T.eq((pcall(function()
-		return shown.Parent
+		return shown:GetChildren()
 	end)), false, "a view that is gone leaves nothing")
 end
 
