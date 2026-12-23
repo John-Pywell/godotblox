@@ -678,6 +678,19 @@ function World.driver(root)
 		line.OutlineTransparency = 1 - alpha
 	end
 
+	-- The colour of a part under its picture. Roblox shows it where the picture's alpha is low, and
+	-- from afar, where the transparent places of the picture mix with the others, all over: so it is
+	-- like the picture there. Godot shows a solid picture without its alpha.
+	local function beneath(look, color)
+		if look.under then
+			return look.under
+		end
+		local texture = look.texture or look.glowTexture
+		local entry = surfaceNames[texture.resource_path]
+		local mean = entry and entry[5]
+		return if mean then color * vector.create(mean[1], mean[2], mean[3]) else color
+	end
+
 	function driver.look(part, look, alpha: number, shadow: boolean, density: number)
 		local wear = worn[part]
 		if wear == nil then
@@ -699,7 +712,7 @@ function World.driver(root)
 			return
 		end
 		if look.texture or look.glowTexture then
-			part.Color = rgb(look.under or color)
+			part.Color = rgb(beneath(look, color))
 			part.Material = Enum.Material.SmoothPlastic
 			local key, held = appearance(part, look, density)
 			wear.skin = key
@@ -729,6 +742,7 @@ function World.driver(root)
 			if skin then
 				skin.Color = rgb(color)
 			end
+			part.Color = rgb(beneath(look, color))
 		else
 			part.Color = plainColor(look, color)
 		end

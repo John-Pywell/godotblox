@@ -37,7 +37,8 @@ Platform.loadAsset = function(name: string)
 		return { ["color 1.000 0.300,0.300,0.300"] = { bk = "_skies/b.png", dn = "_skies/d.png", ft = "_skies/f.png", lf = "_skies/l.png",
 			rt = "_skies/r.png", up = "_skies/u.png", light = { 0.3, 0.3, 0.3 } } }
 	elseif name == "surfaces" then
-		return { ["res://bricks.png"] = { 512, 512, 0, { "bricks.png", "_surfaces/half.png", "_surfaces/quarter.png" } } }
+		return { ["res://bricks.png"] = { 512, 512, 0, { "bricks.png", "_surfaces/half.png", "_surfaces/quarter.png" } },
+			["res://leaf.png"] = { 64, 64, 0, { "leaf.png" }, { 0.2, 0.6, 0.4 } } }
 	end
 	return loadAsset(name)
 end
@@ -682,6 +683,24 @@ do
 	end
 	clean()
 	T.eq(#world:FindFirstChild("World"):GetChildren(), 0, "nothing is left")
+end
+
+T.section("beneath a picture with transparent places")
+do
+	local part = driver.part({ template = Instance.new("MeshPart") }, { folder = world })
+	local look = { texture = { resource_path = "res://leaf.png" }, color = V(0.5, 1, 1), mode = "solid", glowEnergy = 1, doubleSided = false, nearest = false }
+	driver.look(part, look, 1, true, 1)
+	local function near(color, r, g, b)
+		return math.abs(color.R - r) + math.abs(color.G - g) + math.abs(color.B - b) < 0.02
+	end
+	T.ok(near(part.Color, 0.1, 0.6, 0.4), "is its average colour, tinted as it is")
+	driver.tint(part, V(1, 1, 0.5), 1)
+	T.ok(near(part.Color, 0.2, 0.6, 0.2))
+	look = table.clone(look)
+	look.under = V(1, 0, 0)
+	driver.look(part, look, 1, true, 1)
+	T.ok(near(part.Color, 1, 0, 0), "or what the look says")
+	driver.free(part)
 end
 
 T.section("a picture that scripts draw, on a surface")

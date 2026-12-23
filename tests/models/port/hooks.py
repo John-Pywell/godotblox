@@ -5,6 +5,9 @@ shader does to a surface."""
 def draw_pictures(save):
     from PIL import Image
     save("drawn/dot.png", Image.new("RGB", (8, 8), (10, 200, 30)))
+    half = Image.new("RGBA", (8, 8))
+    half.paste((255, 51, 0, 255), (0, 0, 8, 4))
+    save("drawn/half.png", half)
 
 
 def shape_surface(material, arrays):

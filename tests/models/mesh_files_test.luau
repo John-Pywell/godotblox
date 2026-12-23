@@ -175,6 +175,8 @@ do
 	local picture = GD.G.load("res://drawn/dot.png")
 	T.eq(picture and picture:get_width(), 8)
 	T.eq(Platform.loadAsset("surfaces")["res://drawn/dot.png"][4][1], "drawn/dot.png")
+	T.eq(Platform.loadAsset("surfaces")["res://drawn/dot.png"][5], nil)
+	T.eq(table.concat(Platform.loadAsset("surfaces")["res://drawn/half.png"][5], " "), "1 0.2 0", "the colour of what isn't transparent")
 end
 
 T.section("a mesh on a skeleton")

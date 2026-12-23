@@ -11,8 +11,9 @@ coarser size is the one at the middle of the block it stands for, not an average
 models pack many small islands, whose colours an average would mix.
 
     <port>/generated/assets/_surfaces/<hash>.png    a coarser size, named by its content
-    <port>/generated/assets/surfaces.json, .luau    res path -> {width, height, first, files}: the
-        files by size, as content paths; `first` is how many times the first one is halved
+    <port>/generated/assets/surfaces.json, .luau    res path -> {width, height, first, files, mean}:
+        the files by size, as content paths; `first` is how many times the first one is halved;
+        `mean` is the average colour (0 to 1) of what a picture with transparent places shows
 
 Which pictures: those that a material of a scene, a resource or an exported model names, and those
 of the files and folders in "surfaces": {"also": [...]} of godotblox.json, for the ones that only
@@ -61,6 +62,16 @@ def pictures_of(text: str) -> set[str]:
 	return out
 
 
+def mean_of(picture) -> list[float] | None:
+	"""The average colour of a picture by its alpha, or None if it has no transparent place (or nothing else)."""
+	from PIL import ImageStat
+	alpha = picture.getchannel("A")
+	if alpha.getextrema()[0] == 255 or alpha.getextrema()[1] == 0:
+		return None
+	return [round(value / 255, 3) for value in ImageStat.Stat(picture.convert("RGB"), mask=alpha.point(lambda a: 255 * (a > 127))).mean] \
+		if alpha.getextrema()[1] > 127 else None
+
+
 def run(args, assets) -> int:
 	from PIL import Image
 	started = time.time()
@@ -91,6 +102,7 @@ def run(args, assets) -> int:
 		names = [rel if rel.lower().endswith(".png") else rel + ".png"] if first == 0 else []
 		with Image.open(port.dir / entry["file"] if "file" in entry else port.source(rel)) as picture:
 			picture = picture.convert("RGBA")
+			mean = mean_of(picture)
 			for size in range(max(first, 1), SIZES):
 				if min(w, h) >> size < SMALLEST:
 					break
@@ -107,17 +119,18 @@ def run(args, assets) -> int:
 					copier.copy(assets.GEN / name, name)
 				names.append(name)
 		if names:
-			table[key] = {"w": w, "h": h, "first": first, "files": names}
+			table[key] = {"w": w, "h": h, "first": first, "files": names} | ({"mean": mean} if mean else {})
 		else:
 			missing.append(f"{key}: too long and narrow for any size")
 	stale = [p for p in folder.glob("*.png") if "_surfaces/" + p.name not in written] if folder.is_dir() else []
 	for path in stale:
 		path.unlink()
 	assets.write_if_changed(assets.GEN / "surfaces.json", assets.dump_json(table))
-	lines = [assets.HEADER % "surfaces", "-- [res path] = {width, height, how often the first file is halved, {content paths}}\n", "return {\n"]
+	lines = [assets.HEADER % "surfaces", "-- [res path] = {width, height, how often the first file is halved, {content paths}, its average colour if it has transparent places}\n", "return {\n"]
 	for key, entry in table.items():
 		names = ", ".join(assets.lua_str(name) for name in entry["files"])
-		lines.append(f"\t[{assets.lua_str(key)}] = {{{entry['w']}, {entry['h']}, {entry['first']}, {{{names}}}}},\n")
+		mean = ", {" + ", ".join(f"{value:g}" for value in entry["mean"]) + "}" if "mean" in entry else ""
+		lines.append(f"\t[{assets.lua_str(key)}] = {{{entry['w']}, {entry['h']}, {entry['first']}, {{{names}}}{mean}}},\n")
 	lines.append("}\n")
 	assets.write_if_changed(assets.GEN / "surfaces.luau", "".join(lines))
 	if getattr(args, "prune", False):
