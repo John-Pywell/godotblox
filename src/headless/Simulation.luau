@@ -55,7 +55,7 @@ local build = {
 
 function Simulation.new()
 	local space = Space.new()
-	space._params.linear_damp, space._params.angular_damp = 0, 0
+	space._params.gravity, space._params.linear_damp, space._params.angular_damp = 0, 0, 0
 	local driver = { solids = 0, bodies = 0, joints = 0, space = space }
 
 	local function make(mode: number, spec)
@@ -70,14 +70,6 @@ function Simulation.new()
 		body.stands = spec.object
 		Bodies.setTransform(body, spec.t)
 		return body
-	end
-
-	function driver.gravity(v)
-		local g = vector.magnitude(v)
-		space._params.gravity, space._params.gravity_vector = g, if g > 0 then v / g else ZERO
-		for _, body in space._active do
-			Bodies.wake(body)
-		end
 	end
 
 	function driver.body(spec)
@@ -186,7 +178,10 @@ function Simulation.new()
 			return
 		end
 		pending = nil
-		Dynamics.step(space, dt)
+		-- (for tests: a frame that takes longer than its step)
+		for _ = 1, driver.lasts or 1 do
+			Dynamics.step(space, dt)
+		end
 		for _, body in space._active do
 			for _, contact in body._contacts do
 				body.met = body.met or {}

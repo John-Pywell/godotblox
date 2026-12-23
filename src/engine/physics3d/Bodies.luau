@@ -385,6 +385,7 @@ function Bodies.setMode(body, mode: number)
 			end
 			if before ~= mode then
 				body._first = true
+				body._newT = body._t -- (it stays where it is until it's sent somewhere)
 			end
 		end
 	else

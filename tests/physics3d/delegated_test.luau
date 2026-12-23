@@ -18,7 +18,13 @@ local T, V = H.T, vector.create
 H.scenario("bodies", { tolerance = 0.002, jolt = 13 })
 H.scenario("areas", { jolt = 9, differing = 10 }) -- (told a step sooner)
 H.scenario("vehicles", { tolerance = 0.02, jolt = 12, differing = 75 })
-H.scenario("contacts", { tolerance = 0.02, jolt = 70, differing = 110 })
+-- (An engine bounces off with a share of the speed that it was given, which has the step's gravity
+-- in it; Godot takes the speed before that.)
+local BOUNCES = {
+	["bounces 0.5"] = 0.65, ["bounces 0.9"] = 0.3, ["bounces on something absorbent"] = 0.65,
+	["told by a mover"] = 0.05,
+}
+H.scenario("contacts", { tolerance = 0.02, jolt = 70, differing = 115, loose = BOUNCES })
 
 ---------------------------------------------------------------------------------------------
 local function new(class: string, properties)
@@ -177,6 +183,49 @@ do
 	crate:queue_free()
 	ground:queue_free()
 	run(1)
+end
+
+T.section("frames that take longer than their steps")
+do
+	local ground = body("StaticBody3D", new("BoxShape3D", { size = V(20, 1, 20) }), V(0, -0.5, 0))
+	local car = new("VehicleBody3D", { mass = 40 })
+	car:add_child(new("CollisionShape3D", { shape = new("BoxShape3D", { size = V(1.8, 0.6, 3.6) }), position = V(0, 0.4, 0) }))
+	for _, at in { V(-0.9, 0.1, 1.3), V(0.9, 0.1, 1.3), V(-0.9, 0.1, -1.3), V(0.9, 0.1, -1.3) } do
+		car:add_child(new("VehicleWheel3D", { position = at, radius = 0.35, suspension_stiffness = 40 }))
+	end
+	car:set_position(V(0, 0.6, 0))
+	H.tree.root:add_child(car)
+	-- (the engine runs for none to three steps' time in each)
+	for i = 1, 400 do
+		driver.lasts = (i * 7) % 4
+		run(1)
+	end
+	driver.lasts = nil
+	T.ok(car.position.y > 0.2, `the car stands on its wheels: {car.position}`)
+	T.ok(car.sleeping, `and has come to rest: {car.linear_velocity}`)
+	car:queue_free()
+	ground:queue_free()
+	run(1)
+end
+
+T.section("frozen")
+do
+	-- (one that asks for its contacts is awake at once)
+	for _, contacts in { 0, 4 } do
+		local crate = body("RigidBody3D", new("BoxShape3D", { size = V(1, 1, 1) }), V(20, 50, 30),
+			{ freeze_mode = 1, contact_monitor = true, max_contacts_reported = contacts })
+		run(10)
+		local at = crate.position
+		crate:set_freeze(true)
+		run(5)
+		T.ok(vector.magnitude(crate.position - at) < 0.01, `it stays where it was, told of {contacts} contacts: {crate.position}, {at}`)
+		crate:set_position(V(3, 4, 5))
+		moved()
+		run(2)
+		T.ok(vector.magnitude(crate.position - V(3, 4, 5)) < 0.01, `and goes where it is sent: {crate.position}`)
+		crate:queue_free()
+		run(1)
+	end
 end
 
 T.section("a pause")

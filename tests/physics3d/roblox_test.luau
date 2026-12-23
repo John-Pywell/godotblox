@@ -23,9 +23,15 @@ local H = require("./harness")
 local T = H.T
 
 H.scenario("bodies", { tolerance = 0.002, jolt = 13 })
-H.scenario("vehicles", { tolerance = 0.03, jolt = 35, differing = 70 })
+H.scenario("vehicles", { tolerance = 0.03, jolt = 42, differing = 10 })
+-- (An engine bounces off with a share of the speed that it was given, which has the step's gravity
+-- in it; Godot takes the speed before that.)
+local BOUNCES = {
+	["bounces 0.5"] = 0.65, ["bounces 0.9"] = 0.3, ["bounces on something absorbent"] = 0.65,
+	["told by a mover"] = 0.05,
+}
 -- (Its engine forgets a step's contacts, and meets no body along the way of a fast one.)
-H.scenario("contacts", { tolerance = 0.03, jolt = 95, differing = 225 })
+H.scenario("contacts", { tolerance = 0.03, jolt = 95, differing = 225, loose = BOUNCES })
 H.scenario("ragdolls", { tolerance = 0.03, jolt = 12, differing = 110 })
 
 T.section("collision groups")

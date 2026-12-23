@@ -67,6 +67,8 @@ function Physics.driver(folder: Instance, options)
 	pcall(function()
 		workspace.FallenPartsDestroyHeight = BOTTOM
 	end)
+	-- (Bodies are pushed with the gravity of the game: Delegated.luau.)
+	workspace.Gravity = 0
 
 	-- Between a transform in metres and a CFrame in studs.
 	local function toFrame(t): CFrame
@@ -236,11 +238,6 @@ function Physics.driver(folder: Instance, options)
 				root:SetNetworkOwner(nil)
 			end)
 		end
-	end
-
-	function driver.gravity(v)
-		-- Roblox's gravity is straight down.
-		workspace.Gravity = max(-v.y, 0) * scale
 	end
 
 	function driver.body(spec)

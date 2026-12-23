@@ -8,7 +8,6 @@
 --
 -- The engine is reached through a driver, a table of the functions below. All of it is in
 -- Godot's space and units. Handles are whatever the driver returns.
---   gravity(v)                       what every body falls with
 --   body(spec): handle               a body that the engine moves. spec: {t, pieces (Pieces.luau),
 --                                    mass, com (in the body), axes (Basis in the body), inertia
 --                                    (along them; nil: it doesn't turn), friction, bounce, layer,
@@ -20,7 +19,7 @@
 --   move(solid, t, linear, angular)  puts it there; it takes along what stands on it at this speed
 --   place(body, t)                   puts it there
 --   push(body, linear, angular)      gives it velocities, the linear one of its centre of mass
---   still(body, on)                  it stays where it is, without gravity, until `on` is false
+--   still(body, on)                  it stays where it is until `on` is false
 --   read(body): t, linear, angular   where it is and how it moves now
 --   touched(body): {[object] = true}?   the objects it met since this was last asked
 --   surface(handle, friction, bounce)    filter(handle, layer, mask)      either has changed
@@ -32,11 +31,13 @@
 --   finish(dt)                       the step has been told
 --   run()?                           for an engine that doesn't run by itself: it runs now
 -- The engine runs between the frame of a `step` and the next `flush`, for as long as the frame
--- took.
+-- took, which is hardly ever the time of the steps that were told.
 --
--- In a step a body's forces, damping and impulses become the velocity that it is pushed with,
--- but for the gravity that the engine applies by itself; what the engine made of it is read in
--- the next flush. So all the rest sees a body with the velocity and place that the engine gave.
+-- In a step a body's forces, gravity among them, damping and impulses become the velocity that
+-- it is pushed with; what the engine made of it is read in the next flush. So all the rest sees a
+-- body with the velocity and place that the engine gave. The engine has no gravity of its own: it
+-- would pull for as long as a frame takes, against the springs of a car, which push for the
+-- steps in it. A car would then never stand still where frames are slow or uneven.
 -- What scripts did to it after the step (`_put`: it was moved, `_told`: its velocity was set,
 -- impulses) stands: the engine ran without knowing it.
 --
@@ -64,8 +65,6 @@ local ZERO = vector.create(0, 0, 0)
 local RIGID, KINEMATIC = Backend.RIGID, Backend.KINEMATIC
 local BODY_BODY = Bodies.BODY_BODY
 
--- A velocity that differs by less than this from what the engine has isn't sent.
-local SAME_SPEED = 1e-3
 -- Ticks between two looks at a body that sleeps, which something may have hit, and how far that
 -- has moved it then (metres) and how fast it is.
 local DOZE = 6
@@ -94,10 +93,9 @@ local Delegated = {}
 
 function Delegated.new(driver)
 	local backend
-	-- The bodies that the engine has, and the gravity it was told.
+	-- The bodies that the engine has.
 	local simulated = {}
-	local gravity = nil
-	local tick, lastStep = 0, 1 / 60
+	local tick = 0
 
 	-----------------------------------------------------------------------------------------
 	-- who ignores whom
@@ -323,7 +321,7 @@ function Delegated.new(driver)
 	-----------------------------------------------------------------------------------------
 	-- A body that sleeps stays where it is, whatever becomes of what it stands on; so nothing
 	-- has to be there for it. `_dozing`: it is given back to the engine when something comes near.
-	-- (Not where only this back end holds it up, or a script made it sleep.)
+	-- (Not where a script made it sleep.)
 	function still(body, on: boolean)
 		if body._sim and (body._stilled or false) ~= on then
 			body._stilled = on
@@ -360,26 +358,15 @@ function Delegated.new(driver)
 	end
 
 	local function send(body, dt: number)
-		-- What the engine adds by itself is left out. (A body with an integrator of its own
-		-- falls only as its script says.)
-		local linear, angular = body._linear - gravity * dt, body._angular
-		body._sentLinear, body._sentAngular, body._stepped = body._linear, angular, dt
-		body._baseLinear, body._baseAngular = body._linear, angular
-		if magnitude(linear - body._engineLinear) > SAME_SPEED or magnitude(angular - body._engineAngular) > SAME_SPEED then
-			driver.push(body._sim, linear, angular)
-		end
+		local linear, angular = body._linear, body._angular
+		body._sentLinear, body._sentAngular, body._stepped = linear, angular, dt
+		body._baseLinear, body._baseAngular = linear, angular
+		driver.push(body._sim, linear, angular)
 	end
 
 	local function step(space, dt: number)
 		resume()
 		tick += 1
-		lastStep = dt
-		local params = space._params
-		local down = params.gravity_vector * params.gravity
-		if down ~= gravity then
-			gravity = down
-			driver.gravity(down)
-		end
 		for _, body in table.clone(space._active) do
 			if body._active and body._joints then
 				wakeJoined(body)
@@ -404,8 +391,6 @@ function Delegated.new(driver)
 			if body._sim then
 				body._dozing = false
 				still(body, false)
-				body._engineLinear = body._engineLinear or ZERO
-				body._engineAngular = body._engineAngular or ZERO
 			end
 			Bodies.integrateForces(body, dt)
 			Bodies.lock(body)
@@ -428,7 +413,6 @@ function Delegated.new(driver)
 	-- What the engine did with a body; whether it has moved it.
 	local function take(body): boolean
 		local t, linear, angular = driver.read(body._sim)
-		body._engineLinear, body._engineAngular = linear, angular
 		if body._put then
 			t = body._seen
 			driver.place(body._sim, Transform3D.orthonormalized(body._t))
@@ -536,7 +520,7 @@ function Delegated.new(driver)
 		body._onArrived = onArrived
 		body._linear, body._sentLinear, body._sentAngular = velocity, velocity, ZERO
 		nearby:around(body)
-		driver.push(body._sim, velocity - (gravity or ZERO) * lastStep, ZERO)
+		driver.push(body._sim, velocity, ZERO)
 	end
 
 	-- Where the engine has brought those that were driven. They are put into `list`.
@@ -614,7 +598,7 @@ function Delegated.new(driver)
 				if body._mode >= RIGID and body._active then
 					if Bodies.drowsy(body, space._params, body._stepped) then
 						Bodies.setActive(body, false)
-						body._dozing = body._gravity == gravity
+						body._dozing = true
 						still(body, true)
 					else
 						wakeTouched(body)
@@ -692,7 +676,7 @@ function Delegated.new(driver)
 			Bodies.place(object, t)
 			if far and object._sim then
 				object._lookedAt = nil
-				driver.push(object._sim, -(gravity or ZERO) * lastStep, ZERO)
+				driver.push(object._sim, ZERO, ZERO)
 				driver.place(object._sim, Transform3D.orthonormalized(t))
 			end
 		elseif object._sim then
@@ -772,7 +756,6 @@ function Delegated.new(driver)
 		common.body_set_sleeping(body, on)
 		if on and body._sim then
 			driver.push(body._sim, ZERO, ZERO)
-			body._engineLinear, body._engineAngular = ZERO, ZERO
 			still(body, true)
 		end
 	end
