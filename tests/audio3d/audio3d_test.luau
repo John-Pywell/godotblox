@@ -173,4 +173,25 @@ do
 	player:free()
 end
 
+-- What Godot 4.5.1 starts with, and how it names the buses it adds (printed by Godot itself, no bus layout file):
+-- bus 0 "Master", get_bus_index("Master") 0, add_bus() "New Bus" sending nowhere, bus_count = 3 "New Bus 2" to Master
+T.section("the buses Godot starts with")
+do
+	local AudioServer = Audio.AudioServer
+	Audio.reset()
+	T.eq(AudioServer.get_bus_count(), 1, "one bus")
+	T.eq(AudioServer.get_bus_name(0), "Master", "named Master")
+	T.eq(AudioServer.get_bus_index("Master"), 0, "found by its name")
+	AudioServer.add_bus()
+	T.eq(AudioServer.get_bus_name(1), "New Bus", "an added bus")
+	T.eq(AudioServer.get_bus_send(1), "", "an added bus sends nowhere")
+	AudioServer.set_bus_count(3)
+	T.eq(AudioServer.get_bus_name(0), "Master")
+	T.eq(AudioServer.get_bus_name(2), "New Bus 2", "a bus the count made")
+	T.eq(AudioServer.get_bus_send(2), "Master", "a bus the count made sends to Master")
+	AudioServer.set_bus_mute(AudioServer.get_bus_index("Master"), true)
+	T.ok(AudioServer.is_bus_mute(0), "Master muted by its name")
+	Audio.reset()
+end
+
 T.finish("audio3d_test")

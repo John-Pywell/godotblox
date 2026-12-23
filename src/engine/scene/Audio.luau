@@ -2152,6 +2152,8 @@ function Audio.reset()
 	server.players = {}
 	server.buses = {}
 	setBusCount(1)
+	server.buses[1].name = "Master" -- (AudioServer::init names it after set_bus_count(1))
+	reindex()
 	syncCount()
 	local path = ProjectSettings.get_setting("audio/buses/default_bus_layout", "res://default_bus_layout.tres")
 	if type(path) == "string" and path ~= "" and ResourceLoader.exists(path) then
