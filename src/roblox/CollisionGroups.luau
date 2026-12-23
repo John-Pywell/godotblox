@@ -4,12 +4,16 @@
 -- layer of the other.
 --
 -- Only a server may register groups, and Roblox holds 32 with its own. A client asks its server
--- for one that is missing; until it is there its parts are in the default group, which hits
--- everything.
+-- for one that is missing; until it is there (or for good, if Roblox holds no more) the group of
+-- those there are that hits most nearly the same stands in for it. The default group hits
+-- everything: something solid that goes along inside of a body, which it isn't to touch, would
+-- throw that body away.
 local RunService = game:GetService("RunService")
 
 local PREFIX = "physics"
 local EVENT = "CollisionGroups"
+local DEFAULT = "Default"
+local EVERY = 0xFFFFFFFF -- layers
 local band = bit32.band
 
 local CollisionGroups = {}
@@ -43,7 +47,37 @@ local function register(layer: number, mask: number): boolean
 	return true
 end
 
+-- The registered group that hits those there are most nearly as one of this layer and mask would;
+-- of two as good, the one that hits less.
+local function nearest(groups, layer: number, mask: number): string
+	local best, fewest, least = DEFAULT, math.huge, math.huge
+	for _, candidate in groups do
+		local mine, myMask = parse(candidate.name)
+		if candidate.name == DEFAULT then
+			mine, myMask = EVERY, EVERY
+		end
+		if mine == nil then
+			continue
+		end
+		local wrong, hits = 0, 0
+		for _, group in groups do
+			local other, otherMask = parse(group.name)
+			if other then
+				local wanted = band(layer, otherMask) ~= 0 or band(mask, other) ~= 0
+				local hit = candidate.name == DEFAULT or band(mine, otherMask) ~= 0 or band(myMask, other) ~= 0
+				wrong += if hit ~= wanted then 1 else 0
+				hits += if hit then 1 else 0
+			end
+		end
+		if wrong < fewest or wrong == fewest and hits < least then
+			best, fewest, least = candidate.name, wrong, hits
+		end
+	end
+	return best
+end
+
 function CollisionGroups.serve(folder: Instance)
+	register(0, 0) -- (one that hits nothing can always stand in)
 	local event = Instance.new("RemoteEvent")
 	event.Name = EVENT
 	event.OnServerEvent:Connect(function(_player, layer, mask)
@@ -58,9 +92,10 @@ function CollisionGroups.serve(folder: Instance)
 end
 
 -- A function that gives the name of the group of a layer and a mask, and whether it is there
--- yet; otherwise the name is that of the default group.
+-- yet; otherwise the name is that of one that stands in for it.
 function CollisionGroups.finder(folder: Instance)
 	local ready, asked = {}, {}
+	local standIns, known = {}, 0 -- name -> the group that stands in, among so many groups
 	local server = RunService:IsServer()
 	return function(layer: number, mask: number): (string, boolean)
 		local name = nameOf(layer, mask)
@@ -78,7 +113,16 @@ function CollisionGroups.finder(folder: Instance)
 				(event :: RemoteEvent):FireServer(layer, mask)
 			end
 		end
-		return if ready[name] then name else "Default", ready[name] == true
+		if ready[name] then
+			return name, true
+		end
+		local groups = workspace:GetRegisteredCollisionGroups()
+		if #groups ~= known then
+			table.clear(standIns)
+			known = #groups
+		end
+		standIns[name] = standIns[name] or nearest(groups, layer, mask)
+		return standIns[name], false
 	end
 end
 
