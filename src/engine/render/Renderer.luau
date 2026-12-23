@@ -517,7 +517,21 @@ local WHITE = nil -- the shared default modulate: rawequal is the fast path (== 
 
 local R = {}
 
+-- The Gfx textures that what was drawn had to do without, as their pixels hadn't loaded, each with
+-- whether it was ready then (see renderSubViewports).
+Renderer.missed = {}
+
+-- Whether the pixels of a texture are there; they are asked for, and noted as missed, if not.
+function Renderer.pixelsHere(tex): boolean
+	if Gfx.requestPixels == nil or Gfx.requestPixels(tex) then
+		return true
+	end
+	Renderer.missed[tex] = tex.ready == true
+	return false
+end
+
 local function noteSource(src)
+	Renderer.missed[src.tex] = false
 	if not src.noted then
 		src.noted = true
 		pendingCount += 1
@@ -1380,7 +1394,7 @@ function R.mesh(_, verts, indices, colors, uvs, tex, wrap, slot, own)
 				local tpix, tsw, tsh = nil, 0, 0
 				local uv = uvs
 				if src then
-					if not src.img and src.tex and Gfx.requestPixels and not Gfx.requestPixels(src.tex) then
+					if not src.img and src.tex and not Renderer.pixelsHere(src.tex) then
 						return
 					end
 					tsw, tsh = src.w, src.h
@@ -1428,7 +1442,7 @@ function R.mesh(_, verts, indices, colors, uvs, tex, wrap, slot, own)
 		local tpix, tsw, tsh = nil, 0, 0
 		local uv = uvs
 		if src then
-			if not src.img and src.tex and Gfx.requestPixels and not Gfx.requestPixels(src.tex) then
+			if not src.img and src.tex and not Renderer.pixelsHere(src.tex) then
 				return
 			end
 			tsw, tsh = src.w, src.h
@@ -2014,7 +2028,7 @@ function Renderer._installReplay()
 					noteSource(src)
 					return false -- drawn once the texture has arrived
 				end
-				if not src.img and src.tex and Gfx.requestPixels and not Gfx.requestPixels(src.tex) then
+				if not src.img and src.tex and not Renderer.pixelsHere(src.tex) then
 					return false
 				end
 				tw, th = src.w, src.h
@@ -2330,7 +2344,7 @@ function imageOf(e)
 		if not tex.ready then
 			return nil
 		end
-		if not src.img and Gfx.requestPixels and not Gfx.requestPixels(tex) then
+		if not src.img and not Renderer.pixelsHere(tex) then
 			return nil
 		end
 	end
@@ -4234,10 +4248,21 @@ local function layersComplete(vp)
 	return true
 end
 
--- Draws every SubViewport that has a render target into it.
+-- Whether a picture that a viewport was drawn without has arrived since.
+function Renderer.missedArrived(rt): boolean
+	for tex, wasReady in rt.missed or {} do
+		if tex.img or tex.ready and not wasReady then
+			return true
+		end
+	end
+	return false
+end
+
+-- Draws every SubViewport that has a render target into it. One that is drawn once is drawn again
+-- when pictures arrive that it was drawn without: Godot has them all by the first time.
 local function renderSubViewports()
 	for vp in subViewports do
-		if vp._tree and not vp._freed and vp.render_target_update_mode ~= 0 then
+		if vp._tree and not vp._freed and (vp.render_target_update_mode ~= 0 or vp._rt and Renderer.missedArrived(vp._rt)) then
 			local rt = Renderer.viewportTarget(vp)
 			local layered = Renderer.layeredViewport(vp)
 			if layered then
@@ -4263,7 +4288,9 @@ local function renderSubViewports()
 			if vp.transparent_bg then
 				clear = Color.new(0, 0, 0, 0)
 			end
+			table.clear(Renderer.missed)
 			local ok, err = xpcall(renderViewport, debug.traceback, vp, rt.img, rt.w, rt.h, clear)
+			rt.missed = if next(Renderer.missed) then table.clone(Renderer.missed) else nil
 			if not ok then
 				rt.layers = nil
 				resetState()

@@ -125,6 +125,39 @@ do
 	kit.clean()
 end
 
+T.section("a viewport drawn once, before a picture of its has loaded")
+do
+	local gfx = Renderer.gfx()
+	local held = { gfx.requestPixels, gfx.textureImage }
+	gfx.requestPixels = function(tex)
+		return tex.img
+	end
+	gfx.textureImage = gfx.requestPixels
+	local picture = paint(Color.new(1, 0, 0, 1))
+	local source = Renderer.resolveSource(picture, 0, 0)
+	local loaded = source.img
+	source.img, source.tex = nil, { ready = true, w = 2, h = 2 }
+	local view = add("SubViewport", { size = V(2, 2, 0), render_target_update_mode = 1 })
+	add("Sprite2D", { texture = picture, centered = false }, view)
+	local material = make("StandardMaterial3D", { albedo_texture = view:get_texture(), shading_mode = 0 })
+	add("MeshInstance3D", { mesh = make("QuadMesh", { size = V(1, 1, 0) }), material_override = material, position = V(0, 1, 0) })
+	frames(5)
+	local panel = shown()[1]
+	T.ok(buffer.readu32(gfx.read(panel.image, 0, 0, 1, 1), 0) ~= 0xFF0000FF, "is without it")
+	T.eq(view.render_target_update_mode, 0, "and says it is drawn")
+	local pictures = panel.pictures
+	frames(5)
+	T.eq(panel.pictures, pictures, "it isn't drawn again for nothing")
+	source.tex.img = loaded
+	frames(2)
+	T.eq(buffer.readu32(gfx.read(panel.image, 0, 0, 1, 1), 0), 0xFF0000FF, "is drawn again once it's there")
+	pictures = panel.pictures
+	frames(5)
+	T.eq(panel.pictures, pictures, "once")
+	gfx.requestPixels, gfx.textureImage = held[1], held[2]
+	kit.clean()
+end
+
 T.section("how a picture lies on a surface")
 do
 	local look = { uvScale = V(1, 1, 1), uvOffset = V(0, 0, 0) }
