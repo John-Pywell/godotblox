@@ -430,6 +430,16 @@ do
 	T.ok(told == held and held.ready == true, "made in the background")
 	T.ok(held.template ~= place.Meshes.arm and made.skinned == place.Meshes.arm.MeshId, "from the same mesh")
 	T.eq(#held.template:GetChildren(), 2, "with the same bones")
+	local uri = place.Meshes.arm.MeshId
+	place.Meshes.arm.MeshId = "rbxasset://game/arm.mesh"
+	made.skinned, made.trimmed = nil, nil
+	local filed = World.driver(place).file("arm")
+	while not filed.ready do
+		task.wait()
+	end
+	T.ok(made.skinned == nil and made.trimmed and made.trimmed.gone, "a file of the content folder becomes a mesh that Roblox writes")
+	T.eq(#filed.template:GetChildren(), 2)
+	place.Meshes.arm.MeshId = uri
 	local arm = driver.part(held, driver.stage({}, true))
 	local rests = { V(0, 1, 0), V(0, 3, 0) }
 	local turned = driver.frame(V(2, 3, 0), V(0, 1, 0), V(-1, 0, 0), V(0, 0, 1))

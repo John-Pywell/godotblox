@@ -45,6 +45,8 @@ local FARTHEST_LIGHT = 60
 local BLENDING = 0.02
 -- Pixels a side of a picture that is not uploaded.
 local UNSENT = 128
+-- How the address of a file in Studio's content folder begins.
+local LOCAL_FILE = "rbxasset://"
 -- Seconds of a frame that go to a mesh which may take its time.
 local SLICE = 0.002
 local MIN_FOV, MAX_FOV = 1, 120
@@ -109,12 +111,24 @@ function World.driver(root)
 		return bones -- (in the order of the build's list)
 	end
 
+	-- A skinned MeshPart of a mesh file. Studio's renderer crashes on one made straight from a file
+	-- of its content folder, but not on the mesh as Roblox writes it itself, as an uploaded one is.
+	local function skinned(template)
+		local content = Content.fromUri(template.MeshId)
+		if string.sub(template.MeshId, 1, #LOCAL_FILE) ~= LOCAL_FILE then
+			return AssetService:CreateMeshPartAsync(content, PART)
+		end
+		return Editables.part(function()
+			return AssetService:CreateEditableMeshAsync(content, { FixedSize = false })
+		end, PART)
+	end
+
 	-- A MeshPart that the place holds can draw its mesh unskinned, its bones moving nothing. One
 	-- made from the same mesh while the game runs is skinned: it takes the template's place.
 	local function skin(source, template)
 		source.ready = false
 		task.spawn(function()
-			local ok, part = pcall(AssetService.CreateMeshPartAsync, AssetService, Content.fromUri(template.MeshId), PART)
+			local ok, part = pcall(skinned, template)
 			if ok then
 				part.Size = template.Size
 				for _, bone in bonesOf(template) do
