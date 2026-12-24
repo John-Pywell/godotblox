@@ -34,6 +34,12 @@ middle. "meshes": {"mirrored": [...]} of godotblox.json names those models, by f
 or single meshes of one ("street.blend.mesh1");
 the runtime warns about one that is missing there.
 
+Roblox draws the triangles of a see-through mesh without regard to which is in front, so that the far
+side of a head of hair lies over the face. "meshes": {"see_through": {"models/man.blend": 1.45}} names
+the models with bones that the game shows see-through, and from what height on (metres) they do without the
+triangles that others cover for more than COVERED of what someone at their height would see of them:
+`covered` of the manifest lists the middles of those triangles. Solid, such a model is whole.
+
 Left out, and counted in the output: surfaces of lines or points, and those that have blend
 shapes, whose vertices move.
 """
@@ -55,6 +61,13 @@ MAX_STUDS = 2048.0 # of a part along an axis
 STUDS_PER_METRE = 4.0
 # The share of a surface's area whose density of texels counts for all of it (density_of).
 SPARSE = 0.2
+# How much of a triangle the others cover (covers_of) that a see-through model does without, seen from
+# so many sides, between these heights of the eye (the sine of the angle), in a picture that is so many
+# pixels across.
+COVERED = 0.5
+SIDES = 400
+LOWEST, HIGHEST = -0.25, 0.4
+PICTURE = 384
 TRIANGLES = 3 # Mesh.PRIMITIVE_TRIANGLES
 
 # The arrays of a surface (Mesh.ArrayType)
@@ -193,6 +206,52 @@ def density_of(corners: np.ndarray, uvs: np.ndarray) -> float:
 	return float(np.sqrt(min(pictures.sum() / areas.sum(), sparse)))
 
 
+def covers_of(corners: np.ndarray) -> np.ndarray:
+	"""For each triangle (its corners: n by 3 by 3, clockwise from its front) how much of what it would show to
+	someone who walks round the model, the others cover: 0 to 1."""
+	count = len(corners)
+	fronts = np.cross(corners[:, 2] - corners[:, 0], corners[:, 1] - corners[:, 0])
+	fronts /= np.maximum(np.linalg.norm(fronts, axis=1), 1e-30)[:, None]
+	low, high = corners.reshape(-1, 3).min(axis=0), corners.reshape(-1, 3).max(axis=0)
+	pixel = np.linalg.norm(high - low) * 2 / PICTURE
+
+	# points all over the triangles, closer to each other than the pixels are
+	sides = np.linalg.norm(corners - np.roll(corners, 1, axis=1), axis=2).max(axis=1)
+	steps = np.maximum(1, np.ceil(sides / pixel * 1.4).astype(int))
+	points, owners = [], []
+	for step in np.unique(steps):
+		rows = np.flatnonzero(steps == step)
+		a, b = np.meshgrid(np.arange(step + 1), np.arange(step + 1))
+		inside = a + b <= step
+		a, b = a[inside], b[inside]
+		weights = np.stack([a, b, step - a - b], axis=1) / step * 0.98 + 0.02 / 3 # (not on the very edge)
+		points.append(np.einsum("kc,ncd->nkd", weights, corners[rows]).reshape(-1, 3))
+		owners.append(np.repeat(rows, len(weights)))
+	points, owners = np.concatenate(points) - (low + high) / 2, np.concatenate(owners)
+	share = 1 / np.bincount(owners, minlength=count)
+
+	# directions spread evenly over a sphere
+	k = np.arange(SIDES) + 0.5
+	height = 1 - 2 * k / SIDES
+	turn, reach = np.pi * (1 + 5 ** 0.5) * k, np.sqrt(1 - height ** 2)
+	eyes = np.stack([reach * np.cos(turn), height, reach * np.sin(turn)], axis=1)
+	shown, covered = np.zeros(count), np.zeros(count)
+	for eye in eyes[(height > LOWEST) & (height < HIGHEST)]:
+		right = np.cross((0, 1, 0), eye)
+		right /= np.linalg.norm(right)
+		facing = (fronts @ eye)[owners]
+		seen = facing > 0.02
+		at, own = points[seen], owners[seen]
+		across, up = ((at @ axis / pixel + PICTURE / 2).astype(int) for axis in (right, np.cross(eye, right)))
+		cell, near = up * PICTURE + across, at @ eye
+		nearest = np.full(PICTURE ** 2, -np.inf)
+		np.maximum.at(nearest, cell, near)
+		area = share[own] * facing[seen]
+		shown += np.bincount(own, area, count)
+		covered += np.bincount(own, area * (near < nearest[cell] - pixel * 3 / facing[seen]), count)
+	return covered / np.maximum(shown, 1e-9)
+
+
 def holders_of(arrays: dict[int, np.ndarray], vertices: int) -> tuple[np.ndarray, np.ndarray]:
 	"""The binds that hold each vertex and how much, as whole numbers that make FULL_WEIGHT together:
 	two tables of HOLDERS columns, the strongest first."""
@@ -253,6 +312,18 @@ def with_bones(vertices: np.ndarray, faces: np.ndarray, binds: np.ndarray, parts
 		+ b"".join(f.astype("<u4").tobytes() for f in out_faces) + struct.pack("<II", 0, first_face)
 		+ bones.tobytes() + text + subsets.tobytes())
 	return content, rests
+
+
+def covered_middles(content: bytes, above: float) -> list[float]:
+	"""x, y, z of the middles of the triangles of a mesh file with bones, higher than `above`, that the others
+	cover (COVERED)."""
+	head = len(b"version 4.00\n")
+	size, _, vertices, faces = struct.unpack_from("<HHII", content, head)
+	at = head + size
+	table = np.frombuffer(content, VERTEX_TYPE, vertices, at)["position"].astype(np.float64)
+	corners = table[np.frombuffer(content, "<u4", faces * 3, at + vertices * (VERTEX_TYPE.itemsize + HOLDERS * 2)).reshape(-1, 3)[:, [0, 2, 1]]]
+	middles = corners.mean(axis=1)
+	return [round(float(v), 3) for v in middles[(covers_of(corners) > COVERED) & (middles[:, 1] > above)].ravel()]
 
 
 def to_srgb(linear: np.ndarray) -> np.ndarray:
@@ -372,6 +443,8 @@ def run(args, assets) -> int:
 	tinted: set[str] = set() # the files with colours
 	bones: dict[str, list] = {} # file -> four numbers for each of its bones
 	written: dict[str, int] = {}
+	covered: dict[str, list] = {} # file -> the middles of the triangles that it is seen through without
+	see_through = (port.config.get("meshes") or {}).get("see_through") or {}
 	inverted = project._prefixes((port.config.get("meshes") or {}).get("mirrored"), "meshes.mirrored")
 	data_colors = (port.config.get("meshes") or {}).get("data_colors") or []
 	shape_surface = port.hook("shape_surface")
@@ -418,8 +491,13 @@ def run(args, assets) -> int:
 				if shaped is not None:
 					arrays, material = shaped, {**material, "colors": True}
 				files = []
+				above = see_through.get(re.sub(r"\.mesh\d+$", "", data))
 				for content, middle, size, density, rests in convert(arrays, material, studs):
 					entry = [write(content), *(round(float(v), 6) for v in (*middle, *size, density))]
+					if rests and above is not None:
+						hidden = covered_middles(content, (above - middle[1]) * studs)
+						if hidden:
+							covered[entry[0]] = hidden
 					if rests:
 						bones[entry[0]] = [v for bind, rest in rests for v in (bind, *(round(float(x), 6) for x in rest))]
 					elif any(project._matches(rel, inverted) for rel in (data, re.sub(r"\.mesh\d+$", "", data))):
@@ -433,7 +511,7 @@ def run(args, assets) -> int:
 	stale = [p for p in folder.glob("*.mesh") if p.stem not in written] if folder.is_dir() else []
 	for path in stale:
 		path.unlink()
-	A.write_if_changed(A.GEN / "meshes.json", A.dump_json({"studs_per_metre": studs, "meshes": table, "bones": bones, "colored": sorted(tinted)}))
+	A.write_if_changed(A.GEN / "meshes.json", A.dump_json({"studs_per_metre": studs, "meshes": table, "bones": bones, "covered": covered, "colored": sorted(tinted)}))
 	lines = [A.HEADER % "meshes",
 		"-- [model mesh#surface] = its files: {file, middle x, y, z, size x, y, z (metres),\n"
 		"-- texture coordinates per metre, mirrored file}\n",
@@ -444,6 +522,9 @@ def run(args, assets) -> int:
 	lines.append("\t},\n\t-- [file] = for each of its bones the bind that moves it and where it rests, x, y, z (metres)\n\tbones = {\n")
 	for name in sorted(bones):
 		lines.append(f'\t\t["{name}"] = {{{", ".join(number(v) for v in bones[name])}}},\n')
+	lines.append("\t},\n\t-- [file] = the middles of the triangles that it is seen through without, x, y, z (studs, from the middle of the file)\n\tcovered = {\n")
+	for name in sorted(covered):
+		lines.append(f'\t\t["{name}"] = {{{", ".join(number(v) for v in covered[name])}}},\n')
 	lines.append("\t},\n\t-- the files whose corners have colours\n\tcolored = {" + ", ".join(f'["{name}"] = true' for name in sorted(tinted)) + "},\n}\n")
 	A.write_if_changed(A.GEN / "meshes.luau", "".join(lines))
 	if getattr(args, "prune", False):

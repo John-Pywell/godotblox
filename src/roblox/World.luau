@@ -72,6 +72,8 @@ local FARTHEST_LIGHT = 60
 local SWEEP = 30
 -- From this Transparency on, a SurfaceAppearance blends instead of cutting holes.
 local BLENDING = 0.02
+-- A triangle of a mesh is one that the build listed if their middles are closer than this (studs).
+local SAME_PLACE = 0.005
 -- The frames between two looks at the new materials (see `settle`).
 local SETTLING = 10
 -- The cosine of the angle from the middle of the view up to which a part counts as in it.
@@ -240,16 +242,20 @@ function World.driver(root)
 		return source
 	end
 
-	-- A mesh file without the triangles that some of its bones hold. A mesh that a running game loads
-	-- keeps its triangles, whatever is asked for: they shrink to a point.
-	local function trimmed(template, gone)
+	-- A mesh file without the triangles that some of its bones hold (`gone`) or whose middles are listed
+	-- (`covered`). A mesh that a running game loads keeps its triangles, whatever is asked for, and in an
+	-- order of its own: they are found by where they are, and shrink to a point.
+	local function trimmed(template, gone, covered)
 		local mesh = AssetService:CreateEditableMeshAsync(template.MeshContent, { FixedSize = false })
 		if mesh == nil then
 			return nil
 		end
-		local names = {}
+		local names, places = {}, {}
 		for i, bone in bonesOf(template) do
-			names[bone.Name] = gone[i]
+			names[bone.Name] = gone and gone[i]
+		end
+		for i = 1, if covered then #covered else 0, 3 do
+			places[#places + 1] = Vector3.new(covered[i], covered[i + 1], covered[i + 2])
 		end
 		local lost = {}
 		for _, id in mesh:GetBones() do
@@ -269,8 +275,13 @@ function World.driver(root)
 		for _, face in mesh:GetFaces() do
 			local all = true
 			local corners = mesh:GetFaceVertices(face)
+			local middle = Vector3.zero
 			for _, vertex in corners do
 				all = all and held[vertex] == true
+				middle += mesh:GetPosition(vertex) / 3
+			end
+			for _, place in places do
+				all = all or (place - middle).Magnitude < SAME_PLACE
 			end
 			if all then
 				mesh:SetFaceVertices(face, { corners[1], corners[1], corners[1] })
@@ -279,13 +290,13 @@ function World.driver(root)
 		return mesh
 	end
 
-	function driver.without(name: string, gone)
+	function driver.without(name: string, gone, covered)
 		local whole = driver.file(name)
 		local source = { ready = false, colored = whole.colored }
 		local template = whole.template
 		task.spawn(function()
 			local ok, part = pcall(Editables.part, function()
-				return trimmed(template, gone)
+				return trimmed(template, gone, covered)
 			end, PART)
 			if not ok then
 				warnOnce("trim", "World: a part of a body cannot be hidden: " .. tostring(part))
@@ -657,8 +668,18 @@ function World.driver(root)
 	-- stays without it for as long as something wears it, and nothing tells. It is made again when its parts change
 	-- whether they show both sides: so they do for a moment, once it has been in view. Roblox lets go of a material
 	-- that nothing wears, and may let go of the picture too, so what is worn again after that is as new.
+	-- (A body that is seen through would show its far side with both sides. Its picture counts as one to lay over
+	-- the part instead, which makes no difference: no triangle of a body shows the transparent places of its picture.)
 	local unsettled = {} -- template -> {parts = its wearers, seen: since when it is in view, turned: since when}
 	local wearers = setmetatable({}, { __mode = "k" }) -- template of a painted picture -> {parts, left: since when none}
+	local function turn(part, look, on: boolean)
+		local skin = part:FindFirstChildOfClass("SurfaceAppearance")
+		if skin and look.mode == "blend" and part:FindFirstChildOfClass("Bone") then
+			skin.AlphaMode = if on then Enum.AlphaMode.Overlay else Enum.AlphaMode.Transparency
+		else
+			part.DoubleSided = look.doubleSided ~= on
+		end
+	end
 
 	-- A part that has gone, or changed what it wears.
 	local function takeOff(part, wear)
@@ -672,7 +693,7 @@ function World.driver(root)
 		end
 		local new = unsettled[wear.template]
 		if new and new.turned then
-			part.DoubleSided = wear.look.doubleSided
+			turn(part, wear.look, false)
 		end
 	end
 
@@ -688,7 +709,7 @@ function World.driver(root)
 		end
 		held.parts[part] = true
 		if new and new.turned then
-			part.DoubleSided = not wear.look.doubleSided
+			turn(part, wear.look, true)
 		end
 	end
 
@@ -711,7 +732,7 @@ function World.driver(root)
 				if now - new.turned >= World.turned then
 					for part in new.parts do
 						if worn[part] then
-							part.DoubleSided = worn[part].look.doubleSided
+							turn(part, worn[part].look, false)
 						end
 					end
 					unsettled[template] = nil
@@ -732,7 +753,7 @@ function World.driver(root)
 					new.turned = now
 					for part in new.parts do
 						if worn[part] then
-							part.DoubleSided = not worn[part].look.doubleSided
+							turn(part, worn[part].look, true)
 						end
 					end
 				end
@@ -912,7 +933,8 @@ function World.driver(root)
 		end
 		if look.texture or look.glowTexture or flat(part, look) then
 			part.Color = rgb(beneath(look, color))
-			part.Material = Enum.Material.SmoothPlastic
+			-- (Roblox draws no line round what is seen through, unless it is of glass)
+			part.Material = if look.outline and look.mode == "blend" then Enum.Material.Glass else Enum.Material.SmoothPlastic
 			local key, held = appearance(part, look, density)
 			wear.skin = key
 			if held.template then

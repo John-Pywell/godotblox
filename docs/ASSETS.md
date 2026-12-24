@@ -74,7 +74,9 @@ move them and where they rest. Materials whose vertex colours are numbers for a 
 are named in `{"meshes": {"data_colors": ["window_*"]}}`. Texture coordinates and colours that a
 shader of the game works out for each vertex are worked out by the hook `shape_surface(material, arrays)`. Models that the game shows mirrored (a negative scale) have to be
 named in `{"meshes": {"mirrored": ["models/lamp.blend"]}}`; a mirrored file is added to the
-entries of their surfaces.
+entries of their surfaces. Roblox draws a see-through mesh without regard to which of its triangles is in
+front: `{"meshes": {"see_through": {"models/man.blend": 1.45}}}` names models with bones that then do
+without the triangles that others cover, from that height on (metres); `covered` of the manifest lists them.
 
 ## Surfaces
 

@@ -35,8 +35,10 @@
 --       a source may be made in the background: its `ready` is false until then, and whoever
 --       finishes it sets it true and calls Stage.sourceReady(source). One that failed is `empty`, too.
 --       Until then a node shows what it showed before
---   without(name, gone) -> source            the mesh file without the triangles that its bones
---                                            `gone` hold ({[number of the bone] = true})
+--   without(name, gone, covered) -> source   the mesh file without the triangles that its bones
+--                                            `gone` hold ({[number of the bone] = true}, or nil) and
+--                                            those whose middles are in `covered` (x, y, z, ... from
+--                                            the middle of the file, in the units of the platform; or nil)
 --   stage(world3d, isMain) -> container      where the parts of a World3D go
 --   part(source, container) -> part          free(part)          show(part, on)
 --   look(part, look, alpha, shadow, density)     alpha counts the node's own transparency in;
@@ -146,6 +148,7 @@ local Stage = {
 local driver = nil
 local manifest = {}
 local boneData = {} -- mesh file -> the bones of the manifest
+local coveredData = {} -- mesh file -> the triangles that it is seen through without (assets_meshes.py)
 local skinned = {} -- Skeleton3D -> { [state] = true }, the nodes whose skin is on it
 local trims = {} -- key -> source of driver.without
 local states = {} -- node -> its state
@@ -809,17 +812,19 @@ local function addRigged(state, mesh, look, source, surface: number, reference)
 end
 
 -- A surface of a mesh file whose vertices the bones of a skeleton hold.
-local function addSkinned(state, file, rig, surface: number, reference)
+local function addSkinned(state, file, rig, surface: number, reference, look)
 	local piece = { rig = rig, places = {}, rights = {}, ups = {}, backs = {} }
 	local gone, key, all = measure(piece, reference)
+	local covered = look.mode == "blend" and coveredData[rig.name] or nil
 	local source
 	if all then
 		source = EMPTY
-	elseif gone then
-		source = trims[rig.name .. key]
+	elseif gone or covered then
+		local name = rig.name .. key .. (if covered then "open" else "")
+		source = trims[name]
 		if source == nil then
-			source = driver.without(rig.name, gone)
-			trims[rig.name .. key] = source
+			source = driver.without(rig.name, gone, covered)
+			trims[name] = source
 		end
 	else
 		source = driver.file(rig.name)
@@ -828,7 +833,7 @@ local function addSkinned(state, file, rig, surface: number, reference)
 	for name, value in piece do
 		made[name] = value
 	end
-	made.gone = key
+	made.gone, made.open = key, covered ~= nil
 end
 
 local function instanceCount(multimesh): number
@@ -953,7 +958,7 @@ local function build(state)
 				local rig = f and reference and rigOf(f)
 				for i = 0, instances - 1 do
 					if rig then
-						addSkinned(state, f, rig, surface, reference)
+						addSkinned(state, f, rig, surface, reference, look)
 						continue
 					end
 					if f and inverted and f[9] == nil then
@@ -1009,6 +1014,7 @@ local function paint(state)
 				other = variant ~= variantOf(look, state.inverted and not piece.rig, piece.source.bare)
 			else
 				other = look.bake ~= nil or look.bend ~= nil
+					or piece.open ~= nil and piece.open ~= (look.mode == "blend" and coveredData[piece.rig.name] ~= nil)
 			end
 			if other then
 				ask(state, BUILD)
@@ -1579,11 +1585,16 @@ function Stage.install(use)
 	Stage.scale = data and data.studsPerMetre or 1
 	manifest = data and data.meshes or {}
 	boneData, rigs = data and data.bones or {}, {}
+	coveredData = data and data.covered or {}
 	Particles.setup(given)
 	Crowds.setup(given)
 	Decals.setup(given)
 	Panels.reset()
 	Ranges.reset()
+	-- (made before they are wanted: they take a while, and the whole mesh would show until then)
+	for name, covered in coveredData do
+		trims[name .. "open"] = driver.without(name, nil, covered)
+	end
 	world.entered, world.exited, world.moved = entered, exited, onMoved
 	world.changed = function(node, what)
 		if what == "camera" then

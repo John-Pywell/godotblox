@@ -30,8 +30,8 @@ function Recorder.new()
 		end
 		return source
 	end
-	function driver.without(name: string, gone)
-		return { name = name, gone = gone }
+	function driver.without(name: string, gone, covered)
+		return { name = name, gone = gone, covered = covered }
 	end
 	function driver.build(shape)
 		local source = { shape = shape, ready = not self.slow }

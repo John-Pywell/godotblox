@@ -146,6 +146,9 @@ local services = {
 			function mesh:GetFaces()
 				return { 1, 2 }
 			end
+			function mesh:GetPosition(vertex)
+				return Vector3.new(vertex, 0, 0)
+			end
 			function mesh:GetFaceVertices(face)
 				return self.faces[face]
 			end
@@ -580,6 +583,33 @@ do
 	clean()
 end
 
+T.section("the picture of a see-through body that is made again")
+do
+	local bricks = make("ImageTexture")
+	bricks.resource_path = "res://bricks.png"
+	World.settled, World.turned = 0.2, 0.3
+	add("MeshInstance3D", { mesh = make("BoxMesh", { material = make("StandardMaterial3D", { albedo_texture = bricks, transparency = 1,
+		albedo_color = Color.new(1, 1, 1, 0.5), emission_enabled = true, emission = Color.new(0, 0, 1) }) }) })
+	frame()
+	task.wait(0.05)
+	frame()
+	local part = parts()[1]
+	Instance.new("Bone").Parent = part
+	local modes, sides = {}, {}
+	local till = os.clock() + 1.2
+	repeat
+		task.wait(0.01)
+		Main.frame(1 / 60)
+		modes[part:FindFirstChildOfClass("SurfaceAppearance").AlphaMode.Name] = true
+		sides[part.DoubleSided] = true
+	until os.clock() >= till
+	T.ok(modes.Overlay and modes.Transparency, "it changes how its picture lies on it")
+	T.ok(sides[false] and not sides[true], "and never shows its far side")
+	T.eq(part:FindFirstChildOfClass("SurfaceAppearance").AlphaMode, Enum.AlphaMode.Transparency, "it is as before after that")
+	World.settled, World.turned = 2, 6
+	clean()
+end
+
 T.section("a shape of one colour")
 do
 	local ready = Stage.sourceReady
@@ -739,6 +769,13 @@ do
 	local kept, gone = made.trimmed.faces[1], made.trimmed.faces[2]
 	T.ok(kept[1] ~= kept[2] and gone[1] == gone[2] and gone[2] == gone[3], "the triangle that the bone holds is a point")
 	T.eq(#source.template:GetChildren(), 2, "it has the same bones")
+	Stage.sourceReady = function() end
+	driver.without("arm", nil, { 5, 5, 5, 12.001, 0, 0 })
+	task.wait(0.05)
+	Stage.sourceReady = ready
+	local first, second = made.trimmed.faces[1], made.trimmed.faces[2]
+	T.ok(first[1] == first[2] and first[2] == first[3], "the triangle whose middle is listed is a point")
+	T.ok(second[1] ~= second[2], "the other stays")
 end
 
 T.section("particles")

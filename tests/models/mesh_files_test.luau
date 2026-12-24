@@ -344,6 +344,23 @@ do
 	T.eq(part().source.gone, nil, "whole again")
 	T.ok(off(part()) < 0.05)
 
+	-- what others cover is taken out while it is see-through
+	local covered = { 0, 1, 2 }
+	manifest.covered[file[1]] = covered
+	local material = GD.G.StandardMaterial3D.new()
+	material:set_transparency(1)
+	ribbon:set_material_override(material)
+	Main.frame(1 / 60)
+	Main.frame(1 / 60)
+	T.ok(part().source.covered == covered, "see-through, without what is covered")
+	T.eq(part().source.gone, nil)
+	T.ok(off(part()) < 0.05, "it is as bent as before")
+	material:set_transparency(0)
+	Main.frame(1 / 60)
+	Main.frame(1 / 60)
+	T.eq(part().source.covered, nil, "solid, it is whole")
+	manifest.covered[file[1]] = nil
+
 	-- a pose that comes while it is hidden is there when it is seen again
 	ribbon:hide()
 	Main.frame(1 / 60)

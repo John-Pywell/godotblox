@@ -151,6 +151,7 @@ uses; `docs/ENGINE_GUIDE.md` is the guide to adding it.
 | `assets.page_width` | `{}` | Page width for images larger than 1,024 pixels, by folder or file |
 | `meshes.mirrored` | `[]` | Models that the game shows mirrored (a negative scale), as files, folders or single meshes (`"models/car.blend.mesh1"`): a part cannot be, so they get mirrored files as well (`docs/ASSETS.md`) |
 | `meshes.data_colors` | `[]` | Wildcards for the names of materials whose vertex colours are numbers for a shader and not to be seen (`"window_*"`) |
+| `meshes.see_through` | `{}` | Models with bones that the game shows see-through, and the height in metres from which they then do without the triangles that others cover, as the far side of a head of hair (`{"models/man.blend": 1.45}`, `docs/ASSETS.md`) |
 | `meshes.drawn` | `[]` | Models, as files or folders, whose meshes no script reads the arrays of: the place leaves those out (`docs/ASSETS.md`) |
 | `meshes.read` | `[]` | Wildcards for materials' names: meshes of `meshes.drawn` that are read after all (`"water_*"`) |
 | `images.read` | `[]` | Pictures, as files or folders, whose pixels scripts read (`Texture2D.get_image`, `Image.load`): the place holds them (`docs/ASSETS.md`) |
