@@ -55,6 +55,16 @@ def test_thin_lines_stay():
         assert table["res://line.png"]["holes"] and "holes" not in table["res://wall.png"], table
 
 
+def test_long_paths_get_short_names():
+    wall = Image.new("RGBA", (32, 32), (9, 9, 9, 255))
+    long = "\u0416" * 46 + ".png"  # (96 bytes, 50 letters)
+    with tempfile.TemporaryDirectory() as folder:
+        table = table_of(Path(folder), {long: wall, "wall.png": wall})
+        first = table[f"res://{long}"]["files"][0]
+        assert table["res://wall.png"]["files"][0] == "wall.png", table
+        assert first.startswith("_surfaces/") and Image.open(Path(folder) / "gen" / first).size == (32, 32), first
+
+
 def test_empty_pictures_have_no_appearance():
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder)
@@ -94,6 +104,7 @@ def test_packs_are_recorded():
 
 if __name__ == "__main__":
     test_thin_lines_stay()
+    test_long_paths_get_short_names()
     test_empty_pictures_have_no_appearance()
     test_packs_are_recorded()
     print("test_surfaces: passed")

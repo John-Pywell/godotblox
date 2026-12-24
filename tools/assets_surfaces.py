@@ -18,7 +18,8 @@ that takes.
 
     <port>/generated/assets/_surfaces/<hash>.png    a coarser size, named by its content
     <port>/generated/assets/surfaces.json, .luau    res path -> {width, height, first, files, mean, stored}:
-        the files by size, as content paths; `first` is how many times the first one is halved;
+        the files by size, as content paths; `first` is how many times the first one is halved
+        (0: it is the picture itself, or a copy of it if its path is too long for a name);
         `stored` how often the pixels of each are halved, where that is less than its blocks are;
         `holes` says that some of a picture is not opaque;
         `mean` is the average colour (0 to 1) of what a picture with transparent places shows
@@ -48,6 +49,8 @@ FINER = 2
 LOST, CHANGED = 0.002, 8
 # The share of the picture's own pixels that may be further off than a seam where the finest blocks are drawn.
 MISSED = 0.01
+# Bytes of a path that still names a SurfaceAppearance: Roblox cuts names after 100, and " holes" may follow.
+LONGEST_NAME = 94
 
 
 def pictures_of(text: str) -> set[str]:
@@ -136,6 +139,11 @@ def with_seams(pixels, halved: int, seam: float, least: int = 0):
 	return out, stored
 
 
+def fits_name(path: str) -> bool:
+	"""Whether a content path can be the name of an instance; the picture gets one by its content otherwise."""
+	return len(path.encode("utf-8")) <= LONGEST_NAME
+
+
 def run(args, assets) -> int:
 	import numpy as np
 	from PIL import Image
@@ -156,6 +164,16 @@ def run(args, assets) -> int:
 	folder = assets.GEN / "_surfaces"
 	copier = assets.DevCopier(args, "surfaces")
 	written: dict[str, int] = {}
+	def store(picture) -> str:
+		held = io.BytesIO()
+		picture.save(held, "PNG")
+		name = f"_surfaces/{hashlib.sha256(held.getvalue()).hexdigest()[:20]}.png"
+		if name not in written:
+			written[name] = len(held.getvalue())
+			assets.write_if_changed(assets.GEN / name, held.getvalue())
+			copier.copy(assets.GEN / name, name)
+		return name
+
 	table = {}
 	missing = sorted(key for key in wanted if key not in images)
 	for key in sorted(wanted & images.keys()):
@@ -165,9 +183,10 @@ def run(args, assets) -> int:
 		first = 0
 		while max(w, h) >> first > LARGEST:
 			first += 1
-		names = [rel if rel.lower().endswith(".png") else rel + ".png"] if first == 0 else []
+		own = rel if rel.lower().endswith(".png") else rel + ".png"
 		with Image.open(port.dir / entry["file"] if "file" in entry else port.source(rel)) as picture:
 			picture = picture.convert("RGBA")
+			names = ([own] if fits_name(own) else [store(picture)]) if first == 0 else []
 			mean, holes = mean_of(picture), picture.getchannel("A").getextrema()[0] < 255
 			pixels = np.asarray(picture) if seam else None
 			stored = [first] if names else []
@@ -188,14 +207,7 @@ def run(args, assets) -> int:
 					stored.append(stored[-1])
 					continue
 				stored.append(halved)
-				held = io.BytesIO()
-				small.save(held, "PNG")
-				name = f"_surfaces/{hashlib.sha256(held.getvalue()).hexdigest()[:20]}.png"
-				if name not in written:
-					written[name] = len(held.getvalue())
-					assets.write_if_changed(assets.GEN / name, held.getvalue())
-					copier.copy(assets.GEN / name, name)
-				names.append(name)
+				names.append(store(small))
 		if names:
 			table[key] = {"w": w, "h": h, "first": first, "files": names} | ({"mean": mean} if mean else {}) | ({"holes": True} if holes else {}) \
 				| ({"stored": stored} if seam else {})

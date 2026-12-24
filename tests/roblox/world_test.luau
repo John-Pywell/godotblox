@@ -580,6 +580,13 @@ do
 			Main.frame(1 / 60)
 		until os.clock() >= till
 	end
+	local function comesTo(n: number): boolean
+		local till = os.clock() + 8
+		repeat
+			wait(0.02)
+		until turned() == n or os.clock() >= till
+		return turned() == n
+	end
 	T.eq(turned(), 0)
 	wait(0.6)
 	T.eq(turned(), 0, "the parts wait for the picture")
@@ -589,7 +596,9 @@ do
 	wait(0.6)
 	T.eq(turned(), 0, "and they are as before")
 	wait(1.5)
-	T.eq(turned(), 0, "for good")
+	T.eq(turned(), 0, "for a good while")
+	T.ok(comesTo(COUNT), "then it is made once more, for something may have stood before them")
+	T.ok(comesTo(0), "and they are as before again")
 	-- (nor is the picture sure to be there after nothing has worn the material for a while)
 	World.turned = 1
 	local left = COUNT + 1
@@ -613,6 +622,15 @@ do
 	T.eq(turned(), COUNT, "with those that come meanwhile")
 	wait(1.5)
 	T.eq(turned(), 0, "and they are all as before")
+	-- (a material that is only beside the picture isn't made, so there is nothing to make again)
+	show(false, left, COUNT * 2)
+	wait(1.2)
+	nodes[left]:set_position(V(-11, 0, 0))
+	show(true, left, left)
+	wait(1.1)
+	T.eq(turned(), 0, "beside the picture it waits")
+	nodes[left]:set_position(V(-7, 0, 0))
+	T.ok(comesTo(1), "until it comes into it")
 	World.settled, World.turned = 2, 6
 	clean()
 end

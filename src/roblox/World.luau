@@ -76,8 +76,6 @@ local BLENDING = 0.02
 local SAME_PLACE = 0.005
 -- The frames between two looks at the new materials (see `settle`).
 local SETTLING = 10
--- The cosine of the angle from the middle of the view up to which a part counts as in it.
-local ASIDE = 0.5
 -- Shapes of at most so many points are kept once made, and how many of them.
 local SMALL, SMALL_KEPT = 32, 256
 -- The steps in which such a shape of several colours fades, so that it is the same shape the next time.
@@ -154,8 +152,9 @@ local function byName(folder)
 end
 
 -- Seconds that a new material is in view before its parts are turned, and that they stay so (see `settle`): the old
--- material has to be gone by then, and the picture to be on the graphics card, on a slow machine too.
-World.settled, World.turned = 2, 6
+-- material has to be gone by then, and the picture to be on the graphics card, on a slow machine too. It is turned
+-- again and again, each time after so many times as long in view.
+World.settled, World.turned, World.longer = 2, 6, 4
 
 function World.driver(root)
 	local driver = {}
@@ -727,9 +726,12 @@ function World.driver(root)
 	-- stays without it for as long as something wears it, and nothing tells. It is made again when its parts change
 	-- whether they show both sides: so they do for a moment, once it has been in view. Roblox lets go of a material
 	-- that nothing wears, and may let go of the picture too, so what is worn again after that is as new.
+	-- What is in view may still be behind a wall, where Roblox draws nothing and so makes nothing, and it does not
+	-- tell: so once is not enough, but there is less and less need of it.
 	-- (A body that is seen through would show its far side with both sides. Its picture counts as one to lay over
 	-- the part instead, which makes no difference: no triangle of a body shows the transparent places of its picture.)
-	local unsettled = {} -- template -> {parts = its wearers, seen: since when it is in view, turned: since when}
+	local unsettled = {} -- template -> {parts = its wearers, seen: seconds in view, wait: times `settled`, turned: since when}
+	local looked = 0 -- when they were looked at
 	local wearers = setmetatable({}, { __mode = "k" }) -- template of a painted picture -> {parts, left: since when none}
 	local function turn(part, look, on: boolean)
 		local skin = part:FindFirstChildOfClass("SurfaceAppearance")
@@ -762,8 +764,8 @@ function World.driver(root)
 			return
 		end
 		local new = unsettled[wear.template]
-		if next(held.parts) == nil and os.clock() - held.left >= World.turned and (new == nil or new.turned) then
-			new = { parts = held.parts, seen = nil, turned = nil }
+		if new == nil or next(held.parts) == nil and os.clock() - held.left >= World.turned then
+			new = { parts = held.parts, seen = 0, wait = 1, turned = nil }
 			unsettled[wear.template] = new
 		end
 		held.parts[part] = true
@@ -778,14 +780,20 @@ function World.driver(root)
 		elseif homes[part] ~= mainView.folder then
 			return true
 		end
-		local eye = workspace.CurrentCamera.CFrame
+		local camera = workspace.CurrentCamera
+		local eye, window = camera.CFrame, camera.ViewportSize
 		local way = part.CFrame.Position - eye.Position
-		local far = way.Magnitude
-		return far <= part.Size.Magnitude or way:Dot(eye.LookVector) > far * ASIDE
+		if way.Magnitude <= part.Size.Magnitude then
+			return true
+		end
+		local high = way:Dot(eye.LookVector) * tan(rad(camera.FieldOfView) / 2)
+		return abs(way:Dot(eye.UpVector)) < high and abs(way:Dot(eye.RightVector)) < high * window.X / max(window.Y, 1)
 	end
 
 	local function settle()
 		local now = os.clock()
+		local passed = min(now - looked, World.settled / 2) -- (a long frame is one look)
+		looked = now
 		for template, new in unsettled do
 			if new.turned then
 				if now - new.turned >= World.turned then
@@ -794,21 +802,20 @@ function World.driver(root)
 							turn(part, worn[part].look, false)
 						end
 					end
+					new.turned, new.seen, new.wait = nil, 0, new.wait * World.longer
+				end
+			elseif next(new.parts) == nil then
+				if now - wearers[template].left >= World.turned then
 					unsettled[template] = nil
 				end
 			else
-				local inSight = false
 				for part in new.parts do
 					if worn[part] and inView(part) then
-						inSight = true
+						new.seen += passed
 						break
 					end
 				end
-				if not inSight then
-					new.seen = nil
-				elseif new.seen == nil then
-					new.seen = now
-				elseif now - new.seen >= World.settled then
+				if new.seen >= World.settled * new.wait then
 					new.turned = now
 					for part in new.parts do
 						if worn[part] then
