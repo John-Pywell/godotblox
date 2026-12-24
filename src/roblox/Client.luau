@@ -75,13 +75,10 @@ local function requestFiles(root: Instance)
 end
 
 -- Roblox's own interface, character and menu controls would keep buttons for themselves.
+-- (The place says that a character has none: tools/place.py. A script of the player may not.)
 local function quietRoblox(player: Player)
 	pcall(function()
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, false)
-	end)
-	pcall(function()
-		player.DevComputerMovementMode = Enum.DevComputerMovementMode.Scriptable
-		player.DevTouchMovementMode = Enum.DevTouchMovementMode.Scriptable
 	end)
 	pcall(function()
 		GuiService.TouchControlsEnabled = false
