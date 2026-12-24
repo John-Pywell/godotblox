@@ -991,8 +991,15 @@ function World.driver(root)
 		end
 	end
 
+	-- Roblox works out all parts with bones that are not in different models together, whenever one of them moves:
+	-- each has a model to itself.
+	local models = setmetatable({}, { __mode = "k" }) -- part -> its model
+
 	function driver.part(source, view)
 		local part = source.template:Clone()
+		if part:FindFirstChildOfClass("Bone") then
+			models[part] = Instance.new("Model")
+		end
 		homes[part] = view.folder
 		tinting[part] = if source.colored then true else nil
 		stains[part] = source.stain
@@ -1005,10 +1012,19 @@ function World.driver(root)
 		end
 		worn[part] = nil
 		part:Destroy()
+		if models[part] then
+			models[part]:Destroy()
+		end
 	end
 
 	function driver.show(part, on: boolean)
-		part.Parent = if on then homes[part] else nil
+		local home, model = if on then homes[part] else nil, models[part]
+		if model then
+			part.Parent = if on then model else nil
+			model.Parent = home
+		else
+			part.Parent = home
+		end
 		local wear = worn[part]
 		if wear and wear.template then
 			(if on then putOn else takeOff)(part, wear)

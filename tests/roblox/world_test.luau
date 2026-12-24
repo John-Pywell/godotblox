@@ -717,6 +717,15 @@ do
 	T.ok(near(moved.CFrame.Position, V(0, 3, 0)), "its rest place")
 	local whole = moved.CFrame * moved.Transform
 	T.ok(near(whole.Position, V(2, 3, 0)) and near(whole.UpVector, V(-1, 0, 0)), "where it was put")
+	driver.show(arm, true)
+	local own = arm.Parent
+	T.ok(own.ClassName == "Model" and own.Parent.Name == "World" and #own:GetChildren() == 1, "in a model of its own")
+	driver.show(arm, false)
+	T.ok(arm.Parent == nil and own.Parent == nil, "hidden, both are out of the world")
+	driver.show(arm, true)
+	T.ok(arm.Parent == own and own.Parent.Name == "World")
+	driver.free(arm)
+	T.eq(own.Parent, nil, "the model goes with the part")
 	local ready = Stage.sourceReady
 	local told = nil
 	Stage.sourceReady = function(source)
