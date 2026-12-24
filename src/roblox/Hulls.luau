@@ -36,7 +36,10 @@ function Hulls.get(key, points, ready: () -> ())
 		solid = { waiting = {} }
 		solids[key] = solid
 		task.spawn(function()
-			local ok, part = pcall(build, points)
+			local ok, part
+			repeat -- (there may be room for it later, and a box stops at a kerb that the solid clears)
+				ok, part = pcall(build, points)
+			until ok or part ~= Editables.FULL
 			local waiting = solid.waiting
 			solid.waiting = {}
 			if ok and part then
