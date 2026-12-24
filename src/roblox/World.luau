@@ -746,8 +746,10 @@ function World.driver(root)
 			old:Destroy()
 		end
 		local skin = template:Clone()
-		-- (Roblox draws an opaque part with hard texels whole, without the holes of its picture)
-		skin.ResampleMode = if look.nearest and look.mode ~= "cut" then Enum.ResamplerMode.Pixelated else Enum.ResamplerMode.Default
+		-- (Roblox draws an opaque part with hard texels whole, without the holes of its picture, if the picture is
+		-- an EditableImage: those of templates that scripts made)
+		local holes = look.mode == "cut" and wearers[template] ~= nil
+		skin.ResampleMode = if look.nearest and not holes then Enum.ResamplerMode.Pixelated else Enum.ResamplerMode.Default
 		skin.AlphaMode = if look.mode == "solid" then Enum.AlphaMode.Overlay else Enum.AlphaMode.Transparency
 		local color = stained(part, look, worn[part].tint or look.color, 1)
 		skin.Color = castOf(part, look, color)
