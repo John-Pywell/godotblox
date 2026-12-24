@@ -8,6 +8,10 @@ def draw_pictures(save):
     half = Image.new("RGBA", (8, 8))
     half.paste((255, 51, 0, 255), (0, 0, 8, 4))
     save("drawn/half.png", half)
+    save("drawn/plain.png", Image.new("RGB", (64, 64), (90, 90, 90)))
+    lettered = Image.new("RGB", (64, 64), (90, 90, 90))
+    lettered.paste((255, 255, 255), (20, 0, 22, 64))  # (a stroke that the middles of blocks of 8 miss)
+    save("drawn/lettered.png", lettered)
 
 
 def shape_surface(material, arrays):

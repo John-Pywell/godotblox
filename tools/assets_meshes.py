@@ -53,6 +53,8 @@ import project
 MAX_TRIANGLES = 20000 # in one mesh
 MAX_STUDS = 2048.0 # of a part along an axis
 STUDS_PER_METRE = 4.0
+# The share of a surface's area whose density of texels counts for all of it (density_of).
+SPARSE = 0.2
 TRIANGLES = 3 # Mesh.PRIMITIVE_TRIANGLES
 
 # The arrays of a surface (Mesh.ArrayType)
@@ -175,10 +177,20 @@ def pieces_of(corners: np.ndarray, size: float) -> list[np.ndarray]:
 
 
 def density_of(corners: np.ndarray, uvs: np.ndarray) -> float:
-	"""How much of a picture lies on a metre of the triangles: texture coordinates per metre."""
-	area = np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1).sum()
+	"""How much of a picture lies on a metre of the triangles: texture coordinates per metre. Where the triangles
+	differ, what SPARSE of their area has at most, if that is less than the average: a picture is drawn in blocks of
+	one size on all of them, which must not be too coarse for those that show it larger."""
+	areas = np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1)
 	a, b = uvs[:, 1] - uvs[:, 0], uvs[:, 2] - uvs[:, 0]
-	return float(np.sqrt(np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]).sum() / area)) if area > 0 else 0.0
+	pictures = np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0])
+	seen = (areas > 0) & (pictures > 0)
+	if not seen.any():
+		return 0.0
+	areas, pictures = areas[seen], pictures[seen]
+	each = pictures / areas
+	order = np.argsort(each)
+	sparse = each[order[np.searchsorted(np.cumsum(areas[order]), SPARSE * areas.sum())]]
+	return float(np.sqrt(min(pictures.sum() / areas.sum(), sparse)))
 
 
 def holders_of(arrays: dict[int, np.ndarray], vertices: int) -> tuple[np.ndarray, np.ndarray]:

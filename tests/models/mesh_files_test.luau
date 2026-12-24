@@ -69,7 +69,7 @@ local function check(mesh, key: string, surface: number, scale, offset, colored:
 	end
 	T.ok(vector.magnitude(middle - (low + high) / 2) < EPSILON, "the middle of its box")
 	T.ok(vector.magnitude(size - (high - low)) < EPSILON, "the size of its box")
-	local shape = Stage.shapeOf(mesh:surface_get_arrays(surface), 3, { uvScale = scale, uvOffset = offset }, false)
+	local shape = Stage.shapeOf(mesh:surface_get_arrays(surface), 3, { uvScale = scale, uvOffset = offset, texel = 1 }, false)
 	T.ok(math.abs(shape.density - file[8]) < 1e-3 * math.max(1, file[8]), `density {file[8]}, the stage says {shape.density}`)
 
 	local arrays = mesh:surface_get_arrays(surface)
@@ -177,6 +177,11 @@ do
 	T.eq(Platform.loadAsset("surfaces")["res://drawn/dot.png"][4][1], "drawn/dot.png")
 	T.eq(Platform.loadAsset("surfaces")["res://drawn/dot.png"][5], nil)
 	T.eq(table.concat(Platform.loadAsset("surfaces")["res://drawn/half.png"][5], " "), "1 0.2 0", "the colour of what isn't transparent")
+	-- (a picture's file by how often its blocks are halved)
+	local plain, lettered = Platform.loadAsset("surfaces")["res://drawn/plain.png"], Platform.loadAsset("surfaces")["res://drawn/lettered.png"]
+	T.eq(table.concat(plain[6], " "), "0 1 2 3 4", "blocks of one colour are stored as a pixel each")
+	T.eq(table.concat(lettered[6], " "), "0 1 1 1 1", "a thin stroke is stored finer than the blocks round it")
+	T.ok(plain[4][4] ~= lettered[4][4], "it is there in a size whose blocks miss it")
 end
 
 T.section("a mesh on a skeleton")

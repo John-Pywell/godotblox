@@ -84,6 +84,10 @@ them. The place gets a SurfaceAppearance for each file. Name what only a script 
 something, or what the hook `draw_pictures` draws for one, in `{"surfaces": {"also": ["art/posters/"]}}`; any other picture is loaded when it is
 first seen, in its own size.
 
+A look that asks for blocks of texels (`texel`) gets the size that comes closest. If the game's shader falls
+back to finer blocks where a block's colour is far from the picture's own, say from which distance
+between linear colours in `{"surfaces": {"seam": 0.3}}`: lettering and faces then stay as sharp as in Godot.
+
 ## Skies
 
 `tools/assets_skies.py` draws the sky of each Environment in the scene files: a colour, a

@@ -575,7 +575,12 @@ function World.driver(root)
 			halved = max(round(log(texels, 2)), 0)
 		end
 		if next(surfaces) == nil then
-			halved = max(halved, math.ceil(log(max(entry[1], entry[2]) / UNSENT, 2)))
+			local least = math.ceil(log(max(entry[1], entry[2]) / UNSENT, 2))
+			halved = max(halved, least)
+			-- (a size may be stored in more pixels than it has blocks)
+			while entry[6] and (entry[6][halved - entry[3] + 1] or least) < least do
+				halved += 1
+			end
 		end
 		return files[clamp(halved - entry[3] + 1, 1, #files)]
 	end

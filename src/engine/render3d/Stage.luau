@@ -128,6 +128,8 @@ local BUILD, LOOK, PLACE, SHOW, POSE = 1, 2, 4, 8, 16
 local ALL = 31
 -- A part that a particle shows gets another size when that differs by this share.
 local COARSE = 0.03
+-- The share of a surface's area whose density of texels counts for all of it, for a look with a size of texel.
+local SPARSE = 0.2
 local WORK = {
 	mesh = BUILD, skin = BUILD, multimesh = BUILD, sprite = BUILD, text = BUILD, text_colors = BUILD, -- (a glyph has its colour in its corners)
 	materials = LOOK, look = LOOK + SHOW, instance_params = LOOK,
@@ -265,6 +267,28 @@ local function holdersOf(arrays, vertices, used)
 	return bones, holders, weights
 end
 
+-- How much of a picture lies on a square metre of some triangles, from the area and the texture coordinates of each:
+-- what SPARSE of the area has at most, if that is less than the average (density_of in tools/assets_meshes.py).
+local function sparse(areas, pictures): number
+	local order, surface, picture = table.create(#areas), 0, 0
+	for i, area in areas do
+		order[i] = i
+		surface += area
+		picture += pictures[i]
+	end
+	table.sort(order, function(a, b)
+		return pictures[a] / areas[a] < pictures[b] / areas[b]
+	end)
+	local passed = 0
+	for _, i in order do
+		passed += areas[i]
+		if passed >= SPARSE * surface then
+			return math.min(picture / surface, pictures[i] / areas[i])
+		end
+	end
+	return 0
+end
+
 -- `gone` ({[number of a bone] = true}): the triangles that these bones hold are left out.
 local function shapeOf(arrays, primitive: number, look, inverted: boolean, gone)
 	local vertices = arrays and arrays[ARRAY_VERTEX]
@@ -312,6 +336,7 @@ local function shapeOf(arrays, primitive: number, look, inverted: boolean, gone)
 	local corners = {}
 	local lo, hi = vcreate(math.huge, math.huge, math.huge), vcreate(-math.huge, -math.huge, -math.huge)
 	local surface, picture = 0, 0 -- twice the area, in metres and in texture coordinates
+	local areas, pictures = {}, {} -- of each triangle with a picture, for a look that asks for a size of texel
 	local function triangle(a: number, b: number, c: number)
 		if index and index.n > 0 then
 			a, b, c = index[a], index[b], index[c]
@@ -326,7 +351,12 @@ local function shapeOf(arrays, primitive: number, look, inverted: boolean, gone)
 			hi = vmax(vmax(hi, vertices[a]), vmax(vertices[b], vertices[c]))
 			if uvs then
 				local p, q = uvs[b + 1] - uvs[a + 1], uvs[c + 1] - uvs[a + 1]
-				picture += math.abs(p.x * q.y - p.y * q.x)
+				local covered = math.abs(p.x * q.y - p.y * q.x)
+				picture += covered
+				if look.texel and covered > 0 then
+					table.insert(areas, area)
+					table.insert(pictures, covered)
+				end
 			end
 			local at = #corners
 			if inverted then
@@ -371,7 +401,7 @@ local function shapeOf(arrays, primitive: number, look, inverted: boolean, gone)
 		end
 	end
 	return { points = points, normals = normals, uvs = uvs, colors = colors, alphas = alphas, corners = corners,
-		middle = middle, size = hi - lo, density = math.sqrt(picture / surface),
+		middle = middle, size = hi - lo, density = math.sqrt(if look.texel then sparse(areas, pictures) else picture / surface),
 		bones = bones, holders = holders, weights = weights, rig = rig }
 end
 Stage.shapeOf = shapeOf

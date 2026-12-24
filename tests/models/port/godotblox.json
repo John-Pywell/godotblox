@@ -5,5 +5,5 @@
 	"meshes": {"mirrored": ["crate.obj"], "data_colors": ["sway_*"]},
 	"images": {"read": ["checker.png", "drawn/"]},
 	"hooks": "hooks.py",
-	"surfaces": {"also": ["drawn/"]}
+	"surfaces": {"also": ["drawn/"], "seam": 0.3}
 }
