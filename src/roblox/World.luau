@@ -97,8 +97,12 @@ local DARK_BACKGROUND = Color3.new(0, 0, 0)
 -- The share of an unshaded surface's colour that light still falls on: Roblox multiplies the glow that shows the rest
 -- by the same colour, so it can't be 0.
 local LIT = 0.2
+-- The light (linear) that falls on a glowing surface without a picture: Roblox draws it as Neon, which none falls on.
+local SHADED = 0.2
 local FULL_LIGHT, NO_LIGHT = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
 local PROJECTION_FRUSTUM = 2
+-- The name of an uploaded appearance ends so if the transparent places of its picture are open (tools/texture_packs.py).
+local HOLES = " holes"
 
 local rad, deg, tan, atan = math.rad, math.deg, math.tan, math.atan
 local abs, clamp, max, min = math.abs, math.clamp, math.max, math.min
@@ -826,7 +830,9 @@ function World.driver(root)
 		-- an EditableImage: those of templates that scripts made)
 		local holes = look.mode == "cut" and wearers[template] ~= nil
 		skin.ResampleMode = if look.nearest and not holes then Enum.ResamplerMode.Pixelated else Enum.ResamplerMode.Default
-		skin.AlphaMode = if look.mode == "solid" then Enum.AlphaMode.Overlay else Enum.AlphaMode.Transparency
+		if wearers[template] ~= nil then -- (one of the place has a TexturePack, which holds only as long as its mode)
+			skin.AlphaMode = if look.mode == "solid" then Enum.AlphaMode.Overlay else Enum.AlphaMode.Transparency
+		end
 		local color = stained(part, look, worn[part].tint or look.color, 1)
 		skin.Color = castOf(part, look, color)
 		local glow = if look.unshaded then color else look.glow
@@ -847,7 +853,8 @@ function World.driver(root)
 		local glowing = glows(part, look)
 		local texture = if look.glowTexture then look.glowTexture else look.texture
 		local name = texture and fileOf(texture, look, density)
-		local key = (if texture then name or numberOf(texture) else "flat") .. (if glowing then " glow" else "")
+		local open = name ~= nil and look.mode ~= "solid" and surfaces[name .. HOLES] ~= nil
+		local key = (if texture then name or numberOf(texture) else "flat") .. (if glowing then " glow" elseif open then HOLES else "")
 		local shelf = appearances
 		if texture and name == nil then
 			shelf = ofPainted[texture]
@@ -861,7 +868,7 @@ function World.driver(root)
 			held = { template = nil, waiting = {} }
 			shelf[key] = held
 			if name and surfaces[name] and not glowing then
-				held.template = surfaces[name]
+				held.template = surfaces[if open then name .. HOLES else name]
 			else
 				task.spawn(function()
 					local ok, made
@@ -919,7 +926,11 @@ function World.driver(root)
 
 	-- The colour of a part that has no picture.
 	local function plainColor(look, color): Color3
-		return rgb(if look.glow and not look.unshaded then color * 0.5 + look.glow * look.glowEnergy else color)
+		if look.glow and not look.unshaded then -- (its light adds to what falls on it, and a strong colour is not white)
+			local light = linear(color) * SHADED + linear(look.glow) * look.glowEnergy
+			color = vector.create(toSrgb(light.x), toSrgb(light.y), toSrgb(light.z))
+		end
+		return rgb(color)
 	end
 
 	local function undress(part, wear)

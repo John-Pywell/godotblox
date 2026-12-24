@@ -130,7 +130,8 @@ The upload tools fill in an asset map of the same form:
    picture on a model in `texture-packs.json` beside the map, from a Studio open in Edit mode.
    Roblox draws a SurfaceAppearance from this asset. Without a recorded one Studio uploads a new
    pack for every such picture each time it opens the place, which Roblox refuses for thousands
-   (429), and a published place may not show a picture whose pack is missing. Roblox accepts some
+   (429), and a published place may not show a picture whose pack is missing. How alpha is used is part
+   of a pack, so a picture that is not opaque has one more, for open transparent places. Roblox accepts some
    hundreds in a row; the tool waits when it refuses, and stops when it goes on refusing.
 
 A build without an asset map makes its pictures from the content folder as EditableImages, for which

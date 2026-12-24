@@ -51,20 +51,27 @@ def test_thin_lines_stay():
         files = table["res://line.png"]["files"]
         assert len(files) == 4 and set(files) == {"line.png"}, files
         assert len(set(table["res://empty.png"]["files"])) == 4, table["res://empty.png"]
+        table = table_of(Path(folder), {"line.png": line, "wall.png": Image.new("RGBA", (32, 32), (9, 9, 9, 255))})
+        assert table["res://line.png"]["holes"] and "holes" not in table["res://wall.png"], table
 
 
 def test_empty_pictures_have_no_appearance():
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder)
         write(folder / "meshes.json", json.dumps({"meshes": {}, "studs_per_metre": 1, "bones": {}}))
-        write(folder / "surfaces.json", json.dumps({"res://a.png": {"files": ["a.png", "clear.png"]}}))
-        write(folder / "map.json", json.dumps({"a.png": "12", "clear.png": {"transparent": True}}))
-        write(folder / "texture-packs.json", json.dumps({"12": "34"}))
+        write(folder / "surfaces.json", json.dumps({"res://a.png": {"files": ["a.png", "clear.png"]},
+                                                    "res://b.png": {"files": ["b.png", "clear.png"], "holes": True}}))
+        write(folder / "map.json", json.dumps({"a.png": "12", "b.png": "13", "clear.png": {"transparent": True}}))
+        write(folder / "texture-packs.json", json.dumps({"12": "34", "13": "35", "13 holes": "36"}))
         root = place.Node("Folder", "root")
         assert place.add_models(root, SimpleNamespace(assets=folder, content="x"), folder / "map.json")
         nodes = root.children[1].children
-        assert [node.name for node in nodes] == ["a.png"], nodes
-        assert 'name="TexturePackContent"><uri>rbxassetid://34<' in nodes[0].props, nodes[0].props
+        assert [node.name for node in nodes] == ["a.png", "b.png", "b.png holes"], nodes
+        for node, pack in zip(nodes, (34, 35, 36)):
+            assert f'name="TexturePackContent"><uri>rbxassetid://{pack}<' in node.props, node.props
+            assert ("AlphaMode" in node.props) == (pack == 36), node.props
+        port = SimpleNamespace(assets=folder)
+        assert texture_packs.pictures_on_models(port, json.loads((folder / "map.json").read_text())) == ["12", "13", "13 holes"]
 
 
 def test_packs_are_recorded():

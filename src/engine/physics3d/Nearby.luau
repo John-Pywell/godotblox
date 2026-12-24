@@ -26,9 +26,15 @@ local AHEAD = 0.3
 local MOST = 20
 -- Ticks between two looks round a body.
 local EVERY = 8
--- Ticks that a solid is kept when nothing is near it, and between two times they are gone over.
-local KEPT = 240
+-- Ticks that a solid is kept when nothing is near it, and between two times they are gone over; and
+-- how many are freed in a tick at most, as each costs the simulation time.
+local KEPT = 600
 local SWEEP = 60
+local FREED = 12
+-- How many are made in a tick at most, of those that a body doesn't reach before the next look round it.
+local MADE = 16
+-- How far a body gets till well after the next look (seconds).
+local SOON = (EVERY + 2) / 60
 -- Scales that differ by less than this are the same.
 local SAME_SCALE = 1e-4
 
@@ -38,7 +44,7 @@ Nearby.__index = Nearby
 -- `made(object, handle)` is called for every solid, `met(object)` for every body of the engine's
 -- that another one comes near.
 function Nearby.new(driver, made, met)
-	return setmetatable({ driver = driver, made = made, met = met, tick = 0, solids = {}, found = {} }, Nearby)
+	return setmetatable({ driver = driver, made = made, met = met, tick = 0, solids = {}, found = {}, old = {}, room = MADE }, Nearby)
 end
 
 local function forget(self, solid)
@@ -111,10 +117,13 @@ function Nearby.around(self, body)
 		return
 	end
 	body._lookedAt = self.tick
-	local reach = math.min(REACH + magnitude(body._linear) * AHEAD, MOST)
-	reach = vcreate(reach, reach, reach)
+	local speed = magnitude(body._linear)
+	local reach, soon = math.min(REACH + speed * AHEAD, MOST), math.min(REACH + speed * SOON, MOST)
+	reach, soon = vcreate(reach, reach, reach), vcreate(soon, soon, soon)
+	local soonLo, soonHi = lo - soon, hi + soon
 	lo -= reach
 	hi += reach
+	local left = false
 	local found, mask = self.found, body._mask
 	local count = body._space._tree:cull(lo, hi, found)
 	local met = nil
@@ -129,9 +138,20 @@ function Nearby.around(self, body)
 		elseif object ~= body and object.kind == "body" and band(object._layer, mask) ~= 0 then
 			local shape = entry.shape
 			if shape.concave then
-				local from, to = inside(entry, lo, hi)
+				local from, to = inside(entry, soonLo, soonHi)
 				shape:groups(from, to, function(group)
 					need(self, entry, group)
+				end)
+				from, to = inside(entry, lo, hi)
+				shape:groups(from, to, function(group)
+					if entry._solids and entry._solids[group] then
+						need(self, entry, group)
+					elseif self.room > 0 then
+						self.room -= 1
+						need(self, entry, group)
+					else
+						left = true
+					end
 				end)
 			elseif shape.kind ~= Shapes.SEPARATION_RAY then
 				need(self, entry, 0)
@@ -139,6 +159,9 @@ function Nearby.around(self, body)
 		end
 	end
 	table.clear(found)
+	if left then
+		body._lookedAt = self.tick - EVERY + 1 -- (the rest in the next tick)
+	end
 	for object in met or {} do
 		self.met(object)
 	end
@@ -170,11 +193,20 @@ end
 
 function Nearby.step(self)
 	self.tick += 1
-	if self.tick % SWEEP == 0 then
-		for solid in table.clone(self.solids) do
+	self.room = MADE
+	local old = self.old
+	if #old == 0 and self.tick % SWEEP == 0 then
+		for solid in self.solids do
 			if self.tick - solid.needed > KEPT then
-				forget(self, solid)
+				table.insert(old, solid)
 			end
+		end
+	end
+	for _ = 1, math.min(FREED, #old) do
+		local solid = table.remove(old)
+		-- (something may have come near it again, or done away with it)
+		if self.solids[solid] and self.tick - solid.needed > KEPT then
+			forget(self, solid)
 		end
 	end
 end

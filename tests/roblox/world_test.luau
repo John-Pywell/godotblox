@@ -67,6 +67,8 @@ for _, bind in { "10", "3" } do -- (a client gets children in any order)
 	bone.Parent = place.Meshes.arm
 end
 template("Surfaces", "SurfaceAppearance", "bricks.png")
+template("Surfaces", "SurfaceAppearance", "bricks.png holes")
+place.Surfaces["bricks.png holes"].AlphaMode = Enum.AlphaMode.Transparency
 template("Surfaces", "SurfaceAppearance", "_surfaces/half.png")
 template("Surfaces", "SurfaceAppearance", "_surfaces/quarter.png")
 
@@ -346,6 +348,7 @@ do
 	frame()
 	skin = parts()[1]:FindFirstChildOfClass("SurfaceAppearance")
 	T.ok(skin.ResampleMode == Enum.ResamplerMode.Pixelated and skin.AlphaMode == Enum.AlphaMode.Transparency, "holes in a picture of the place")
+	T.eq(skin.Name, "bricks.png holes", "an appearance of their own, as another mode needs another TexturePack")
 	material:set_transparency(1)
 	material:set_albedo(Color.new(1, 1, 1, 0.25))
 	frame()
@@ -372,6 +375,11 @@ do
 	frame()
 	T.eq(#part:GetChildren(), 0, "no picture")
 	T.ok(part.Material == Enum.Material.Neon and part.Color.G == 1, "brighter than white, it glows")
+	node:set_material_override(make("StandardMaterial3D", { albedo_color = Color.new(1, 0.35, 0.85, 1), emission_enabled = true,
+		emission = Color.new(1, 0.35, 0.85, 1), emission_energy_multiplier = 4 }))
+	frame()
+	T.ok(part.Material == Enum.Material.Neon and part.Color.R == 1 and part.Color.B == 1, "a strong tube")
+	T.ok(part.Color.G > 0.6 and part.Color.G < 0.75, `keeps its colour ({part.Color.G})`)
 	clean()
 	T.eq(#parts(), 0)
 end

@@ -75,6 +75,9 @@ local ROUSED = 60
 -- and when it says that they met in this step, they may have parted again.
 local CONTACT_GAP = 0.02
 local MET_GAP = 0.3
+-- Two shapes that did not touch, and that the engine did not say met, are looked at in one of this many
+-- ticks: a body beside a level has hundreds of such pairs.
+local LOOK = 6
 
 -- A driven body: its mass (kg; as it is given its speed anew in every step, it pushes with as many
 -- newtons as sixty times that and its speed), and how far a script has to move it for the engine
@@ -479,13 +482,16 @@ function Delegated.new(driver)
 	local function findContacts(body)
 		body._contacts = {}
 		local met = body._sim and driver.touched(body._sim)
+		body._look = (body._look or 0) + 1
+		local all = body._sim == nil or body._look % LOOK == 0
 		for _, entry in body._shapes do
 			for _, pair in entry.pairs do
 				if pair.kind == BODY_BODY then
 					local otherEntry = if pair.a == entry then pair.b else pair.a
 					local other = otherEntry.object
-					if not excepts(body, other) then
-						touch(body, entry, otherEntry, if met and met[other] then MET_GAP else CONTACT_GAP)
+					local near = met and met[other]
+					if (near or pair.close or all) and not excepts(body, other) then
+						pair.close = touch(body, entry, otherEntry, if near then MET_GAP else CONTACT_GAP)
 					end
 				end
 			end

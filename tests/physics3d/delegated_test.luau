@@ -98,7 +98,12 @@ do
 	T.ok(met[1] == ground, "a contact is with the node of the level")
 	crate:queue_free()
 	ball:queue_free()
-	run(400)
+	local had, most = driver.solids, 0
+	for _ = 1, 800 do
+		run(1)
+		most, had = math.max(most, had - driver.solids), driver.solids
+	end
+	T.ok(most > 0 and most < 20, `it goes little by little: {most} at once`)
 	T.eq(driver.solids, before, "all of it is gone after a while")
 	T.eq(driver.bodies, 0)
 	ground:queue_free()
@@ -162,7 +167,7 @@ do
 	local crate = body("RigidBody3D", new("BoxShape3D", { size = V(1, 1, 1) }), V(0, 0.5, 0))
 	run(60)
 	T.ok(crate.sleeping and driver.held(crate._handle._sim), "it is held")
-	run(400)
+	run(700)
 	T.eq(driver.solids, 0, "and what it stands on isn't there any more")
 	T.ok(math.abs(crate.position.y - 0.5) < 0.01, `it is where it was: {crate.position}`)
 	local ball = body("RigidBody3D", new("SphereShape3D", { radius = 0.3 }), V(-6, 0.35, 0), { mass = 3 })

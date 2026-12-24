@@ -20,6 +20,7 @@ that takes.
     <port>/generated/assets/surfaces.json, .luau    res path -> {width, height, first, files, mean, stored}:
         the files by size, as content paths; `first` is how many times the first one is halved;
         `stored` how often the pixels of each are halved, where that is less than its blocks are;
+        `holes` says that some of a picture is not opaque;
         `mean` is the average colour (0 to 1) of what a picture with transparent places shows
 
 Which pictures: those that a material of a scene, a resource or an exported model names, and those
@@ -167,7 +168,7 @@ def run(args, assets) -> int:
 		names = [rel if rel.lower().endswith(".png") else rel + ".png"] if first == 0 else []
 		with Image.open(port.dir / entry["file"] if "file" in entry else port.source(rel)) as picture:
 			picture = picture.convert("RGBA")
-			mean = mean_of(picture)
+			mean, holes = mean_of(picture), picture.getchannel("A").getextrema()[0] < 255
 			pixels = np.asarray(picture) if seam else None
 			stored = [first] if names else []
 			for size in range(max(first, 1), SIZES):
@@ -196,7 +197,7 @@ def run(args, assets) -> int:
 					copier.copy(assets.GEN / name, name)
 				names.append(name)
 		if names:
-			table[key] = {"w": w, "h": h, "first": first, "files": names} | ({"mean": mean} if mean else {}) \
+			table[key] = {"w": w, "h": h, "first": first, "files": names} | ({"mean": mean} if mean else {}) | ({"holes": True} if holes else {}) \
 				| ({"stored": stored} if seam else {})
 		else:
 			missing.append(f"{key}: too long and narrow for any size")
