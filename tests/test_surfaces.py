@@ -1,5 +1,7 @@
 """Pictures of the 3D world whose coarser sizes or whole have no visible pixel (tools/assets_surfaces.py, tools/place.py)."""
+import base64
 import json
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -79,6 +81,9 @@ def test_empty_pictures_have_no_appearance():
         assert [node.name for node in nodes] == ["a.png", "b.png", "b.png holes"], nodes
         for node, pack in zip(nodes, (34, 35, 36)):
             assert f'name="TexturePackContent"><uri>rbxassetid://{pack}<' in node.props, node.props
+            data = base64.b64decode(re.search(r'"AttributesSerialize">([^<]+)<', node.props)[1])
+            uri = f"rbxassetid://{pack}".encode()
+            assert data == b"\1\0\0\0\4\0\0\0Pack\2" + bytes([len(uri), 0, 0, 0]) + uri, data
             assert ("AlphaMode" in node.props) == (pack == 36), node.props
         port = SimpleNamespace(assets=folder)
         assert texture_packs.pictures_on_models(port, json.loads((folder / "map.json").read_text())) == ["12", "13", "13 holes"]

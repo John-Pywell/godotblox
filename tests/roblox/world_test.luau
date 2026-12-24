@@ -74,7 +74,13 @@ template("Surfaces", "SurfaceAppearance", "_surfaces/quarter.png")
 
 local made = { meshes = {}, appearances = {}, moves = 0 }
 local objects = {} -- the address of a Content made from an object -> the object
+local fetched = {} -- the address of an asset -> its AssetFetchStatus
 local services = {
+	ContentProvider = {
+		GetAssetFetchStatus = function(_, uri: string)
+			return fetched[uri] or Enum.AssetFetchStatus.None
+		end,
+	},
 	Lighting = Instance.new("Lighting"),
 	AssetService = {
 		CreateEditableMesh = function()
@@ -660,6 +666,33 @@ do
 	T.eq(part:FindFirstChildOfClass("SurfaceAppearance").AlphaMode, Enum.AlphaMode.Transparency, "it is as before after that")
 	World.settled, World.turned = 2, 6
 	clean()
+end
+
+T.section("a picture of the place whose TexturePack does not come")
+do
+	World.settled, World.turned, World.asking = 0.1, 0.3, 0
+	local bricks = make("ImageTexture")
+	bricks.resource_path = "res://bricks.png"
+	place.Surfaces["bricks.png"]:SetAttribute("Pack", "rbxassetid://7")
+	add("MeshInstance3D", { mesh = make("QuadMesh"), material_override = make("StandardMaterial3D", { albedo_texture = bricks }) })
+	-- Whether its material is made again within so many seconds.
+	local function remade(seconds: number): boolean
+		local till, was = os.clock() + seconds, false
+		repeat
+			task.wait(0.01)
+			Main.frame(1 / 60)
+			was = was or parts()[1].DoubleSided
+		until was or os.clock() >= till
+		return was
+	end
+	frame()
+	T.eq(parts()[1]:FindFirstChildOfClass("SurfaceAppearance"):GetAttribute("Pack"), "rbxassetid://7")
+	T.no(remade(0.8), "while it's awaited nothing changes")
+	fetched["rbxassetid://7"] = Enum.AssetFetchStatus.Failure
+	T.ok(remade(8), "Roblox puts on the picture itself when the material is made again")
+	clean()
+	place.Surfaces["bricks.png"]:SetAttribute("Pack", nil)
+	World.settled, World.turned, World.asking = 2, 6, 1
 end
 
 T.section("a shape of one colour")

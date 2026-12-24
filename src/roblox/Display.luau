@@ -3081,7 +3081,7 @@ function Gfx.quad(src,sx,sy,sw,sh,x,y,ux,uy,vx,vy,r,g,b,alpha,linear,mode,sprite
 			if not watched and uy==0 and vx==0 and ux>0 and vy>0 and s.group==group
 				and s.r==r and s.g==g and s.b==b and s.alpha==alpha and s.angle==0
 				and s.sx==sx and s.sy==sy and s.sw==sw and s.sh==sh and s.linear==linear
-				and abs(s.x-cx)<=1e-4 and abs(s.y-cy)<=1e-4 and abs(s.w-ux)<=1e-4 and abs(s.h-vy)<=1e-4
+				and s.x and s.w and abs(s.x-cx)<=1e-4 and abs(s.y-cy)<=1e-4 and abs(s.w-ux)<=1e-4 and abs(s.h-vy)<=1e-4
 				and (tex or (src.img and not src.img.dirty and not fresh[src.img.edit] and s.content==src.img.content)) then
 				Gfx._z.assign(s)
 				s.used = frame

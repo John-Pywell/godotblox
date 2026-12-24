@@ -37,6 +37,7 @@ import base64
 import json
 import os
 import re
+import struct
 import sys
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -204,6 +205,13 @@ def add_models(root: Node, port: project.Port, assets: Path | None) -> bool:
         uri = f"rbxassetid://{ids[path]}" if ids is not None else f"rbxasset://{port.content}/{path}"
         return f'<Content name="{name}"><url>{escape(uri)}</url></Content>'
 
+    def attribute(name: str, value: str) -> str:
+        """An attribute that is a text. (Scripts do not see TexturePackContent: src/roblox/World.luau reads this.)"""
+        def counted(text: str) -> bytes:
+            return struct.pack("<I", len(text.encode())) + text.encode()
+        data = base64.b64encode(struct.pack("<I", 1) + counted(name) + b"\x02" + counted(value)).decode()
+        return f'<BinaryString name="AttributesSerialize">{data}</BinaryString>'
+
     studs = meshes["studs_per_metre"]
     folder = root.add(Node("Folder", "Meshes"))
     still = ('<bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool>'
@@ -234,7 +242,8 @@ def add_models(root: Node, port: project.Port, assets: Path | None) -> bool:
             pack = packs.get(ids[path] + ending)
             if pack is None:
                 bare += 1
-            held = f'<Content name="TexturePackContent"><uri>rbxassetid://{pack}</uri></Content>' if pack else ""
+            uri = f"rbxassetid://{pack}"
+            held = f'<Content name="TexturePackContent"><uri>{uri}</uri></Content>' + attribute("Pack", uri) if pack else ""
             mode = '<token name="AlphaMode">1</token>' if ending else ""  # (Enum.AlphaMode.Transparency)
             folder.add(Node("SurfaceAppearance", path + ending, props=content("ColorMap", path) + mode + held))
     if bare:

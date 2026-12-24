@@ -25,6 +25,7 @@
 -- straight ahead: the view of one that is off its axis (PROJECTION_FRUSTUM) is cut out of a larger one.
 
 local AssetService = game:GetService("AssetService")
+local ContentProvider = game:GetService("ContentProvider")
 local Lighting = game:GetService("Lighting")
 local Platform = require("../engine/core/Platform")
 local Stage = require("../engine/render3d/Stage")
@@ -101,6 +102,8 @@ local FULL_LIGHT, NO_LIGHT = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
 local PROJECTION_FRUSTUM = 2
 -- The name of an uploaded appearance ends so if the transparent places of its picture are open (tools/texture_packs.py).
 local HOLES = " holes"
+-- The attribute of an appearance of the place that holds the address of its TexturePack (tools/place.py writes it).
+local PACK = "Pack"
 
 local rad, deg, tan, atan = math.rad, math.deg, math.tan, math.atan
 local abs, clamp, max, min = math.abs, math.clamp, math.max, math.min
@@ -155,6 +158,8 @@ end
 -- material has to be gone by then, and the picture to be on the graphics card, on a slow machine too. It is turned
 -- again and again, each time after so many times as long in view.
 World.settled, World.turned, World.longer = 2, 6, 4
+-- Seconds between two questions whether the TexturePack of an appearance has come.
+World.asking = 1
 
 function World.driver(root)
 	local driver = {}
@@ -730,9 +735,20 @@ function World.driver(root)
 	-- tell: so once is not enough, but there is less and less need of it.
 	-- (A body that is seen through would show its far side with both sides. Its picture counts as one to lay over
 	-- the part instead, which makes no difference: no triangle of a body shows the transparent places of its picture.)
-	local unsettled = {} -- template -> {parts = its wearers, seen: seconds in view, wait: times `settled`, turned: since when}
+	-- An appearance of the place comes with its TexturePack, which Roblox puts on as soon as it is there. But Roblox
+	-- may fail to deliver it. Then it takes the picture itself, and that comes too late for the material: so from
+	-- then on it is as with one that scripts made.
+	local unsettled = {} -- template -> {parts = its wearers, seen: seconds in view, wait: times `settled`, turned: since when,
+	-- ask: when to ask for its TexturePack again}
 	local looked = 0 -- when they were looked at
-	local wearers = setmetatable({}, { __mode = "k" }) -- template of a painted picture -> {parts, left: since when none}
+	-- template -> {parts, left: since when none, painted: whether scripts made it, pack: the address of the TexturePack
+	-- while it is not known to be missing, sound: whether that came}
+	local wearers = setmetatable({}, { __mode = "k" })
+	local function follow(template, painted: boolean, pack: string?)
+		local held = { parts = setmetatable({}, { __mode = "k" }), left = -math.huge, painted = painted, pack = pack }
+		wearers[template] = held
+		return held
+	end
 	local function turn(part, look, on: boolean)
 		local skin = part:FindFirstChildOfClass("SurfaceAppearance")
 		if skin and look.mode == "blend" and part:FindFirstChildOfClass("Bone") then
@@ -760,12 +776,19 @@ function World.driver(root)
 
 	local function putOn(part, wear)
 		local held = wearers[wear.template]
-		if held == nil or part.Parent == nil then
+		if held == nil then
+			local pack = wear.template:GetAttribute(PACK)
+			if pack == nil then
+				return
+			end
+			held = follow(wear.template, false, pack)
+		end
+		if held.sound or part.Parent == nil then
 			return
 		end
 		local new = unsettled[wear.template]
 		if new == nil or next(held.parts) == nil and os.clock() - held.left >= World.turned then
-			new = { parts = held.parts, seen = 0, wait = 1, turned = nil }
+			new = { parts = held.parts, seen = 0, wait = 1, turned = nil, ask = 0 }
 			unsettled[wear.template] = new
 		end
 		held.parts[part] = true
@@ -795,7 +818,18 @@ function World.driver(root)
 		local passed = min(now - looked, World.settled / 2) -- (a long frame is one look)
 		looked = now
 		for template, new in unsettled do
-			if new.turned then
+			local held = wearers[template]
+			if held.pack then
+				if now >= new.ask then
+					local status = ContentProvider:GetAssetFetchStatus(held.pack)
+					if status == Enum.AssetFetchStatus.Success then
+						held.sound, unsettled[template] = true, nil
+					elseif status == Enum.AssetFetchStatus.Failure or status == Enum.AssetFetchStatus.TimedOut then
+						held.pack = nil
+					end
+					new.ask = now + World.asking
+				end
+			elseif new.turned then
 				if now - new.turned >= World.turned then
 					for part in new.parts do
 						if worn[part] then
@@ -805,7 +839,7 @@ function World.driver(root)
 					new.turned, new.seen, new.wait = nil, 0, new.wait * World.longer
 				end
 			elseif next(new.parts) == nil then
-				if now - wearers[template].left >= World.turned then
+				if now - held.left >= World.turned then
 					unsettled[template] = nil
 				end
 			else
@@ -835,9 +869,10 @@ function World.driver(root)
 		local skin = template:Clone()
 		-- (Roblox draws an opaque part with hard texels whole, without the holes of its picture, if the picture is
 		-- an EditableImage: those of templates that scripts made)
-		local holes = look.mode == "cut" and wearers[template] ~= nil
+		local painted = wearers[template] ~= nil and wearers[template].painted
+		local holes = look.mode == "cut" and painted
 		skin.ResampleMode = if look.nearest and not holes then Enum.ResamplerMode.Pixelated else Enum.ResamplerMode.Default
-		if wearers[template] ~= nil then -- (one of the place has a TexturePack, which holds only as long as its mode)
+		if painted then -- (one of the place has a TexturePack, which holds only as long as its mode)
 			skin.AlphaMode = if look.mode == "solid" then Enum.AlphaMode.Overlay else Enum.AlphaMode.Transparency
 		end
 		local color = stained(part, look, worn[part].tint or look.color, 1)
@@ -900,7 +935,7 @@ function World.driver(root)
 						return
 					end
 					held.template = made
-					wearers[made] = { parts = setmetatable({}, { __mode = "k" }), left = -math.huge }
+					follow(made, true)
 					for waiting, want in held.waiting do
 						if want.skin == key and worn[waiting] == want then -- (it may be gone by now)
 							dress(waiting, want.look, made)
