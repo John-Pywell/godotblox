@@ -45,6 +45,8 @@ local CIRCLE_SIDES = 8
 local SOLID = 0.99
 -- By how much less another axis may have two shapes overlap and still count as no better.
 local NO_BETTER = 1e-5
+-- The sine up to which an edge counts as lying in a face.
+local SIDEWAYS = 1e-4
 -- Overlap by which a direction found by the general solver has to beat the best axis.
 local BETTER = 0.001
 
@@ -60,8 +62,9 @@ local marginA, marginB = 0, 0
 local withMargin = false
 local projectA, projectB
 -- Of a convex shapeA with triangles, all in the world and made for the first of them: its points,
--- its corners, the middle of its points, and how far around that it is solid.
-local worldA, cornersA, middleA, solidA = nil, nil, ZERO, 0
+-- its corners, the normals of its faces, the middle of its points, and how far around that it is
+-- solid.
+local worldA, cornersA, normalsA, middleA, solidA = nil, nil, nil, ZERO, 0
 local triangle = false -- shapeB is concave and its triangle at hand is:
 local v1, v2, v3 = ZERO, ZERO, ZERO -- its corners in b's space
 local w1, w2, w3 = ZERO, ZERO, ZERO -- and in the world
@@ -699,30 +702,38 @@ local function core(shape, world)
 end
 
 -- The corners of a hull whose points in the world are `world`: those furthest out in the eight
--- directions between its axes.
+-- directions between its axes. Which of its points these are is kept with the shape.
 local function cornersOf(shape, world)
-	local lo, hi = shape.vertices[1], shape.vertices[1]
-	for _, v in shape.vertices do
-		lo, hi = vector.min(lo, v), vector.max(hi, v)
-	end
-	local size = vector.max(hi - lo, vcreate(CMP_EPSILON, CMP_EPSILON, CMP_EPSILON))
-	local corners = {}
-	for x = -1, 1, 2 do
-		for y = -1, 1, 2 do
-			for z = -1, 1, 2 do
-				local out = vcreate(x, y, z) / size
-				local at, furthest = 1, -math.huge
-				for i, v in shape.vertices do
-					local d = dot(out, v)
-					if d > furthest then
-						at, furthest = i, d
+	local outer = shape.outer
+	if outer == nil then
+		outer = {}
+		local lo, hi = shape.vertices[1], shape.vertices[1]
+		for _, v in shape.vertices do
+			lo, hi = vector.min(lo, v), vector.max(hi, v)
+		end
+		local size = vector.max(hi - lo, vcreate(CMP_EPSILON, CMP_EPSILON, CMP_EPSILON))
+		for x = -1, 1, 2 do
+			for y = -1, 1, 2 do
+				for z = -1, 1, 2 do
+					local out = vcreate(x, y, z) / size
+					local at, furthest = 1, -math.huge
+					for i, v in shape.vertices do
+						local d = dot(out, v)
+						if d > furthest then
+							at, furthest = i, d
+						end
 					end
-				end
-				if not table.find(corners, world[at]) then
-					table.insert(corners, world[at])
+					if not table.find(outer, at) then
+						table.insert(outer, at)
+					end
 				end
 			end
 		end
+		shape.outer = outer
+	end
+	local corners = table.create(#outer)
+	for i, at in outer do
+		corners[i] = world[at]
 	end
 	return corners
 end
@@ -749,29 +760,60 @@ pairsOf[BOX][CONVEX] = function()
 	if not (test(normalized(aX)) and test(normalized(aY)) and test(normalized(aZ))) then
 		return
 	end
-	if not testFaces(shapeB, bX, bY, bZ) then
+	if #shapeB.vertices == 0 then
+		contacts()
 		return
 	end
 	local world = worldVertices(shapeB, bX, bY, bZ, bO)
+	-- `test` looks at all points of the hull, and there are thousands of axes. The hull reaches
+	-- at least as far as its corners: where they alone are no less of an overlap than the best,
+	-- the axis (of any length) neither separates the two nor becomes the best.
+	local corners, margins = cornersOf(shapeB, world), marginA + marginB
+	local half = shapeA.half
+	local hX, hY, hZ = aX * half.x, aY * half.y, aZ * half.z
+	local function overlaps(axis): boolean
+		local reach = abs(dot(axis, hX)) + abs(dot(axis, hY)) + abs(dot(axis, hZ))
+		local least = (bestDepth - margins) * magnitude(axis) - reach
+		local lo, hi = math.huge, -math.huge
+		for _, c in corners do
+			local d = dot(axis, c - aO)
+			lo, hi = min(lo, d), max(hi, d)
+		end
+		if hi >= least and -lo >= least and reach > 0 then
+			return true
+		end
+		return test(normalized(axis))
+	end
+	local nX, nY, nZ = normalMatrix(bX, bY, bZ)
+	for _, face in shapeB.faces do
+		local n = face.normal
+		if not overlaps(nX * n.x + nY * n.y + nZ * n.z) then
+			return
+		end
+	end
 	for i = 1, 3 do
 		local e = if i == 1 then aX elseif i == 2 then aY else aZ
 		for _, edge in shapeB.edges do
-			if not test(normalized(cross(e, world[edge[1]] - world[edge[2]]))) then
+			if not overlaps(cross(e, world[edge[1]] - world[edge[2]])) then
 				return
 			end
 		end
 	end
-	if withMargin then
+	if withMargin and not overlapping() then
+		-- For an axis from `edge` towards what `axis` points at (awayFrom).
+		local function clears(axis, edge): boolean
+			return overlaps(cross(cross(axis, edge), edge))
+		end
 		for _, v in world do
 			local axis = cornerOfA(v - aO) - v
-			if not (test(normalized(axis)) and test(awayFrom(axis, aX)) and test(awayFrom(axis, aY)) and test(awayFrom(axis, aZ))) then
+			if not (overlaps(axis) and clears(axis, aX) and clears(axis, aY) and clears(axis, aZ)) then
 				return
 			end
 		end
 		for _, p in cornersOfA() do
 			for _, edge in shapeB.edges do
 				local a, b = world[edge[1]], world[edge[2]]
-				if not test(awayFrom(p - b, b - a)) then
+				if not clears(p - b, b - a) then
 					return
 				end
 			end
@@ -1099,6 +1141,7 @@ triangles[CONVEX] = function(normal)
 		middleA, solidA = core(shapeA, worldA)
 		cornersA = nil
 	end
+	local meeting = true -- the two overlap by themselves, for all that is known
 	if withMargin then
 		-- No axis has them overlap by less than their margins without the way between any two of
 		-- their points. The shortest way is mostly an axis where it is just that: the others are
@@ -1106,6 +1149,7 @@ triangles[CONVEX] = function(normal)
 		-- corner of a triangle are not quite along the way, so all are tested for those.)
 		local way, ofEdge = Gjk.way(worldA, w1, w2, w3, if dot(normal, middleA - w1) < 0 then -normal else normal)
 		if way then
+			meeting = false
 			local length = magnitude(way)
 			local least = marginA + marginB - length + NO_BETTER
 			if least < 0 then
@@ -1122,6 +1166,12 @@ triangles[CONVEX] = function(normal)
 	end
 	if cornersA == nil then
 		cornersA = cornersOf(shapeA, worldA)
+		local nX, nY, nZ = normalMatrix(aX, aY, aZ)
+		normalsA = table.create(#shapeA.faces)
+		for i, face in shapeA.faces do
+			local n = face.normal
+			normalsA[i] = normalized(nX * n.x + nY * n.y + nZ * n.z)
+		end
 	end
 	-- A hull has hundreds of axes to test, and `test` looks at all of its points. It reaches at
 	-- least as far as what is solid around its middle, both ways, and as its corners: where
@@ -1163,9 +1213,22 @@ triangles[CONVEX] = function(normal)
 	end
 	local world = worldA
 	local e1, e2, e3 = w1 - w2, w2 - w3, w3 - w1
+	-- Two edges span a side of the difference of the two shapes only if the edge of the triangle
+	-- comes out of one of the two faces at the edge of the hull and goes into the other. Where
+	-- the shapes overlap, no other axis is better than those of the sides.
+	local normals = normalsA
+	local s1, s2, s3 = SIDEWAYS * magnitude(e1), SIDEWAYS * magnitude(e2), SIDEWAYS * magnitude(e3)
 	for _, edge in shapeA.edges do
 		local e = world[edge[1]] - world[edge[2]]
-		if not (overlaps(cross(e, e1)) and overlaps(cross(e, e2)) and overlaps(cross(e, e3))) then
+		if meeting then
+			local u, v = normals[edge[3]], normals[edge[4]]
+			local u1, v1, u2, v2, u3, v3 = dot(u, e1), dot(v, e1), dot(u, e2), dot(v, e2), dot(u, e3), dot(v, e3)
+			if not ((min(u1, v1) > s1 or max(u1, v1) < -s1 or overlaps(cross(e, e1)))
+				and (min(u2, v2) > s2 or max(u2, v2) < -s2 or overlaps(cross(e, e2)))
+				and (min(u3, v3) > s3 or max(u3, v3) < -s3 or overlaps(cross(e, e3)))) then
+				return
+			end
+		elseif not (overlaps(cross(e, e1)) and overlaps(cross(e, e2)) and overlaps(cross(e, e3))) then
 			return
 		end
 	end
