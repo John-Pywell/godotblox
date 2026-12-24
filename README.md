@@ -213,6 +213,7 @@ Godot.
 | `cloud_assets.py` | the list of files a published build needs as Roblox assets |
 | `check_pictures.py` | reads the text and codes in the pictures to upload, and flags what leads off Roblox |
 | `upload_assets.py`, `upload_meshes.py` | upload the pictures and sounds (Open Cloud) and the meshes (Studio), into an asset map |
+| `texture_packs.py` | record the TexturePacks that Roblox draws the pictures on models from (Studio) |
 | `blobs.py` | compresses the long arrays of the models for the place (`docs/ASSETS.md`) |
 | `place.py` | the place file |
 | `run_headless.py` | runs a port under Lune (`--scene`, `--render`, `--shot`, `--strict`, ...) |

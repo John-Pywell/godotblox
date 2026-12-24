@@ -602,7 +602,19 @@ function World.driver(root)
 	local appearances = {} -- key -> {template, waiting}
 	-- The same for pictures that scripts paint, which come and go: forgotten with the picture.
 	local ofPainted = setmetatable({}, { __mode = "k" }) -- Texture2D -> {key -> {template, waiting}}
-	local white = nil
+	local white, clear = nil, nil
+
+	-- A picture without a visible pixel, which is not uploaded (tools/cloud_assets.py).
+	local function clearContent()
+		if clear == nil then
+			local edit = Editables.patient(function()
+				return AssetService:CreateEditableImage({ Size = Vector2.new(4, 4) })
+			end)
+			edit:DrawRectangle(Vector2.zero, edit.Size, Color3.new(), 1, Enum.ImageCombineType.Overwrite)
+			clear = Content.fromObject(edit)
+		end
+		return clear
+	end
 
 	local function whiteContent()
 		if white == nil then
@@ -815,6 +827,8 @@ function World.driver(root)
 							local map
 							if texture == nil then
 								map = whiteContent()
+							elseif name and Platform.contentUri(name) == "" then
+								map = clearContent()
 							elseif name then -- (only an EditableImage will do)
 								map = Content.fromObject(Editables.patient(function()
 									return AssetService:CreateEditableImageAsync(Content.fromUri(Platform.contentUri(name)))

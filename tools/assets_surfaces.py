@@ -85,6 +85,11 @@ def mean_of(picture) -> list[float] | None:
 		if alpha.getextrema()[1] > 127 else None
 
 
+def unseen(picture) -> bool:
+	"""Whether a picture (RGBA) has no visible pixel."""
+	return picture.getchannel("A").getextrema()[1] == 0
+
+
 def blocks_of(pixels, halved: int):
 	"""The pixel at the middle of each block of 2 ** halved."""
 	block = 1 << halved
@@ -176,6 +181,11 @@ def run(args, assets) -> int:
 					cw, ch = max(w // block, 1), max(h // block, 1)
 					# (NEAREST takes the pixel at the middle of each block)
 					small = picture.resize((cw, ch), Image.Resampling.NEAREST, box=(0, 0, cw * block, ch * block))
+				if names and unseen(small) and not unseen(picture):
+					# (nothing of thin lines is left: the finer size stands in, for a sign must not vanish from afar)
+					names.append(names[-1])
+					stored.append(stored[-1])
+					continue
 				stored.append(halved)
 				held = io.BytesIO()
 				small.save(held, "PNG")

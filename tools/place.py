@@ -46,6 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import project  # noqa: E402
 from cloud_assets import check_font_pages, manifest as asset_manifest  # noqa: E402
 from fsutil import write_text  # noqa: E402
+from texture_packs import read_packs  # noqa: E402
 
 # Live desktop clients run Luau interpreted (native code generation covers only servers
 # and Android clients). GODOTBLOX_INTERPRETED=1 builds a place for Studio that runs the same
@@ -224,8 +225,18 @@ def add_models(root: Node, port: project.Port, assets: Path | None) -> bool:
     folder = root.add(Node("Folder", "Surfaces"))
     if ids is None:
         return True  # (a SurfaceAppearance takes uploaded pictures only: src/roblox/World.luau makes them)
+    packs, bare = read_packs(assets), 0
     for path in sorted({file for entry in surfaces.values() for file in entry["files"]}):
-        folder.add(Node("SurfaceAppearance", path, props=content("ColorMap", path)))
+        if ids[path] == {"transparent": True}:
+            continue  # (nothing to upload: tools/cloud_assets.py. src/roblox/World.luau makes a clear one)
+        pack = packs.get(ids[path])
+        if pack is None:
+            bare += 1
+        held = f'<Content name="TexturePackContent"><uri>rbxassetid://{pack}</uri></Content>' if pack else ""
+        folder.add(Node("SurfaceAppearance", path, props=content("ColorMap", path) + held))
+    if bare:
+        print(f"{bare} pictures on models have no recorded pack: Studio uploads one for each whenever it opens "
+              "the place (tools/texture_packs.py)")
     return True
 
 
