@@ -39,9 +39,12 @@ local shaped = {}
 local environment
 environment = {
 	game = { GetService = function(_, name: string)
-		return if name == "RunService" then { IsServer = function()
-			return false
-		end } else {}
+		return if name == "RunService" then {
+			IsServer = function()
+				return false
+			end,
+			PostSimulation = { Connect = function() end },
+		} else {}
 	end },
 	workspace = wrap(Instance.new("Folder")),
 	Instance = { new = function(class: string)

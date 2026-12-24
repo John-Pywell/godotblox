@@ -492,6 +492,15 @@ function Physics.driver(folder: Instance, options)
 		end
 	end
 
+	local runs = 0
+	RunService.PostSimulation:Connect(function()
+		runs += 1
+	end)
+
+	function driver.runs(): number
+		return runs
+	end
+
 	function driver.finish(_dt: number)
 		for handle in table.clone(waiting) do
 			setGroup(handle)

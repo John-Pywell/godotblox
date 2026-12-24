@@ -22,7 +22,7 @@ local band = bit32.band
 -- What is looked for round a body: this far, and as far as it gets in this many seconds, but no further than
 -- MOST (a body that was put somewhere else has the speed of the jump for a moment).
 local REACH = 0.5
-local AHEAD = 0.3
+local AHEAD = 0.6
 local MOST = 20
 -- Ticks between two looks round a body.
 local EVERY = 8
@@ -31,10 +31,11 @@ local EVERY = 8
 local KEPT = 600
 local SWEEP = 60
 local FREED = 12
--- How many are made in a tick at most, of those that a body doesn't reach before the next look round it.
-local MADE = 16
--- How far a body gets till well after the next look (seconds).
-local SOON = (EVERY + 2) / 60
+-- How many are made in a tick at most, of those that a body doesn't reach at once: with some left, it looks
+-- round again in the next tick.
+local MADE = 24
+-- How far a body gets till well after the next tick (seconds).
+local SOON = 3 / 60
 -- Scales that differ by less than this are the same.
 local SAME_SCALE = 1e-4
 

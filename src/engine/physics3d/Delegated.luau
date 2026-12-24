@@ -30,8 +30,10 @@
 --   free(handle)                     any of these
 --   finish(dt)                       the step has been told
 --   run()?                           for an engine that doesn't run by itself: it runs now
+--   runs()?: number                  for one that does: how many times it has run
 -- The engine runs between the frame of a `step` and the next `flush`, for as long as the frame
--- took, which is hardly ever the time of the steps that were told.
+-- took, which is hardly ever the time of the steps that were told. Where frames are slow, several
+-- steps and flushes follow each other with no run between them (`runs`).
 --
 -- In a step a body's forces, gravity among them, damping and impulses become the velocity that
 -- it is pushed with; what the engine made of it is read in the next flush. So all the rest sees a
@@ -459,6 +461,12 @@ function Delegated.new(driver)
 		return linear + cross(angular, at - body._t.origin - body._com)
 	end
 
+	-- What it takes to stop two bodies from closing in along a normal.
+	local function stopping(body, other, normal, mine, theirs)
+		local share = body._invMass + (if other._mode >= RIGID then other._invMass else 0)
+		return if share > 0 then normal * (math.max(dot(theirs - mine, normal), 0) / share) else ZERO
+	end
+
 	local function touch(body, entry, otherEntry, gap: number): boolean
 		local other = otherEntry.object
 		table.clear(points)
@@ -470,20 +478,39 @@ function Delegated.new(driver)
 			if depth > 0 then
 				local normal = out / depth
 				local mine, theirs = velocityAt(body, a), velocityAt(other, b)
-				-- What it took to stop the two from closing in.
-				local share = body._invMass + (if other._mode >= RIGID then other._invMass else 0)
-				local impulse = if share > 0 then normal * (math.max(dot(theirs - mine, normal), 0) / share) else ZERO
-				Bodies.report(body, b, normal, depth - gap, entry.index, mine, other, b, otherEntry.index, theirs, impulse)
+				Bodies.report(body, b, normal, depth - gap, entry.index, mine, other, b, otherEntry.index, theirs,
+					stopping(body, other, normal, mine, theirs))
 			end
 		end
 		return #points > 0
 	end
 
+	-- The contacts of a body that the engine hasn't moved since they were found: as they were, but for
+	-- how fast the two bodies move now.
+	local function keepContacts(body)
+		local contacts = body._found
+		body._contacts = contacts
+		for i = #contacts, 1, -1 do
+			local contact = contacts[i]
+			local other = contact.collider
+			if other._space ~= body._space then
+				table.remove(contacts, i)
+				continue
+			end
+			local mine, theirs = velocityAt(body, contact.position), velocityAt(other, contact.collider_position)
+			contact.velocity, contact.collider_velocity = mine, theirs
+			contact.impulse = stopping(body, other, contact.normal, mine, theirs)
+		end
+	end
+
 	local function findContacts(body)
 		body._contacts = {}
+		body._found = body._contacts -- (a step empties the one: that is a new table)
 		local met = body._sim and driver.touched(body._sim)
-		body._look = (body._look or 0) + 1
-		local all = body._sim == nil or body._look % LOOK == 0
+		local all = body._sim == nil or tick - (body._look or -LOOK) >= LOOK
+		if all then
+			body._look = tick
+		end
 		for _, entry in body._shapes do
 			for _, pair in entry.pairs do
 				if pair.kind == BODY_BODY then
@@ -563,11 +590,16 @@ function Delegated.new(driver)
 			driver.run()
 		end
 		resume()
+		local runs = driver.runs and driver.runs()
+		local again = runs ~= nil and runs == space._runs -- the engine hasn't run since the last flush
+		space._runs = runs
 		local list = space._ran or {}
 		space._ran = nil
 		for _, body in list do
+			body._stayed = false
 			if body._sim and body._space == space then
-				take(body)
+				local put = body._put
+				body._stayed = not take(body) and not put and again and body._found ~= nil
 			end
 		end
 		if tick % DOZE == 0 then
@@ -598,7 +630,11 @@ function Delegated.new(driver)
 					end
 				end
 				if body._maxContacts > 0 then
-					findContacts(body)
+					if body._stayed then
+						keepContacts(body)
+					else
+						findContacts(body)
+					end
 				end
 				Bodies.tell(body)
 				if body._mode >= RIGID and body._active then

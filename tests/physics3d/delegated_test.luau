@@ -88,6 +88,18 @@ do
 		least = math.min(least, crate.position.y)
 	end
 	T.ok(crate.position.x > 3 and least > 0.44, `it slides and does not sink in: {crate.position}, {least}`)
+	T.section("a body on its way to a lot of the level")
+	local slab = body("RigidBody3D", new("BoxShape3D", { size = V(16, 1, 16) }), V(-20, 9, -20))
+	slab:set_linear_velocity(V(0, -10, 0))
+	local held, jump = driver.solids, 0
+	for _ = 1, 60 do
+		run(1)
+		jump, held = math.max(jump, driver.solids - held), driver.solids
+	end
+	T.ok(slab.position.y > 0.4, `it lies on the level: {slab.position.y}`)
+	T.ok(held > 100, `{held} groups of triangles are there`)
+	T.ok(jump < 60, `they are made little by little: {jump} at once`)
+	slab:queue_free()
 	T.section("what the floor stands for")
 	local ball = body("RigidBody3D", new("SphereShape3D", { radius = 0.25 }), V(20, 1, 20), { contact_monitor = true, max_contacts_reported = 2 })
 	local met = {}
@@ -249,6 +261,48 @@ do
 	T.ok(at - crate.position.y < 0.2 and math.abs(crate.linear_velocity.y - speed) < 0.6, `it falls on as before: {crate.linear_velocity.y}, {speed}`)
 	crate:queue_free()
 	run(1)
+end
+
+T.section("two steps with no run of the engine between them")
+do
+	local run1, touched, runs, asked = driver.run, driver.touched, 0, 0
+	local every = 1
+	local turn = 0
+	function driver.run()
+		turn += 1
+		if turn % every == 0 then
+			runs += 1
+			run1()
+		end
+	end
+	function driver.runs(): number
+		return runs
+	end
+	function driver.touched(handle)
+		asked += 1
+		return touched(handle)
+	end
+	local ground = body("StaticBody3D", new("BoxShape3D", { size = V(10, 1, 10) }), V(0, -0.5, 0))
+	local crate = body("RigidBody3D", new("BoxShape3D", { size = V(1, 1, 1) }), V(0, 0.5, 0),
+		{ contact_monitor = true, max_contacts_reported = 4, can_sleep = false })
+	local count, least = 0, math.huge -- as the scripts of a step see them
+	Variant.sig(H.tree, "physics_frame"):connect(function()
+		count = crate:get_contact_count()
+		least = math.min(least, count)
+	end)
+	run(30)
+	T.ok(count > 0, "it stands on the ground")
+	every, asked, least = 4, 0, math.huge
+	run(40)
+	T.ok(least > 0, `its contacts are there in every step: {least}`)
+	T.ok(asked <= 12, `they are looked for only when the engine has run: {asked}`)
+	ground:queue_free()
+	every = 1000
+	run(2)
+	T.eq(count, 0, "what is gone is no contact any more")
+	crate:queue_free()
+	driver.run, driver.runs, driver.touched = run1, nil, touched
+	run(2)
 end
 
 T.finish("delegated_test")

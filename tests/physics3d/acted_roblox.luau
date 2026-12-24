@@ -200,6 +200,7 @@ local function load(path: string)
 	end
 	return modules[path]
 end
+local simulated = {} -- who hears of each run of the engine
 env = setmetatable({
 	Instance = Acted.Instance, CFrame = CFrame, workspace = workspace,
 	Vector3 = { new = V, zero = vector.zero, one = vector.one, xAxis = V(1, 0, 0), yAxis = V(0, 1, 0), zAxis = V(0, 0, 1) },
@@ -210,7 +211,10 @@ env = setmetatable({
 	Enum = setmetatable({}, { __index = function(_, key) return enum(key) end }),
 	task = task,
 	game = { GetService = function(_, name)
-		return if name == "RunService" then { IsServer = function() return Acted.server end } else AssetService
+		return if name == "RunService" then {
+			IsServer = function() return Acted.server end,
+			PostSimulation = { Connect = function(_, heard) table.insert(simulated, heard) end },
+		} else AssetService
 	end },
 	require = function(path: string)
 		local own = string.match(path, "^%./(%w+)$")
@@ -379,6 +383,7 @@ function Acted.step(dt: number)
 	end
 	table.clear(Acted.pushed)
 	Acted.changed = false
+	for _, heard in simulated do heard(dt) end
 end
 
 return Acted
