@@ -84,6 +84,8 @@ local SMALL, SMALL_KEPT = 32, 256
 local FADES = 32
 -- Pixels a side of a picture that is not uploaded.
 local UNSENT = 128
+-- How many such pictures are read at once: each is whole in memory until it is made smaller.
+local READERS = 8
 -- How the address of a file in Studio's content folder begins.
 local LOCAL_FILE = "rbxasset://"
 -- Seconds of a frame that go to a mesh which may take its time.
@@ -586,14 +588,55 @@ function World.driver(root)
 			halved = max(round(log(texels, 2)), 0)
 		end
 		if next(surfaces) == nil then
-			local least = math.ceil(log(max(entry[1], entry[2]) / UNSENT, 2))
-			halved = max(halved, least)
-			-- (a size may be stored in more pixels than it has blocks)
-			while entry[6] and (entry[6][halved - entry[3] + 1] or least) < least do
-				halved += 1
-			end
+			halved = max(halved, math.ceil(log(max(entry[1], entry[2]) / UNSENT, 2)))
 		end
 		return files[clamp(halved - entry[3] + 1, 1, #files)]
+	end
+
+	-- An EditableImage of a picture of the build. One that is not uploaded gets no more pixels than UNSENT along a side:
+	-- a size may be stored in more pixels than it has blocks, and all of them have to fit into the memory of a client.
+	local readers = 0
+	local function wholePicture(name: string)
+		return Editables.patient(function()
+			return AssetService:CreateEditableImageAsync(Content.fromUri(Platform.contentUri(name)))
+		end)
+	end
+	local function smaller(whole)
+		local size = whole.Size
+		local shrink = UNSENT / max(size.X, size.Y)
+		if shrink >= 1 then
+			return whole
+		end
+		local small = Editables.patient(function()
+			return AssetService:CreateEditableImage({
+				Size = Vector2.new(max(round(size.X * shrink), 1), max(round(size.Y * shrink), 1)),
+			})
+		end)
+		local scale = small.Size / size
+		small:DrawImageTransformed(Vector2.zero, scale, 0, whole, {
+			CombineType = Enum.ImageCombineType.Overwrite,
+			SamplingMode = Enum.ResamplerMode.Pixelated,
+			PivotPoint = Vector2.zero,
+		})
+		whole:Destroy()
+		return small
+	end
+	local function pictureOf(name: string)
+		if next(surfaces) ~= nil then
+			return wholePicture(name)
+		end
+		while readers >= READERS do
+			task.wait()
+		end
+		readers += 1
+		local ok, made = pcall(function()
+			return smaller(wholePicture(name))
+		end)
+		readers -= 1
+		if not ok then
+			error(made, 0)
+		end
+		return made
 	end
 
 	-- What a look needs of a SurfaceAppearance, made once for each picture and glow.
@@ -830,9 +873,7 @@ function World.driver(root)
 							elseif name and Platform.contentUri(name) == "" then
 								map = clearContent()
 							elseif name then -- (only an EditableImage will do)
-								map = Content.fromObject(Editables.patient(function()
-									return AssetService:CreateEditableImageAsync(Content.fromUri(Platform.contentUri(name)))
-								end))
+								map = Content.fromObject(pictureOf(name))
 							else
 								map = content(texture)
 							end

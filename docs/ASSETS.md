@@ -134,8 +134,9 @@ The upload tools fill in an asset map of the same form:
    hundreds in a row; the tool waits when it refuses, and stops when it goes on refusing.
 
 A build without an asset map makes its pictures from the content folder as EditableImages, for which
-a client has little memory: they are at most 128 pixels large, and a game with many of them shows
-some parts not at all. Judge looks and frame times in a place with the map and its packs.
+a client has little memory, so they are at most 128 pixels large: judge the sharpness of textures in a
+place with the map and its packs. If the log says "reaching memory budget limits" more than now and
+then, parts are missing from what is drawn, and neither its looks nor its frame times count.
 
 Both upload tools skip what the map already names and upload a file's bytes once, so they can be
 stopped and run again. Build with

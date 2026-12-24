@@ -182,7 +182,11 @@ local services = {
 			return Instance.new("SurfaceAppearance")
 		end,
 		CreateEditableImageAsync = function()
-			return {}
+			local image = { Size = roblox.Vector2.new(512, 128) }
+			function image:Destroy()
+				self.gone = true
+			end
+			return image
 		end,
 		CreateEditableImage = function(_self, options)
 			local image = { Size = options.Size, writes = 0 }
@@ -191,6 +195,10 @@ local services = {
 				self.at, self.size, self.pixels = at, size, pixels
 			end
 			function image:DrawRectangle() end
+			function image:DrawImageTransformed(_at, scale, _turn, from, _how)
+				assert(not from.gone)
+				self.scale, self.from = scale, from
+			end
 			function image:Destroy() end
 			made.image = image
 			return image
@@ -391,6 +399,24 @@ do
 		T.eq(parts()[1]:FindFirstChildOfClass("SurfaceAppearance").Name, name, `blocks of {size} m`)
 	end
 	clean()
+end
+
+T.section("a picture that is not uploaded")
+do
+	local bare = Instance.new("Folder")
+	for _, name in { "Meshes", "Surfaces" } do
+		local folder = Instance.new("Folder")
+		folder.Name = name
+		folder.Parent = bare
+	end
+	local bricks = make("ImageTexture")
+	bricks.resource_path = "res://bricks.png"
+	made.image = nil
+	World.driver(bare).look(Instance.new("MeshPart"), { texture = bricks, mode = "solid", nearest = true, doubleSided = false, color = vector.one }, 1, false, 0)
+	task.wait()
+	local small = made.image
+	T.eq({ small.Size.X, small.Size.Y, small.scale.X, small.scale.Y }, { 128, 32, 0.25, 0.25 }, "takes little memory, however large its file is")
+	T.eq(small.from.gone, true, "the large one is let go")
 end
 
 T.section("a mesh and a picture that scripts made")
