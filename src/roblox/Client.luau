@@ -22,6 +22,8 @@ local GuiService = game:GetService("GuiService")
 
 local Client = {}
 
+-- A display may have more than 60 frames a second, which need no more messages than that.
+local SEND_INTERVAL = 1 / 80
 -- Frames between two reports of the FrameStats attribute.
 local STATS_FRAMES = 120
 
@@ -139,6 +141,7 @@ local function boot(script: LocalScript, options, status: ScreenGui)
 	end
 	local errors = Place.install(root, tag)
 	local session = if options.multiplayer then require("./Session").client(root) else nil
+	require("../engine/scene/Multiplayer").interval = SEND_INTERVAL
 	if has3D then
 		Stage.install(require("./World").driver(root))
 		require("./Physics").install(root)
@@ -214,7 +217,7 @@ local function boot(script: LocalScript, options, status: ScreenGui)
 		cost += os.clock() - began
 	end
 	local elapsed, frames = 0, 0
-	Place.run(frame, errors.report, function(dt)
+	Place.follow(frame, errors.report, function(dt)
 		if status.Enabled then
 			status.Enabled = false
 		end

@@ -42,6 +42,7 @@ local Plane = Types.Plane
 local AABB = Types.AABB
 local vcreate = vector.create
 local tan, atan, cos, sin, rad, deg = math.tan, math.atan, math.cos, math.sin, math.rad, math.deg
+local magnitude, dot = vector.magnitude, vector.dot
 
 local ZERO = V3.ZERO
 local ONE = V3.ONE
@@ -1315,12 +1316,13 @@ Class.prop(VisibleOnScreenNotifier3D, "aabb", AABB.new(vcreate(-1, -1, -1), vcre
 
 VisibleOnScreenNotifier3D._on_screen = false
 VisibleOnScreenNotifier3D._drawn = false
+VisibleOnScreenNotifier3D._ballBox = false
 
 local notifiers = {}
 
 function VisibleOnScreenNotifier3D._enter_native(self)
 	Node3D._enter_native(self)
-	notifiers[self] = true
+	notifiers[self] = Node.get_viewport(self)
 end
 
 function VisibleOnScreenNotifier3D._exit_native(self)
@@ -1353,22 +1355,54 @@ local function boxInView(planes, box)
 	return true
 end
 
+-- Whether a node's box is in view: true, false, or nil where a ball round all that the box can reach, however it
+-- is turned, does not tell.
+local function ballInView(normals, far, node, t): boolean?
+	local box = node.aabb
+	if node._ballBox ~= box then
+		node._ballBox = box
+		node._ballMiddle = AABB.get_center(box)
+		-- (the box round a turned box reaches farther than its corners, by the square root of 3 at most)
+		node._ballReach = magnitude(box.size) / 2 * math.sqrt(3)
+	end
+	local b, m = t.basis, node._ballMiddle
+	local at = b.x * m.x + b.y * m.y + b.z * m.z + t.origin
+	local reach = node._ballReach * math.max(magnitude(b.x), magnitude(b.y), magnitude(b.z))
+	local inside = true
+	for i = 1, #normals do
+		local off = dot(normals[i], at) - far[i]
+		if off > reach then
+			return false
+		end
+		inside = inside and off <= 0
+	end
+	return if inside then true else nil
+end
+
 local function updateNotifiers()
 	if next(notifiers) == nil then
 		return
 	end
 	local frustums = {}
-	for node in notifiers do
+	for node, viewport in notifiers do
 		local on = false
-		local vp = Node.get_viewport(node)
-		local camera = vp and rawget(vp, "_camera3d")
-		if camera and camera._tree and Node3D.is_visible_in_tree(node) then
-			local planes = frustums[camera]
-			if planes == nil then
-				planes = Camera3D.get_frustum(camera)
-				frustums[camera] = planes
+		local camera = rawget(viewport, "_camera3d")
+		if camera and camera._tree then
+			local view = frustums[camera]
+			if view == nil then
+				view = { planes = Camera3D.get_frustum(camera), normals = {}, far = {} }
+				for _, plane in view.planes do
+					table.insert(view.normals, plane.normal)
+					table.insert(view.far, plane.d)
+				end
+				frustums[camera] = view
 			end
-			on = boxInView(planes, Transform3D.xform_aabb(globalTransform(node), node.aabb))
+			local t = globalTransform(node)
+			local seen = ballInView(view.normals, view.far, node, t)
+			if seen == nil then
+				seen = boxInView(view.planes, Transform3D.xform_aabb(t, node.aabb))
+			end
+			on = seen and Node3D.is_visible_in_tree(node)
 		end
 		if on ~= node._on_screen then
 			node._on_screen = on

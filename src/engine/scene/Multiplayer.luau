@@ -935,8 +935,17 @@ function Multiplayer.beginFrame(tree, _delta: number)
 	end
 end
 
+-- Seconds between two times that a session sends, at least: a fast display has more frames than it needs messages.
+Multiplayer.interval = 0
+local unsent = 0
+
 function Multiplayer.endFrame(tree, delta: number)
-	eachApi(tree, SceneMultiplayer._flush, delta)
+	unsent += delta
+	if unsent >= Multiplayer.interval then
+		local since = unsent
+		unsent = 0
+		eachApi(tree, SceneMultiplayer._flush, since)
+	end
 end
 
 Multiplayer.MultiplayerPeer = MultiplayerPeer

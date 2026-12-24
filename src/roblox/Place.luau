@@ -9,7 +9,7 @@ local Slice = require("../engine/core/Slice")
 
 local Place = {}
 
--- The game runs at a fixed 60 frames a second, as Godot does with a 60 Hz display: each game
+-- A server's game runs at a fixed 60 frames a second, as Godot does with a 60 Hz display: each game
 -- frame is one physics step and one idle frame of 1/60 s.
 Place.STEP = 1 / 60
 -- Longest time that one Heartbeat is counted for.
@@ -117,48 +117,69 @@ function Place.long(f, ...)
 	Slice.frame(TURN, task.wait, f, ...)
 end
 
+-- Calls frame(...), and reports its error. One that is stopped by Roblox is told by the next call.
+local function runner(frame, report)
+	local busy = nil -- the thread of the frame that runs
+	return function(...): boolean
+		if busy then
+			if coroutine.status(busy) ~= "dead" then
+				return false
+			end
+			-- Roblox stopped it, which nothing catches: the game goes on with the next.
+			report("a frame was stopped: it ran for too long without a pause")
+			Slice.reset()
+		end
+		busy = coroutine.running()
+		Place.long(frame, ...)
+		busy = nil
+		return true
+	end
+end
+
+-- Calls `frame(dt)` for each Heartbeat, with the time since the last one: the engine does as many physics
+-- steps as fit in, and one idle frame, as Godot does for each picture. `after(dt)` follows.
+function Place.follow(frame, report, after)
+	local passed = 0
+	local run = runner(function(dt)
+		local ok, err = xpcall(frame, debug.traceback, dt)
+		if not ok then
+			report(err)
+		end
+	end, report)
+	return RunService.Heartbeat:Connect(function(dt)
+		passed = math.min(passed + dt, LONGEST)
+		local now = passed
+		if run(now) then
+			-- (what passed while the frame ran goes to the next)
+			passed -= now
+			after(dt)
+		end
+	end)
+end
+
 -- Calls `frame(STEP)` 60 times a second. Real time not simulated yet is kept within half a step
 -- of zero, so that uneven frame times from Roblox still give exactly one step per 60 Hz frame. A
--- faster display skips the frames that come between; with `catchUp`, a slow machine does up to
--- that many steps at once instead of letting the game fall behind. `after(dt, ran)` follows
--- each Heartbeat.
-function Place.run(frame, report, after, catchUp: number?)
+-- machine that ticks faster skips those that come between; a slow one does up to `catchUp` steps at
+-- once instead of letting the game fall behind.
+function Place.run(frame, report, catchUp: number)
 	local pace = 0
-	local busy = nil -- the thread of the frame that runs
-	local function step(steps)
+	local run = runner(function(steps)
 		for _ = 1, steps do
 			local ok, err = xpcall(frame, debug.traceback, Place.STEP)
 			if not ok then
 				report(err)
 			end
 		end
-	end
+	end, report)
 	return RunService.Heartbeat:Connect(function(dt)
-		if busy then
-			if coroutine.status(busy) ~= "dead" then
-				return
-			end
-			-- Roblox stopped it, which nothing catches: the game goes on with the next.
-			report("a frame was stopped: it ran for too long without a pause")
-			Slice.reset()
-			busy = nil
-		end
 		pace += math.min(dt, LONGEST)
 		local ticks = math.floor(pace / Place.STEP + 0.5)
 		if ticks < 1 then
 			return
 		end
-		local steps = math.min(ticks, catchUp or 1)
-		if ticks > steps then
-			pace = 0
-		else
-			pace -= steps * Place.STEP
-		end
-		busy = coroutine.running()
-		Place.long(step, steps)
-		busy = nil
-		if after then
-			after(dt)
+		local steps = math.min(ticks, catchUp)
+		if run(steps) then
+			pace = if ticks > steps then 0 else pace - steps * Place.STEP
 		end
 	end)
 end

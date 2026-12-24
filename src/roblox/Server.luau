@@ -57,7 +57,7 @@ local function host(script: Script, options, root: Instance, tag: string)
 	Place.run(function(dt)
 		session.pump()
 		Main.frame(dt)
-	end, errors.report, nil, CATCH_UP)
+	end, errors.report, CATCH_UP)
 	script:SetAttribute("Booted", true)
 end
 

@@ -25,7 +25,7 @@ local ranged = {} -- { [state] = true }
 function Ranges.heard(state)
 	local node = state.node
 	if (node.visibility_range_begin or 0) > 0 or (node.visibility_range_end or 0) > 0 then
-		ranged[state] = true
+		ranged[state], state.ranged = true, nil
 	else
 		ranged[state] = nil
 		state.outside, state.fade = false, 1
@@ -77,9 +77,12 @@ function Ranges.frame(told)
 			continue
 		end
 		local node = state.node
-		local t = Node3D.get_global_transform(node)
-		local box = node:get_aabb()
-		local away = isAway(state, magnitude(Types.Transform3D.xform(t, box.position + box.size / 2) - held.eye))
+		local t = Node3D._global(node)
+		if state.work ~= 0 or state.ranged ~= t then -- (most nodes stand still)
+			local box = node:get_aabb()
+			state.ranged, state.middle = t, Types.Transform3D.xform(t, box.position + box.size / 2)
+		end
+		local away = isAway(state, magnitude(state.middle - held.eye))
 		local was = state.outside or false
 		state.outside = away
 		if was ~= away then
